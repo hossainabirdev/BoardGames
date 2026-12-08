@@ -25,6 +25,7 @@ import { Modal } from '../../design-system/components/Modal';
 import { SegmentedControl } from '../../design-system/components/SegmentedControl';
 import { ToggleSwitch } from '../../design-system/components/ToggleSwitch';
 import { flushOfflineSyncQueue, type SyncStatusSummary } from '../../offline/sync/syncEngine';
+import { PWAInstallButton } from '../../pwa/PWAInstallButton';
 import { soundService } from '../../services/audio/soundService';
 import { backendAdapter } from '../../services/backend/backendAdapter';
 import { isFirestoreAuthenticated } from '../../services/firebase/firestoreService';
@@ -495,9 +496,20 @@ export function SettingsScreen({
                       </div>
                       {isDevOnlyPreview && (
                         <p className="text-[10px] leading-relaxed text-amber-700 dark:text-amber-300 bg-amber-500/10 border border-amber-500/25 rounded-lg px-2.5 py-1.5">
-                          <span className="font-semibold">Note:</span> <span className="font-mono">ais-dev-</span> links only open in your own owner Google profile (others get 403). Click <span className="font-semibold">Share</span> or <span className="font-semibold">Publish</span> in the top-right bar first so this <span className="font-mono">ais-pre-</span> link works for everyone.
+                          <span className="font-semibold">Public Link Tip:</span> <span className="font-mono">ais-dev-</span> links only open in your owner Google profile. Share this <span className="font-mono">ais-pre-.../boardverse</span> link after clicking <span className="font-semibold">Share</span> / <span className="font-semibold">Publish</span> in the top-right bar.
                         </p>
                       )}
+                      <div className="pt-1 flex items-center justify-between gap-2 rounded-xl bg-slate-50 dark:bg-slate-900/70 border border-slate-200 dark:border-slate-800 px-2.5 py-2">
+                        <div className="min-w-0">
+                          <p className="text-[11px] font-semibold text-slate-800 dark:text-slate-200">
+                            Install BoardVerse App (PWA)
+                          </p>
+                          <p className="text-[10px] text-slate-500 dark:text-slate-400">
+                            Play offline on mobile or desktop; profile & AI coins auto-sync online.
+                          </p>
+                        </div>
+                        <PWAInstallButton compact />
+                      </div>
                     </div>
                   )}
 

@@ -7,7 +7,13 @@ export function getShareableBaseUrl(): string {
   if (typeof window === 'undefined') return '';
   const { protocol, host, pathname } = window.location;
   const shareHost = host.startsWith('ais-dev-') ? `ais-pre-${host.slice('ais-dev-'.length)}` : host;
-  return `${protocol}//${shareHost}${pathname}`;
+  const normalizedPath =
+    !pathname || pathname === '/' || pathname === '/index.html'
+      ? '/boardverse'
+      : pathname.endsWith('/boardverse')
+        ? pathname
+        : pathname.replace(/\/+$/, '') || '/boardverse';
+  return `${protocol}//${shareHost}${normalizedPath}`;
 }
 
 export function buildShareUrl(params: Record<string, string>): string {

@@ -496,7 +496,7 @@ export function WalletScreen({ profile, wallet: externalWallet, onOpenAuth }: Wa
           <Shield size={16} />
         </span>
         <p className="leading-relaxed">
-          <strong>Coin Economy:</strong> Online Quick Match costs <strong>{COIN_ECONOMY.ONLINE_MATCH_ENTRY_FEE} coins</strong> (pays <strong>+{COIN_ECONOMY.ONLINE_MATCH_WIN_PAYOUT}</strong> on win, refunded on cancel) · Offline vs AI victory awards <strong>+{COIN_ECONOMY.AI_BOT_WIN_REWARD} coins</strong> (wins only) · Private Friend Rooms are <strong>free</strong> · Display Name edit costs <strong>{COIN_ECONOMY.DISPLAY_NAME_CHANGE_COST} coins</strong> & Username costs <strong>{COIN_ECONOMY.USERNAME_CHANGE_COST} coins</strong> (1/yr).
+          <strong>Coin Economy:</strong> Online Quick Match costs <strong>{COIN_ECONOMY.ONLINE_MATCH_ENTRY_FEE} coins</strong> (pays <strong>+{COIN_ECONOMY.ONLINE_MATCH_WIN_PAYOUT}</strong> on win, refunded on cancel) · Offline vs AI victory awards <strong>+5 to +30 coins</strong> (Easy +5 · Medium +10 · Hard +18 · Expert +30) · Private Friend Rooms are <strong>free</strong> · Display Name edit costs <strong>{COIN_ECONOMY.DISPLAY_NAME_CHANGE_COST} coins</strong> & Username costs <strong>{COIN_ECONOMY.USERNAME_CHANGE_COST} coins</strong> (1/yr).
         </p>
       </section>
 

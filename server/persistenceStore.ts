@@ -4,10 +4,12 @@ import crypto from 'node:crypto';
 import {
   AD_FREE_PLANS,
   COIN_ECONOMY,
+  getAiBotWinReward,
   normalizeCountryCode,
 } from '../src/shared/constants/economy';
 import type {
   AdFreePlanId,
+  AiDifficulty,
   AvatarKey,
   CoinTransaction,
   CoinTransactionType,
@@ -66,18 +68,28 @@ export interface StoredAiMatchRecord {
   matchId: string;
   userId: string;
   gameId: GameId;
+  aiDifficulty?: AiDifficulty;
   endedAt: number;
+}
+
+export interface DailyLeaderboardSnapshot {
+  cycleKey: string;
+  generatedAt: number;
+  nextUpdateAt: number;
+  ranked: LeaderboardEntry[];
 }
 
 interface PersistedDatabase {
   users: Record<string, StoredUserAccount>;
   emailToUserId: Record<string, string>;
+  usernameToUserId: Record<string, string>;
   wallets: Record<string, StoredWallet>;
   referralCodeToUserId: Record<string, string>;
   syncedEventIdsByUser: Record<string, string[]>;
   friendsByUser: Record<string, FriendEntry[]>;
   matches: StoredOnlineMatchRecord[];
   aiMatches: StoredAiMatchRecord[];
+  leaderboardSnapshots: Record<string, DailyLeaderboardSnapshot>;
 }
 
 const DATA_DIR = path.resolve(
@@ -102,16 +114,44 @@ function generateReferralCode(userId: string): string {
   return `BV${hash}`;
 }
 
+function getDailyNoonScheduleWindow(
+  nowMs = Date.now(),
+  offsetMinutes = Number(process.env.LEADERBOARD_TZ_OFFSET_MINUTES) || 360,
+): { cycleKey: string; cycleStartMs: number; nextUpdateAt: number } {
+  const offsetMs = offsetMinutes * 60_000;
+  const shifted = new Date(nowMs + offsetMs);
+  const year = shifted.getUTCFullYear();
+  const month = shifted.getUTCMonth();
+  const day = shifted.getUTCDate();
+  const noonShiftedToday = Date.UTC(year, month, day, 12, 0, 0, 0);
+  const noonUtcToday = noonShiftedToday - offsetMs;
+
+  const cycleStartMs = nowMs >= noonUtcToday ? noonUtcToday : noonUtcToday - 86_400_000;
+  const nextUpdateAt = cycleStartMs + 86_400_000;
+  const cycleShifted = new Date(cycleStartMs + offsetMs);
+  const cy = cycleShifted.getUTCFullYear();
+  const cm = String(cycleShifted.getUTCMonth() + 1).padStart(2, '0');
+  const cd = String(cycleShifted.getUTCDate()).padStart(2, '0');
+
+  return {
+    cycleKey: `${cy}-${cm}-${cd}T12:00`,
+    cycleStartMs,
+    nextUpdateAt,
+  };
+}
+
 function createEmptyDb(): PersistedDatabase {
   return {
     users: {},
     emailToUserId: {},
+    usernameToUserId: {},
     wallets: {},
     referralCodeToUserId: {},
     syncedEventIdsByUser: {},
     friendsByUser: {},
     matches: [],
     aiMatches: [],
+    leaderboardSnapshots: {},
   };
 }
 
@@ -136,15 +176,24 @@ class PersistenceStore {
     try {
       const raw = await fs.readFile(STORE_FILE, 'utf8');
       const parsed = JSON.parse(raw) as Partial<PersistedDatabase>;
+      const users = parsed.users ?? {};
+      const usernameToUserId: Record<string, string> = { ...(parsed.usernameToUserId ?? {}) };
+      for (const acc of Object.values(users)) {
+        if (acc?.username) {
+          usernameToUserId[acc.username.toLowerCase()] = acc.userId;
+        }
+      }
       this.db = {
-        users: parsed.users ?? {},
+        users,
         emailToUserId: parsed.emailToUserId ?? {},
+        usernameToUserId,
         wallets: parsed.wallets ?? {},
         referralCodeToUserId: parsed.referralCodeToUserId ?? {},
         syncedEventIdsByUser: parsed.syncedEventIdsByUser ?? {},
         friendsByUser: parsed.friendsByUser ?? {},
         matches: Array.isArray(parsed.matches) ? parsed.matches : [],
         aiMatches: Array.isArray(parsed.aiMatches) ? parsed.aiMatches : [],
+        leaderboardSnapshots: parsed.leaderboardSnapshots ?? {},
       };
     } catch {
       this.db = createEmptyDb();
@@ -275,6 +324,29 @@ class PersistenceStore {
     return db.users[userId] ?? null;
   }
 
+  async findUserByUsername(username: string): Promise<StoredUserAccount | null> {
+    const db = await this.ensureLoaded();
+    const cleaned = username.trim().replace(/^@+/, '').toLowerCase();
+    if (!cleaned) return null;
+    const indexedId = db.usernameToUserId[cleaned];
+    if (indexedId && db.users[indexedId]) {
+      return db.users[indexedId];
+    }
+    return (
+      Object.values(db.users).find((u) => u.username.toLowerCase() === cleaned) ?? null
+    );
+  }
+
+  async findUserByEmailOrUsername(identifier: string): Promise<StoredUserAccount | null> {
+    const trimmed = identifier.trim();
+    if (!trimmed) return null;
+    if (trimmed.includes('@') && !trimmed.startsWith('@')) {
+      const byEmail = await this.findUserByEmail(trimmed);
+      if (byEmail) return byEmail;
+    }
+    return this.findUserByUsername(trimmed);
+  }
+
   async findUserById(userId: string): Promise<StoredUserAccount | null> {
     const db = await this.ensureLoaded();
     return db.users[userId] ?? null;
@@ -293,6 +365,7 @@ class PersistenceStore {
     const db = await this.ensureLoaded();
     db.users[account.userId] = account;
     db.emailToUserId[account.email.toLowerCase()] = account.userId;
+    db.usernameToUserId[account.username.toLowerCase()] = account.userId;
     const wallet = this.ensureWalletSync(db, account.userId, false);
     await this.persist();
     return this.toWalletSnapshot(wallet);
@@ -469,11 +542,17 @@ class PersistenceStore {
     }
 
     if (user) {
+      if (wantsUsernameChange && user.username) {
+        delete db.usernameToUserId[user.username.toLowerCase()];
+      }
       user.displayName = nextDisplayName;
       user.username = nextUsername;
       user.avatarKey = nextAvatar;
       user.countryCode = nextCountry;
       user.updatedAt = now;
+      if (nextUsername) {
+        db.usernameToUserId[nextUsername.toLowerCase()] = user.userId;
+      }
     }
 
     await this.persist();
@@ -497,6 +576,7 @@ class PersistenceStore {
       delete db.referralCodeToUserId[wallet.referralCode];
     }
     delete db.emailToUserId[user.email.toLowerCase()];
+    delete db.usernameToUserId[user.username.toLowerCase()];
     delete db.users[userId];
     delete db.wallets[userId];
     delete db.syncedEventIdsByUser[userId];
@@ -650,24 +730,28 @@ class PersistenceStore {
     isGuest: boolean,
     matchId: string,
     gameId: GameId,
+    aiDifficulty: AiDifficulty = 'medium',
   ): Promise<WalletSnapshot> {
     if (!matchId || matchId.length < 4 || matchId.length > 120) {
       throw new WalletMutationError('INVALID_MATCH_ID', 'Invalid match ID.', 400);
     }
     const db = await this.ensureLoaded();
     const wallet = this.ensureWalletSync(db, userId, isGuest);
+    const reward = getAiBotWinReward(aiDifficulty);
+    const tierLabel = aiDifficulty.charAt(0).toUpperCase() + aiDifficulty.slice(1);
     const credited = this.appendCredit(
       wallet,
       `ai_win_${matchId}`,
-      COIN_ECONOMY.AI_BOT_WIN_REWARD,
+      reward,
       'match_win_ai',
-      `Offline ${gameId.toUpperCase()} victory vs Bot (+${COIN_ECONOMY.AI_BOT_WIN_REWARD} coins)`,
+      `Offline ${gameId.toUpperCase()} victory vs ${tierLabel} AI (+${reward} coins)`,
     );
     if (credited && !db.aiMatches.some((m) => m.matchId === matchId)) {
       db.aiMatches.unshift({
         matchId,
         userId,
         gameId,
+        aiDifficulty,
         endedAt: Date.now(),
       });
       if (db.aiMatches.length > 1000) {
@@ -961,8 +1045,9 @@ class PersistenceStore {
     return next;
   }
 
-  async getLeaderboard(
-    gameId: GameId | 'all' = 'all',
+  private computeRankedLeaderboardEntries(
+    db: PersistedDatabase,
+    gameId: GameId | 'all',
     currentUser?: {
       userId: string;
       displayName: string;
@@ -971,9 +1056,7 @@ class PersistenceStore {
       countryCode: string;
       isGuest: boolean;
     } | null,
-  ): Promise<LeaderboardResponse> {
-    const db = await this.ensureLoaded();
-
+  ): { ranked: LeaderboardEntry[]; resolveCanonicalUid: (uid: string) => string } {
     const emptyGameBreakdown = (): LeaderboardGameBreakdown => ({
       matchesPlayed: 0,
       wins: 0,
@@ -988,7 +1071,6 @@ class PersistenceStore {
       byGame: Record<GameId, LeaderboardGameBreakdown>;
     };
 
-    // Canonicalize user IDs so each human account/email always resolves to strictly 1 entry
     const emailCanonicalMap = new Map<string, string>();
     for (const account of Object.values(db.users)) {
       const emailKey = account.email.trim().toLowerCase();
@@ -1149,6 +1231,93 @@ class PersistenceStore {
       ...entry,
       rank: idx + 1,
     }));
+    return { ranked, resolveCanonicalUid };
+  }
+
+  async refreshDailyLeaderboardSnapshots(nowMs = Date.now()): Promise<number> {
+    const db = await this.ensureLoaded();
+    const windowInfo = getDailyNoonScheduleWindow(nowMs);
+    const categories: (GameId | 'all')[] = ['all', 'ludo', 'chess', 'carrom', 'connect4'];
+    for (const cat of categories) {
+      const { ranked } = this.computeRankedLeaderboardEntries(db, cat, null);
+      db.leaderboardSnapshots[cat] = {
+        cycleKey: windowInfo.cycleKey,
+        generatedAt: nowMs,
+        nextUpdateAt: windowInfo.nextUpdateAt,
+        ranked,
+      };
+    }
+    await this.persist();
+    return windowInfo.nextUpdateAt;
+  }
+
+  getNextLeaderboardNoonTimestamp(nowMs = Date.now()): number {
+    return getDailyNoonScheduleWindow(nowMs).nextUpdateAt;
+  }
+
+  async getLeaderboard(
+    gameId: GameId | 'all' = 'all',
+    currentUser?: {
+      userId: string;
+      displayName: string;
+      username: string;
+      avatarKey: AvatarKey;
+      countryCode: string;
+      isGuest: boolean;
+    } | null,
+    options?: { useDailyNoonSnapshot?: boolean; nowMs?: number },
+  ): Promise<LeaderboardResponse> {
+    const db = await this.ensureLoaded();
+    const nowMs = options?.nowMs ?? Date.now();
+    const windowInfo = getDailyNoonScheduleWindow(nowMs);
+
+    if (options?.useDailyNoonSnapshot) {
+      let snapshot = db.leaderboardSnapshots[gameId];
+      if (!snapshot || snapshot.cycleKey !== windowInfo.cycleKey) {
+        const { ranked } = this.computeRankedLeaderboardEntries(db, gameId, null);
+        snapshot = {
+          cycleKey: windowInfo.cycleKey,
+          generatedAt: nowMs,
+          nextUpdateAt: windowInfo.nextUpdateAt,
+          ranked,
+        };
+        db.leaderboardSnapshots[gameId] = snapshot;
+        await this.persist();
+      }
+
+      let canonicalCurrentId: string | null = null;
+      if (currentUser?.userId) {
+        const acc = db.users[currentUser.userId];
+        if (acc) {
+          const emailKey = acc.email.trim().toLowerCase();
+          const firstMatch = Object.values(db.users).find(
+            (u) => u.email.trim().toLowerCase() === emailKey,
+          );
+          canonicalCurrentId = firstMatch?.userId ?? currentUser.userId;
+        } else {
+          canonicalCurrentId = currentUser.userId;
+        }
+      }
+
+      const myRank = canonicalCurrentId
+        ? snapshot.ranked.find((e) => e.userId === canonicalCurrentId) ?? null
+        : null;
+
+      return {
+        gameId,
+        entries: snapshot.ranked.slice(0, 50),
+        myRank,
+        updatedAt: snapshot.generatedAt,
+        nextUpdateAt: snapshot.nextUpdateAt,
+        scheduleLabel: 'Daily 12:00 PM Noon',
+      };
+    }
+
+    const { ranked, resolveCanonicalUid } = this.computeRankedLeaderboardEntries(
+      db,
+      gameId,
+      currentUser,
+    );
 
     const canonicalCurrentId = currentUser?.userId
       ? resolveCanonicalUid(currentUser.userId)
@@ -1161,7 +1330,9 @@ class PersistenceStore {
       gameId,
       entries: ranked.slice(0, 50),
       myRank,
-      updatedAt: Date.now(),
+      updatedAt: nowMs,
+      nextUpdateAt: windowInfo.nextUpdateAt,
+      scheduleLabel: 'Daily 12:00 PM Noon',
     };
   }
 }

@@ -16,7 +16,7 @@ import {
   CraftGameEmblem,
 } from '../../design-system/components/GameCraftIcons';
 import { pickRandomBotIdentity } from '../../shared/constants/bots';
-import { COIN_ECONOMY } from '../../shared/constants/economy';
+import { COIN_ECONOMY, getAiBotWinReward } from '../../shared/constants/economy';
 import { GAME_CATALOG } from '../../shared/constants/games';
 import { GAME_VISUAL_THEMES } from '../../shared/constants/gameTheme';
 import { soundService } from '../../services/audio/soundService';
@@ -145,7 +145,7 @@ export function GameModeModal({
     {
       id: 'offline_ai',
       title: 'vs AI',
-      sub: 'Offline · +10 Win',
+      sub: `Offline · +${getAiBotWinReward('easy')}–${getAiBotWinReward('expert')} Win`,
       icon: Bot,
     },
     {
@@ -377,7 +377,7 @@ export function GameModeModal({
                               AI Level
                             </span>
                             <span className="font-bold text-amber-600 dark:text-amber-400 inline-flex items-center gap-1">
-                              <CraftCoinEmblem size={12} /> Win +{COIN_ECONOMY.AI_BOT_WIN_REWARD}
+                              <CraftCoinEmblem size={12} /> Win +{getAiBotWinReward(aiDifficulty)}
                             </span>
                           </div>
                           <div className="grid grid-cols-4 gap-1.5">
@@ -389,13 +389,14 @@ export function GameModeModal({
                                   soundService.playClick();
                                   setAiDifficulty(lvl.id);
                                 }}
-                                className={`py-1.5 rounded-lg text-[11px] font-bold border cursor-pointer transition-colors ${
+                                className={`py-1.5 rounded-lg text-[11px] font-bold border cursor-pointer transition-colors flex flex-col items-center leading-tight ${
                                   aiDifficulty === lvl.id
                                     ? 'bg-slate-900 text-white border-slate-900 dark:bg-blue-600 dark:border-blue-600'
                                     : 'bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700'
                                 }`}
                               >
-                                {lvl.label}
+                                <span>{lvl.label}</span>
+                                <span className="text-[9px] opacity-80">+{getAiBotWinReward(lvl.id)}</span>
                               </button>
                             ))}
                           </div>

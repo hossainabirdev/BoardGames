@@ -193,7 +193,7 @@ export function chooseLudoMove(
   }
 
   if (difficulty === 'easy') {
-    if (rng() < 0.55) {
+    if (rng() < 0.65) {
       return legal[Math.floor(rng() * legal.length)];
     }
     let bestPiece = legal[0];
@@ -201,9 +201,9 @@ export function chooseLudoMove(
     for (const pieceIdx of legal) {
       const { outcome } = applyLudoMove(state, pieceIdx);
       const s =
-        (outcome.capturedPieces.length > 0 ? 30 : 0) +
-        (outcome.enteredFromBase ? 20 : 0) +
-        rng() * 25;
+        (outcome.capturedPieces.length > 0 ? 25 : 0) +
+        (outcome.enteredFromBase ? 15 : 0) +
+        rng() * 28;
       if (s > bestScore) {
         bestScore = s;
         bestPiece = pieceIdx;

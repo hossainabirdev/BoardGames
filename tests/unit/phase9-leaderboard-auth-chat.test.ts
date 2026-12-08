@@ -130,28 +130,55 @@ describe('Phase 9: Leaderboard, Forgot Password, Google Account Bridge & Ephemer
     expect(second.user.userId).toBe(first.user.userId);
   });
 
-  it('relays ephemeral room:chat messages to room participants in memory without persistence', async () => {
+  it('relays ephemeral room:chat messages to room participants in memory without persistence and blocks guests from online rooms', async () => {
     const server = await createBoardVerseServer();
     await new Promise<void>((resolve) => server.httpServer.listen(0, '127.0.0.1', resolve));
     const port = (server.httpServer.address() as AddressInfo).port;
     const baseUrl = `http://127.0.0.1:${port}`;
     const wsUrl = `ws://127.0.0.1:${port}/ws`;
+    const uniq = `${Date.now()}_${Math.floor(Math.random() * 10000)}`;
 
-    const guestA = await fetch(`${baseUrl}/api/auth/guest`, {
+    const guestSession = await fetch(`${baseUrl}/api/auth/guest`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'BoardVerse' },
       body: JSON.stringify({
-        playerId: `bv_chat_a_${crypto.randomUUID()}`,
-        displayName: 'Host Chat',
+        playerId: `bv_blocked_guest_${crypto.randomUUID()}`,
+        displayName: 'Offline Guest',
       }),
     }).then((r) => r.json());
 
-    const guestB = await fetch(`${baseUrl}/api/auth/guest`, {
+    const blockedRoomResp = await fetch(`${baseUrl}/api/rooms`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: {
+        'Content-Type': 'application/json',
+        'X-Requested-With': 'BoardVerse',
+        Authorization: `Bearer ${guestSession.data.token}`,
+      },
+      body: JSON.stringify({ gameId: 'connect4', matchFormat: '1v1' }),
+    });
+    expect(blockedRoomResp.status).toBe(403);
+    const blockedBody = await blockedRoomResp.json();
+    expect(blockedBody.error?.code).toBe('CLOUD_ACCOUNT_REQUIRED');
+
+    const cloudA = await fetch(`${baseUrl}/api/auth/register`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'BoardVerse' },
       body: JSON.stringify({
-        playerId: `bv_chat_b_${crypto.randomUUID()}`,
+        email: `chat_host_${uniq}@boardverse.app`,
+        password: 'Password123!',
+        displayName: 'Host Chat',
+        username: `chat_host_${uniq}`,
+      }),
+    }).then((r) => r.json());
+
+    const cloudB = await fetch(`${baseUrl}/api/auth/register`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'BoardVerse' },
+      body: JSON.stringify({
+        email: `chat_peer_${uniq}@boardverse.app`,
+        password: 'Password123!',
         displayName: 'Peer Chat',
+        username: `chat_peer_${uniq}`,
       }),
     }).then((r) => r.json());
 
@@ -159,7 +186,8 @@ describe('Phase 9: Leaderboard, Forgot Password, Google Account Bridge & Ephemer
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        Authorization: `Bearer ${guestA.data.token}`,
+        'X-Requested-With': 'BoardVerse',
+        Authorization: `Bearer ${cloudA.data.token}`,
       },
       body: JSON.stringify({ gameId: 'connect4', matchFormat: '1v1' }),
     }).then((r) => r.json());
@@ -170,7 +198,8 @@ describe('Phase 9: Leaderboard, Forgot Password, Google Account Bridge & Ephemer
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        Authorization: `Bearer ${guestB.data.token}`,
+        'X-Requested-With': 'BoardVerse',
+        Authorization: `Bearer ${cloudB.data.token}`,
       },
       body: JSON.stringify({ roomCode }),
     });
@@ -182,7 +211,7 @@ describe('Phase 9: Leaderboard, Forgot Password, Google Account Bridge & Ephemer
       const timeout = setTimeout(() => reject(new Error('Timed out waiting for room:chat')), 4000);
 
       wsB.on('open', () => {
-        wsB.send(JSON.stringify({ type: 'auth', token: guestB.data.token }));
+        wsB.send(JSON.stringify({ type: 'auth', token: cloudB.data.token }));
       });
       wsB.on('message', (buf) => {
         const msg = JSON.parse(buf.toString()) as WsServerMessage;
@@ -197,7 +226,7 @@ describe('Phase 9: Leaderboard, Forgot Password, Google Account Bridge & Ephemer
       });
 
       wsA.on('open', () => {
-        wsA.send(JSON.stringify({ type: 'auth', token: guestA.data.token }));
+        wsA.send(JSON.stringify({ type: 'auth', token: cloudA.data.token }));
       });
       wsA.on('message', (buf) => {
         const msg = JSON.parse(buf.toString()) as WsServerMessage;
@@ -211,7 +240,7 @@ describe('Phase 9: Leaderboard, Forgot Password, Google Account Bridge & Ephemer
 
     wsA.close();
     wsB.close();
-    roomManager.leaveRoom(roomId, guestA.data.user.userId);
+    roomManager.leaveRoom(roomId, cloudA.data.user.userId);
     await new Promise<void>((resolve) => server.httpServer.close(() => resolve()));
   });
 

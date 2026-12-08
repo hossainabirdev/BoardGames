@@ -4,8 +4,10 @@ import {
   Bot,
   Check,
   ChevronRight,
+  Clock,
   Crown,
   Loader2,
+  Lock,
   Medal,
   Radio,
   RefreshCw,
@@ -52,6 +54,7 @@ interface OnlineHubScreenProps {
   initialGameId?: GameId;
   initialFormat?: string;
   onEnterRoom: (room: OnlineRoomSnapshot) => void;
+  onOpenAuth: () => void;
 }
 
 const BOT_WAIT_TIMEOUT_SECONDS = 8;
@@ -60,7 +63,9 @@ export function OnlineHubScreen({
   profile,
   initialGameId,
   onEnterRoom,
+  onOpenAuth,
 }: OnlineHubScreenProps) {
+  const isCloudUser = profile.accountType === 'cloud_authenticated';
   const prefersReduced = useReducedMotion();
   const [sectionTab, setSectionTab] = useState<'matchmaking' | 'leaderboard'>('matchmaking');
   const [availability, setAvailability] = useState<OnlineAvailabilityStatus | null>(null);
@@ -92,11 +97,12 @@ export function OnlineHubScreen({
 
   const loadLeaderboard = async (gameFilter: GameId | 'all') => {
     setLoadingLeaderboard(true);
-    await backendAdapter.ensureOnlineSession(profile);
-    const [res, friendsRes] = await Promise.all([
-      backendAdapter.getLeaderboard(gameFilter),
-      backendAdapter.getFriends(),
-    ]);
+    const res = await backendAdapter.getLeaderboard(gameFilter);
+    let friendsRes: { ok: boolean; data?: { userId: string }[] } = { ok: false };
+    if (isCloudUser) {
+      await backendAdapter.ensureOnlineSession(profile);
+      friendsRes = await backendAdapter.getFriends();
+    }
     setLoadingLeaderboard(false);
     if (res.ok && res.data) {
       setLeaderboard(res.data);
@@ -189,6 +195,10 @@ export function OnlineHubScreen({
   const handleFindMatch = async (gameId: GameId) => {
     soundService.playClick();
     hapticService.tap();
+    if (!isCloudUser) {
+      onOpenAuth();
+      return;
+    }
     setErrorMsg(null);
     setLoadingGame(gameId);
 
@@ -305,6 +315,27 @@ export function OnlineHubScreen({
       </section>
 
       {sectionTab === 'matchmaking' ? (
+        !isCloudUser ? (
+          <section className="p-6 sm:p-8 rounded-2xl bg-white dark:bg-[#11192a] border border-blue-500/30 game-card text-center space-y-4">
+            <div className="w-12 h-12 mx-auto rounded-2xl bg-blue-600/12 border border-blue-500/30 text-blue-600 dark:text-blue-400 flex items-center justify-center">
+              <Lock size={22} />
+            </div>
+            <div className="max-w-md mx-auto space-y-1.5">
+              <h2 className="text-base sm:text-lg font-bold text-slate-900 dark:text-slate-100">
+                Sign In to Enter Online Arena
+              </h2>
+              <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
+                Online Quick Match &amp; live coin wagers require a free BoardVerse account. Offline <strong>vs AI</strong> and <strong>Pass &amp; Play</strong> are always open without login.
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center justify-center gap-2.5">
+              <Button variant="primary" size="md" onClick={onOpenAuth}>
+                <Sparkles size={15} />
+                Sign In / Create Account
+              </Button>
+            </div>
+          </section>
+        ) : (
         <>
           {/* Compact Bot Fallback Selector Row */}
           <div className="px-3.5 py-2.5 rounded-xl bg-white/80 dark:bg-[#11192a]/85 border border-slate-200/80 dark:border-slate-800/80 flex flex-wrap items-center justify-between gap-2">
@@ -556,6 +587,7 @@ export function OnlineHubScreen({
             })}
           </div>
         </>
+        )
       ) : (
         /* Live Arena Leaderboard Panel */
         <section className="space-y-3">
@@ -600,6 +632,22 @@ export function OnlineHubScreen({
             </Button>
           </div>
 
+          {/* Daily 12:00 PM Noon Schedule Banner */}
+          <div className="px-3.5 py-2.5 rounded-2xl bg-slate-50 dark:bg-slate-900/70 border border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2 text-[11px]">
+            <div className="flex items-center gap-2 text-slate-700 dark:text-slate-200 font-semibold">
+              <Clock size={14} className="text-amber-500 shrink-0" />
+              <span>Leaderboard updates once daily at 12:00 PM Noon</span>
+            </div>
+            {leaderboard && (
+              <span className="text-slate-500 dark:text-slate-400 tabular-nums">
+                Snapshot: {new Date(leaderboard.updatedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                {leaderboard.nextUpdateAt
+                  ? ` · Next: ${new Date(leaderboard.nextUpdateAt).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })}`
+                  : ''}
+              </span>
+            )}
+          </div>
+
           {/* Compact Non-Duplicating Rank Telemetry Strip */}
           {leaderboard?.myRank && (
             <div className="px-3.5 py-2.5 rounded-2xl bg-gradient-to-r from-blue-600/10 via-indigo-500/8 to-amber-500/10 border border-blue-500/25 flex flex-wrap items-center justify-between gap-2">
@@ -638,7 +686,7 @@ export function OnlineHubScreen({
                 <Trophy size={26} className="mx-auto text-amber-500" />
                 <p className="text-sm font-bold">No Ranked Players Yet</p>
                 <p className="text-xs text-slate-500 dark:text-slate-400 max-w-sm mx-auto">
-                  Play an online quick match or beat a bot to record your first official score on the BoardVerse leaderboard.
+                  Play an online quick match or beat AI to qualify for the next 12:00 PM noon BoardVerse leaderboard update.
                 </p>
               </div>
             ) : (

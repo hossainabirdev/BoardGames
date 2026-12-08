@@ -189,7 +189,7 @@ export interface WalletSnapshot {
 
 export interface SyncQueueItem {
   clientEventId: string;
-  eventType: 'match_completed' | 'settings_updated' | 'profile_updated';
+  eventType: 'match_completed' | 'settings_updated' | 'profile_updated' | 'ai_win_claim';
   schemaVersion: number;
   payloadJson: string;
   createdAt: number;
@@ -244,5 +244,7 @@ export interface LeaderboardResponse {
   entries: LeaderboardEntry[];
   myRank: LeaderboardEntry | null;
   updatedAt: number;
+  nextUpdateAt?: number;
+  scheduleLabel?: string;
 }
 

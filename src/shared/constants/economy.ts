@@ -1,4 +1,16 @@
-import type { AdFreePlanId } from '../types/domain';
+import type { AdFreePlanId, AiDifficulty } from '../types/domain';
+
+export const AI_BOT_REWARD_BY_DIFFICULTY: Record<AiDifficulty, number> = {
+  easy: 5,
+  medium: 10,
+  hard: 18,
+  expert: 30,
+};
+
+export function getAiBotWinReward(difficulty?: AiDifficulty): number {
+  if (!difficulty) return AI_BOT_REWARD_BY_DIFFICULTY.medium;
+  return AI_BOT_REWARD_BY_DIFFICULTY[difficulty] ?? AI_BOT_REWARD_BY_DIFFICULTY.medium;
+}
 
 export const COIN_ECONOMY = {
   STARTER_COINS_CLOUD: 100,

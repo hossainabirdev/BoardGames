@@ -1,9 +1,12 @@
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import {
   ArrowLeft,
+  AtSign,
   CheckCircle2,
   Cloud,
   CloudOff,
+  Eye,
+  EyeOff,
   KeyRound,
   Lock,
   LogOut,
@@ -28,6 +31,76 @@ interface AuthModalProps {
   onAuthUpdated: () => Promise<void>;
 }
 
+interface PasswordStrengthResult {
+  score: 0 | 1 | 2 | 3 | 4;
+  label: 'Too Short' | 'Weak' | 'Fair' | 'Good' | 'Strong';
+  hint: string;
+}
+
+function evaluatePasswordStrength(pwd: string): PasswordStrengthResult {
+  if (pwd.length === 0) {
+    return { score: 0, label: 'Too Short', hint: 'Minimum 8 characters' };
+  }
+  if (pwd.length < 8) {
+    return { score: 1, label: 'Too Short', hint: `${8 - pwd.length} more characters needed` };
+  }
+  let points = 1;
+  if (/[a-z]/.test(pwd) && /[A-Z]/.test(pwd)) points += 1;
+  if (/\d/.test(pwd)) points += 1;
+  if (/[^a-zA-Z0-9]/.test(pwd) || pwd.length >= 12) points += 1;
+
+  if (points <= 1) {
+    return { score: 1, label: 'Weak', hint: 'Add uppercase letters, numbers, or symbols' };
+  }
+  if (points === 2) {
+    return { score: 2, label: 'Fair', hint: 'Add numbers or symbols for stronger security' };
+  }
+  if (points === 3) {
+    return { score: 3, label: 'Good', hint: 'Great! Add a symbol or 12+ chars for Strong' };
+  }
+  return { score: 4, label: 'Strong', hint: 'Strong password protection' };
+}
+
+function PasswordStrengthMeter({ password }: { password: string }) {
+  if (!password) return null;
+  const result = evaluatePasswordStrength(password);
+  const barColors = [
+    'bg-slate-300 dark:bg-slate-700',
+    'bg-rose-500',
+    'bg-amber-500',
+    'bg-blue-500',
+    'bg-emerald-500',
+  ];
+  const textColors = [
+    'text-slate-500',
+    'text-rose-600 dark:text-rose-400',
+    'text-amber-600 dark:text-amber-400',
+    'text-blue-600 dark:text-blue-400',
+    'text-emerald-600 dark:text-emerald-400',
+  ];
+
+  return (
+    <div className="mt-2 space-y-1" aria-live="polite">
+      <div className="grid grid-cols-4 gap-1.5">
+        {[1, 2, 3, 4].map((step) => (
+          <div
+            key={step}
+            className={`h-1.5 rounded-full transition-colors ${
+              result.score >= step
+                ? barColors[result.score]
+                : 'bg-slate-200 dark:bg-slate-800'
+            }`}
+          />
+        ))}
+      </div>
+      <div className="flex items-center justify-between gap-2 text-[11px]">
+        <span className={`font-bold ${textColors[result.score]}`}>{result.label}</span>
+        <span className="text-slate-500 dark:text-slate-400 truncate">{result.hint}</span>
+      </div>
+    </div>
+  );
+}
+
 export function AuthModal({
   isOpen,
   profile,
@@ -36,10 +109,13 @@ export function AuthModal({
   onAuthUpdated,
 }: AuthModalProps) {
   const [mode, setMode] = useState<'login' | 'register' | 'forgot'>('login');
-  const [email, setEmail] = useState(profile.email ?? '');
+  const [identifier, setIdentifier] = useState(profile.email ?? '');
+  const [username, setUsername] = useState(profile.username);
   const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
   const [resetCode, setResetCode] = useState('');
   const [newPassword, setNewPassword] = useState('');
+  const [showNewPassword, setShowNewPassword] = useState(false);
   const [resetCodeSent, setResetCodeSent] = useState(false);
   const [previewResetCode, setPreviewResetCode] = useState<string | null>(null);
 
@@ -47,6 +123,14 @@ export function AuthModal({
   const [syncing, setSyncing] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (isOpen) {
+      setUsername((prev) => prev || profile.username);
+      setErrorMessage(null);
+      setSuccessMessage(null);
+    }
+  }, [isOpen, profile.username]);
 
   const sessionUser = backendAdapter.getSessionUser();
   const isCloudSignedIn = Boolean(sessionUser && !sessionUser.isGuest);
@@ -59,7 +143,7 @@ export function AuthModal({
     countryCode: string;
   }) => {
     await localRepository.linkCloudAccount({
-      email: userData.email ?? email,
+      email: userData.email ?? (identifier.includes('@') ? identifier : ''),
       displayName: userData.displayName,
       username: userData.username,
       avatarKey: userData.avatarKey,
@@ -77,25 +161,64 @@ export function AuthModal({
     setErrorMessage(null);
     setSuccessMessage(null);
 
-    if (!email.includes('@') || password.length < 8) {
+    const cleanedIdentifier = identifier.trim();
+
+    if (mode === 'register') {
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanedIdentifier)) {
+        setErrorMessage('Enter a valid email address for account recovery and sync.');
+        return;
+      }
+      const normalizedUsername = username
+        .trim()
+        .replace(/^@+/, '')
+        .toLowerCase()
+        .replace(/[^a-z0-9_]/g, '');
+      if (normalizedUsername.length > 0 && normalizedUsername.length < 3) {
+        setErrorMessage('Username must be at least 3 letters, numbers, or underscores.');
+        return;
+      }
+      if (password.length < 8) {
+        setErrorMessage('Password must be at least 8 characters.');
+        return;
+      }
+
+      setSubmitting(true);
+      const res = await backendAdapter.registerAccount({
+        email: cleanedIdentifier,
+        password,
+        displayName: profile.displayName,
+        username: normalizedUsername || profile.username,
+        avatarKey: profile.avatarKey,
+        countryCode: profile.countryCode,
+      });
+
+      if (!res.ok || !res.data) {
+        setSubmitting(false);
+        setErrorMessage(res.error?.message ?? 'Account creation failed.');
+        return;
+      }
+
+      const badgeUnlocked = await finishCloudLink(res.data.user);
+      setSubmitting(false);
+      setPassword('');
+      soundService.playChime();
+      setSuccessMessage(
+        badgeUnlocked
+          ? 'Account created! 2-Day Ad-Free Trial & Cloud ID Pioneer badge unlocked.'
+          : 'Account created and ready for Online Arena & Friends.',
+      );
+      return;
+    }
+
+    if (cleanedIdentifier.length < 3 || password.length < 8) {
       setErrorMessage(
-        'Enter a valid email address and a password of at least 8 characters.',
+        'Enter your email or username and a password of at least 8 characters.',
       );
       return;
     }
 
     setSubmitting(true);
-    const res =
-      mode === 'register'
-        ? await backendAdapter.registerAccount({
-            email,
-            password,
-            displayName: profile.displayName,
-            username: profile.username,
-            avatarKey: profile.avatarKey,
-            countryCode: profile.countryCode,
-          })
-        : await backendAdapter.loginAccount({ email, password });
+    const res = await backendAdapter.loginAccount({ email: cleanedIdentifier, password });
 
     if (!res.ok || !res.data) {
       setSubmitting(false);
@@ -108,11 +231,9 @@ export function AuthModal({
     setPassword('');
     soundService.playChime();
     setSuccessMessage(
-      mode === 'register'
-        ? 'Cloud account created! 2-Day Ad-Free Trial & Cloud ID Pioneer badge unlocked.'
-        : badgeUnlocked
-          ? 'Signed in! 2-Day Ad-Free Trial & Cloud ID Pioneer badge unlocked.'
-          : 'Signed in and offline events synchronized.',
+      badgeUnlocked
+        ? 'Signed in! 2-Day Ad-Free Trial & Cloud ID Pioneer badge unlocked.'
+        : 'Signed in and offline events synchronized.',
     );
   };
 
@@ -122,13 +243,13 @@ export function AuthModal({
     setErrorMessage(null);
     setSuccessMessage(null);
 
-    if (!email.includes('@')) {
+    if (!identifier.includes('@')) {
       setErrorMessage('Enter the email address registered with your account.');
       return;
     }
 
     setSubmitting(true);
-    const res = await backendAdapter.requestPasswordReset(email);
+    const res = await backendAdapter.requestPasswordReset(identifier.trim());
     setSubmitting(false);
 
     if (!res.ok || !res.data) {
@@ -144,7 +265,7 @@ export function AuthModal({
     soundService.playChime();
     setSuccessMessage(
       res.data.deliveryMode === 'local_preview'
-        ? '6-digit recovery code generated (expires in 15 min). External email API can be connected later.'
+        ? '6-digit recovery code generated (expires in 15 min).'
         : `Reset code sent to ${res.data.email}.`,
     );
   };
@@ -166,7 +287,7 @@ export function AuthModal({
 
     setSubmitting(true);
     const res = await backendAdapter.confirmPasswordReset({
-      email,
+      email: identifier.trim(),
       resetCode: resetCode.trim(),
       newPassword,
     });
@@ -263,7 +384,7 @@ export function AuthModal({
       isOpen={isOpen}
       onClose={onClose}
       title="Account & Cloud Sync"
-      subtitle="Sign in with Email or recover your password to sync profiles, coins, and badges."
+      subtitle="Sign in with Username, Email, or Google to unlock Online Arena, Friends & real-time sync."
       maxWidthClass="max-w-md"
     >
       <div className="space-y-4">
@@ -274,7 +395,7 @@ export function AuthModal({
               <div className="min-w-0">
                 <p className="font-semibold text-sm">Cloud Account Connected</p>
                 <p className="mt-0.5 truncate">
-                  Signed in as <strong>{sessionUser?.email ?? sessionUser?.username}</strong>
+                  Signed in as <strong>@{sessionUser?.username}</strong> ({sessionUser?.email ?? 'Verified'})
                 </p>
                 <p className="mt-1 text-[11px] opacity-80">
                   Pending offline sync events: {pendingSyncCount}
@@ -355,8 +476,8 @@ export function AuthModal({
                       id="forgot-email"
                       type="email"
                       required
-                      value={email}
-                      onChange={(e) => setEmail(e.target.value)}
+                      value={identifier}
+                      onChange={(e) => setIdentifier(e.target.value)}
                       placeholder="player@example.com"
                       className="w-full min-h-[42px] pl-10 pr-3.5 rounded-xl bg-slate-100 dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-500"
                     />
@@ -385,7 +506,7 @@ export function AuthModal({
                       </span>
                     </p>
                     <p className="text-[11px] text-amber-700/90 dark:text-amber-300/90">
-                      Email API key not configured yet — enter this code below to reset immediately.
+                      Enter this code below to reset immediately.
                     </p>
                   </div>
                 )}
@@ -430,15 +551,24 @@ export function AuthModal({
                     />
                     <input
                       id="reset-new-password"
-                      type="password"
+                      type={showNewPassword ? 'text' : 'password'}
                       required
                       minLength={8}
                       value={newPassword}
                       onChange={(e) => setNewPassword(e.target.value)}
                       placeholder="Minimum 8 characters"
-                      className="w-full min-h-[42px] pl-10 pr-3.5 rounded-xl bg-slate-100 dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-500"
+                      className="w-full min-h-[42px] pl-10 pr-10 rounded-xl bg-slate-100 dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-500"
                     />
+                    <button
+                      type="button"
+                      onClick={() => setShowNewPassword((v) => !v)}
+                      aria-label={showNewPassword ? 'Hide new password' : 'Show new password'}
+                      className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1.5 rounded-lg text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 cursor-pointer"
+                    >
+                      {showNewPassword ? <EyeOff size={16} /> : <Eye size={16} />}
+                    </button>
                   </div>
+                  <PasswordStrengthMeter password={newPassword} />
                 </div>
 
                 {errorMessage && (
@@ -463,7 +593,7 @@ export function AuthModal({
                   Local Guest Session Active
                 </p>
                 <p className="mt-0.5 text-slate-600 dark:text-slate-400">
-                  Continue with Google or Email to unlock 2-day Ad-Free trial, Cloud ID Pioneer badge, and cross-device sync.
+                  Play vs AI &amp; Pass-and-Play offline anytime. Sign in to unlock Online Arena, Private Friend Tables, and automatic cloud sync.
                 </p>
               </div>
             </div>
@@ -500,7 +630,7 @@ export function AuthModal({
                 <div className="relative flex items-center py-0.5">
                   <div className="flex-1 border-t border-slate-200 dark:border-slate-800" />
                   <span className="px-2.5 text-[10px] font-semibold uppercase tracking-wider text-slate-400">
-                    or use email
+                    or use username / email
                   </span>
                   <div className="flex-1 border-t border-slate-200 dark:border-slate-800" />
                 </div>
@@ -522,12 +652,47 @@ export function AuthModal({
             />
 
             <form onSubmit={(e) => void handleSubmit(e)} className="space-y-3.5">
+              {mode === 'register' && (
+                <div>
+                  <div className="flex items-center justify-between mb-1.5">
+                    <label
+                      htmlFor="auth-username"
+                      className="block text-xs font-medium text-slate-700 dark:text-slate-300"
+                    >
+                      Unique Username
+                    </label>
+                    <span className="text-[10px] text-slate-500 dark:text-slate-400">
+                      Auto-assigned if unchanged
+                    </span>
+                  </div>
+                  <div className="relative">
+                    <AtSign
+                      size={16}
+                      className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400"
+                    />
+                    <input
+                      id="auth-username"
+                      type="text"
+                      maxLength={20}
+                      value={username}
+                      onChange={(e) =>
+                        setUsername(
+                          e.target.value.toLowerCase().replace(/[^a-z0-9_]/g, ''),
+                        )
+                      }
+                      placeholder={profile.username}
+                      className="w-full min-h-[42px] pl-10 pr-3.5 rounded-xl bg-slate-100 dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-sm font-mono text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-500"
+                    />
+                  </div>
+                </div>
+              )}
+
               <div>
                 <label
                   htmlFor="auth-email"
                   className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1.5"
                 >
-                  Email Address
+                  {mode === 'register' ? 'Email Address' : 'Email or Username'}
                 </label>
                 <div className="relative">
                   <Mail
@@ -536,11 +701,15 @@ export function AuthModal({
                   />
                   <input
                     id="auth-email"
-                    type="email"
+                    type={mode === 'register' ? 'email' : 'text'}
                     required
-                    value={email}
-                    onChange={(e) => setEmail(e.target.value)}
-                    placeholder="player@example.com"
+                    value={identifier}
+                    onChange={(e) => setIdentifier(e.target.value)}
+                    placeholder={
+                      mode === 'register'
+                        ? 'player@example.com'
+                        : 'player@example.com or player_1234'
+                    }
                     className="w-full min-h-[42px] pl-10 pr-3.5 rounded-xl bg-slate-100 dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-500"
                   />
                 </div>
@@ -576,15 +745,24 @@ export function AuthModal({
                   />
                   <input
                     id="auth-password"
-                    type="password"
+                    type={showPassword ? 'text' : 'password'}
                     required
                     minLength={8}
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
                     placeholder="Minimum 8 characters"
-                    className="w-full min-h-[42px] pl-10 pr-3.5 rounded-xl bg-slate-100 dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-500"
+                    className="w-full min-h-[42px] pl-10 pr-10 rounded-xl bg-slate-100 dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-500"
                   />
+                  <button
+                    type="button"
+                    onClick={() => setShowPassword((v) => !v)}
+                    aria-label={showPassword ? 'Hide password' : 'Show password'}
+                    className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1.5 rounded-lg text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 cursor-pointer"
+                  >
+                    {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
+                  </button>
                 </div>
+                {mode === 'register' && <PasswordStrengthMeter password={password} />}
               </div>
 
               {errorMessage && (

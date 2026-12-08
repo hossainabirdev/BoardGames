@@ -124,12 +124,20 @@ function boardHashKey(
   return key;
 }
 
+type TTFlag = 'exact' | 'lower' | 'upper';
+
+interface TTEntry {
+  depth: number;
+  score: number;
+  flag: TTFlag;
+}
+
 interface SearchContext {
   aiDisc: 1 | 2;
   oppDisc: 1 | 2;
   deadlineMs: number;
   aborted: boolean;
-  tt: Map<string, { depth: number; score: number }>;
+  tt: Map<string, TTEntry>;
 }
 
 function orderedLegalCols(board: readonly (readonly Connect4Disc[])[]): number[] {
@@ -170,10 +178,22 @@ function alphabeta(
     return { col: -1, score: evaluateBoardHeuristic(board, ctx.aiDisc) };
   }
 
+  const alphaOrig = alpha;
+  const betaOrig = beta;
   const hash = boardHashKey(board, maximizing);
   const cached = ctx.tt.get(hash);
   if (cached && cached.depth >= depth) {
-    return { col: -1, score: cached.score };
+    if (cached.flag === 'exact') {
+      return { col: -1, score: cached.score };
+    }
+    if (cached.flag === 'lower') {
+      alpha = Math.max(alpha, cached.score);
+    } else if (cached.flag === 'upper') {
+      beta = Math.min(beta, cached.score);
+    }
+    if (alpha >= beta) {
+      return { col: -1, score: cached.score };
+    }
   }
 
   const legalCols = orderedLegalCols(board);
@@ -196,7 +216,9 @@ function alphabeta(
       alpha = Math.max(alpha, value);
       if (alpha >= beta) break;
     }
-    ctx.tt.set(hash, { depth, score: value });
+    const flag: TTFlag =
+      value <= alphaOrig ? 'upper' : value >= betaOrig ? 'lower' : 'exact';
+    ctx.tt.set(hash, { depth, score: value, flag });
     return { col: bestCol, score: value };
   } else {
     let value = Infinity;
@@ -215,7 +237,9 @@ function alphabeta(
       beta = Math.min(beta, value);
       if (alpha >= beta) break;
     }
-    ctx.tt.set(hash, { depth, score: value });
+    const flag: TTFlag =
+      value <= alphaOrig ? 'upper' : value >= betaOrig ? 'lower' : 'exact';
+    ctx.tt.set(hash, { depth, score: value, flag });
     return { col: bestCol, score: value };
   }
 }
@@ -254,15 +278,19 @@ export function chooseConnect4Column(
 
   const oppDisc: 1 | 2 = aiDisc === 1 ? 2 : 1;
 
-  // Immediate winning drop (Medium, Hard, Expert always take it; Easy takes 75% of time)
+  // Immediate winning drop (Medium, Hard, Expert always take it; Easy takes 60% of time)
   const immediateWin = findImmediateWinningCol(board, aiDisc);
-  if (immediateWin !== null && (difficulty !== 'easy' || rng() < 0.75)) {
+  if (immediateWin !== null && (difficulty !== 'easy' || rng() < 0.6)) {
     return immediateWin;
   }
 
-  // Easy: mostly playful/loose moves with occasional heuristic
+  // Easy: forgiving opponent — occasional block (35%) and 70% random moves
   if (difficulty === 'easy') {
-    if (rng() < 0.6) {
+    const immediateBlock = findImmediateWinningCol(board, oppDisc);
+    if (immediateBlock !== null && rng() < 0.35) {
+      return immediateBlock;
+    }
+    if (rng() < 0.7) {
       return legalCols[Math.floor(rng() * legalCols.length)];
     }
     const ctx: SearchContext = {
@@ -289,24 +317,24 @@ export function chooseConnect4Column(
       aborted: false,
       tt: new Map(),
     };
-    return alphabeta(board, 3, 0, -Infinity, Infinity, true, ctx).col;
+    return alphabeta(board, 2, 0, -Infinity, Infinity, true, ctx).col;
   }
 
   if (difficulty === 'hard') {
     const ctx: SearchContext = {
       aiDisc,
       oppDisc,
-      deadlineMs: Date.now() + 120,
+      deadlineMs: Date.now() + 130,
       aborted: false,
       tt: new Map(),
     };
     return alphabeta(board, 5, 0, -Infinity, Infinity, true, ctx).col;
   }
 
-  // Expert: iterative deepening up to depth 8 within 180ms
-  const deadlineMs = Date.now() + 180;
+  // Expert: iterative deepening up to depth 8 within 220ms
+  const deadlineMs = Date.now() + 220;
   let bestCol = orderedLegalCols(board)[0];
-  const tt = new Map<string, { depth: number; score: number }>();
+  const tt = new Map<string, TTEntry>();
 
   for (let d = 2; d <= 8; d += 1) {
     const ctx: SearchContext = {

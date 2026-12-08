@@ -1,4 +1,5 @@
 import { backendAdapter } from '../../services/backend/backendAdapter';
+import type { AiDifficulty, GameId } from '../../shared/types/domain';
 import { localRepository } from '../repositories/localRepository';
 
 export interface SyncStatusSummary {
@@ -36,14 +37,58 @@ export async function flushOfflineSyncQueue(): Promise<{
     return { syncedCount: 0, error: null };
   }
 
-  const res = await backendAdapter.syncOfflineEvents(pending);
-  if (!res.ok || !res.data) {
-    return {
-      syncedCount: 0,
-      error: res.error?.message ?? 'Unable to sync events right now.',
-    };
+  let syncedCount = 0;
+  let lastError: string | null = null;
+
+  // 1. Replay pending offline AI coin rewards for any connected online session (guest or cloud)
+  const aiClaimItems = pending.filter((item) => item.eventType === 'ai_win_claim');
+  if (aiClaimItems.length > 0 && backendAdapter.getSessionToken()) {
+    const claimedIds: string[] = [];
+    for (const item of aiClaimItems) {
+      try {
+        const parsed = JSON.parse(item.payloadJson) as {
+          matchId?: string;
+          gameId?: GameId;
+          aiDifficulty?: AiDifficulty;
+        };
+        if (!parsed.matchId || !parsed.gameId) {
+          claimedIds.push(item.clientEventId);
+          continue;
+        }
+        const claimRes = await backendAdapter.claimAiBotWin(
+          parsed.matchId,
+          parsed.gameId,
+          parsed.aiDifficulty ?? 'medium',
+        );
+        if (claimRes.ok) {
+          claimedIds.push(item.clientEventId);
+        } else {
+          lastError = claimRes.error?.message ?? 'Unable to claim queued AI win reward.';
+        }
+      } catch {
+        claimedIds.push(item.clientEventId);
+      }
+    }
+    if (claimedIds.length > 0) {
+      await localRepository.markSyncEventsSynced(claimedIds);
+      syncedCount += claimedIds.length;
+    }
   }
 
-  await localRepository.markSyncEventsSynced(res.data.acceptedIds);
-  return { syncedCount: res.data.acceptedIds.length, error: null };
+  // 2. Sync general offline events for authenticated cloud users
+  const regularEvents = pending.filter((item) => item.eventType !== 'ai_win_claim');
+  if (regularEvents.length > 0) {
+    const res = await backendAdapter.syncOfflineEvents(regularEvents);
+    if (!res.ok || !res.data) {
+      return {
+        syncedCount,
+        error: res.error?.message ?? lastError ?? 'Unable to sync events right now.',
+      };
+    }
+
+    await localRepository.markSyncEventsSynced(res.data.acceptedIds);
+    syncedCount += res.data.acceptedIds.length;
+  }
+
+  return { syncedCount, error: lastError };
 }

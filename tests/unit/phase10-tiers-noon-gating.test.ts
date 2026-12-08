@@ -1,0 +1,203 @@
+import crypto from 'node:crypto';
+import type { AddressInfo } from 'node:net';
+import { describe, expect, it } from 'vitest';
+import { createBoardVerseServer } from '../../server';
+import { loginCloudAccount, registerCloudAccount } from '../../server/authService';
+import { persistenceStore } from '../../server/persistenceStore';
+import { chooseConnect4Column } from '../../src/ai/connect4/connect4Ai';
+import { createEmptyConnect4Board } from '../../src/engines/connect4/connect4Engine';
+import { COIN_ECONOMY, getAiBotWinReward } from '../../src/shared/constants/economy';
+import { buildShareUrl, getShareableBaseUrl } from '../../src/shared/utils/appUrl';
+
+describe('Phase 10: Tiered AI Rewards, Username Login, Daily Noon Leaderboard, Gating & Branded URLs', () => {
+  it('awards exact difficulty-scaled AI coins (Easy +5, Medium +10, Hard +18, Expert +30) including guest offline replay', async () => {
+    expect(getAiBotWinReward('easy')).toBe(5);
+    expect(getAiBotWinReward('medium')).toBe(10);
+    expect(getAiBotWinReward('hard')).toBe(18);
+    expect(getAiBotWinReward('expert')).toBe(30);
+
+    const server = await createBoardVerseServer();
+    await new Promise<void>((resolve) => server.httpServer.listen(0, '127.0.0.1', resolve));
+    const port = (server.httpServer.address() as AddressInfo).port;
+    const baseUrl = `http://127.0.0.1:${port}`;
+
+    const guestRes = await fetch(`${baseUrl}/api/auth/guest`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'BoardVerse' },
+      body: JSON.stringify({
+        playerId: `bv_ai_tier_${crypto.randomUUID()}`,
+        displayName: 'Bot Challenger',
+      }),
+    }).then((r) => r.json());
+    const token = guestRes.data.token as string;
+    const initialCoins = guestRes.data.wallet.authoritativeBalance as number;
+    expect(initialCoins).toBe(COIN_ECONOMY.STARTER_COINS_GUEST);
+
+    // Guests are blocked from online matchmaking & friends list (403 CLOUD_ACCOUNT_REQUIRED)
+    const mmBlocked = await fetch(`${baseUrl}/api/matchmaking/join`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-Requested-With': 'BoardVerse',
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify({ gameId: 'chess', matchFormat: 'standard' }),
+    });
+    expect(mmBlocked.status).toBe(403);
+
+    const friendsBlocked = await fetch(`${baseUrl}/api/friends`, {
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    expect(friendsBlocked.status).toBe(403);
+
+    // Offline vs AI wins still credit cleanly when synced online
+    const tiers = [
+      { diff: 'easy', expectedDelta: 5 },
+      { diff: 'medium', expectedDelta: 10 },
+      { diff: 'hard', expectedDelta: 18 },
+      { diff: 'expert', expectedDelta: 30 },
+    ] as const;
+
+    let runningBalance = initialCoins;
+    for (const tier of tiers) {
+      const claim = await fetch(`${baseUrl}/api/wallet/ai-win`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-Requested-With': 'BoardVerse',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({
+          matchId: `m_tier_${tier.diff}_${crypto.randomUUID()}`,
+          gameId: 'connect4',
+          aiDifficulty: tier.diff,
+        }),
+      }).then((r) => r.json());
+      expect(claim.ok).toBe(true);
+      runningBalance += tier.expectedDelta;
+      expect(claim.data.authoritativeBalance).toBe(runningBalance);
+    }
+
+    await new Promise<void>((resolve) => server.httpServer.close(() => resolve()));
+  });
+
+  it('supports signing in using either email or @username', async () => {
+    const uniq = `${Date.now().toString().slice(-6)}_${Math.floor(Math.random() * 1000)}`;
+    const username = `tiger_${uniq}`;
+    const email = `tiger_${uniq}@boardverse.app`;
+
+    const reg = await registerCloudAccount({
+      email,
+      password: 'StrongPassword#2026',
+      displayName: 'Bengal Tiger',
+      username,
+      countryCode: 'BD',
+    });
+
+    const loginWithHandle = await loginCloudAccount({
+      email: `@${reg.user.username}`,
+      password: 'StrongPassword#2026',
+    });
+    expect(loginWithHandle.user.userId).toBe(reg.user.userId);
+    expect(loginWithHandle.user.email).toBe(email);
+  });
+
+  it('updates daily leaderboard snapshots once per 12:00 PM noon cycle', async () => {
+    const uniq = `${Date.now()}_${Math.floor(Math.random() * 10000)}`;
+    const acc = await registerCloudAccount({
+      email: `noon_${uniq}@boardverse.app`,
+      password: 'Password123!',
+      displayName: 'Noon Contender',
+      username: `noon_${uniq}`,
+      countryCode: 'BD',
+    });
+
+    // Day 1 at 13:00 Asia/Dhaka (+06:00) -> 07:00 UTC
+    const day1Afternoon = Date.UTC(2026, 11, 8, 7, 0, 0);
+    const snap1 = await persistenceStore.getLeaderboard('all', null, {
+      useDailyNoonSnapshot: true,
+      nowMs: day1Afternoon,
+    });
+    const beforePts = snap1.entries.find((e) => e.userId === acc.user.userId)?.points ?? 0;
+
+    // Record AI win during the afternoon -> frozen snapshot for the current 12:00 PM cycle must NOT change yet
+    await persistenceStore.creditAiBotWin(
+      acc.user.userId,
+      false,
+      `ai_noon_${uniq}`,
+      'chess',
+      'expert',
+    );
+    const snapSameAfternoon = await persistenceStore.getLeaderboard('all', null, {
+      useDailyNoonSnapshot: true,
+      nowMs: day1Afternoon + 2 * 3600_000,
+    });
+    const sameCyclePts =
+      snapSameAfternoon.entries.find((e) => e.userId === acc.user.userId)?.points ?? 0;
+    expect(sameCyclePts).toBe(beforePts);
+
+    // Day 2 at 12:05 PM Asia/Dhaka (+06:00) -> 06:05 UTC -> new noon snapshot picks up the new score
+    const day2Noon = Date.UTC(2026, 11, 9, 6, 5, 0);
+    const snapNextNoon = await persistenceStore.getLeaderboard('all', null, {
+      useDailyNoonSnapshot: true,
+      nowMs: day2Noon,
+    });
+    const nextNoonPts =
+      snapNextNoon.entries.find((e) => e.userId === acc.user.userId)?.points ?? 0;
+    expect(nextNoonPts).toBe(beforePts + 10);
+  });
+
+  it('calibrates Connect 4 AI difficulty tiers accurately without transposition bound errors', () => {
+    // AI disc = 2 has 3 stacked vertically in col 3 and can win immediately
+    const winBoard = createEmptyConnect4Board();
+    winBoard[5][3] = 2;
+    winBoard[4][3] = 2;
+    winBoard[3][3] = 2;
+    winBoard[5][0] = 1;
+    winBoard[5][1] = 1;
+    winBoard[5][2] = 1;
+
+    const fixedRng = () => 0.42;
+    expect(chooseConnect4Column(winBoard, 2, 'medium', fixedRng)).toBe(3);
+    expect(chooseConnect4Column(winBoard, 2, 'hard', fixedRng)).toBe(3);
+    expect(chooseConnect4Column(winBoard, 2, 'expert', fixedRng)).toBe(3);
+
+    // Opponent (1) threatens immediate horizontal 4-in-a-row on col 3
+    const blockBoard = createEmptyConnect4Board();
+    blockBoard[5][0] = 1;
+    blockBoard[5][1] = 1;
+    blockBoard[5][2] = 1;
+    blockBoard[5][6] = 2;
+    blockBoard[4][6] = 2;
+
+    expect(chooseConnect4Column(blockBoard, 2, 'medium', fixedRng)).toBe(3);
+    expect(chooseConnect4Column(blockBoard, 2, 'hard', fixedRng)).toBe(3);
+    expect(chooseConnect4Column(blockBoard, 2, 'expert', fixedRng)).toBe(3);
+
+    const easyCol = chooseConnect4Column(createEmptyConnect4Board(), 2, 'easy', fixedRng);
+    expect(easyCol).toBeGreaterThanOrEqual(0);
+    expect(easyCol).toBeLessThanOrEqual(6);
+  });
+
+  it('generates branded /boardverse share URLs on the public ais-pre host', () => {
+    const prevWin = (globalThis as { window?: unknown }).window;
+    (globalThis as { window?: unknown }).window = {
+      location: {
+        protocol: 'https:',
+        host: 'ais-dev-demo123.asia-southeast1.run.app',
+        hostname: 'ais-dev-demo123.asia-southeast1.run.app',
+        pathname: '/',
+      },
+    };
+    try {
+      expect(getShareableBaseUrl()).toBe(
+        'https://ais-pre-demo123.asia-southeast1.run.app/boardverse',
+      );
+      expect(buildShareUrl({ room: 'AB12CD' })).toBe(
+        'https://ais-pre-demo123.asia-southeast1.run.app/boardverse?room=AB12CD',
+      );
+    } finally {
+      (globalThis as { window?: unknown }).window = prevWin;
+    }
+  });
+});

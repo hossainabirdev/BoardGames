@@ -267,12 +267,12 @@ export async function loginCloudAccount(input: {
   email: unknown;
   password: unknown;
 }): Promise<{ token: string; user: AuthenticatedSession; wallet: WalletSnapshot }> {
-  const email = validateEmail(input.email);
-  if (!email || typeof input.password !== 'string' || input.password.length === 0) {
+  const rawIdentifier = typeof input.email === 'string' ? input.email.trim() : '';
+  if (!rawIdentifier || typeof input.password !== 'string' || input.password.length === 0) {
     throw new AuthError('INVALID_CREDENTIALS', 'Invalid email or password.', 401);
   }
 
-  const account = await persistenceStore.findUserByEmail(email);
+  const account = await persistenceStore.findUserByEmailOrUsername(rawIdentifier);
   if (!account || !verifyPassword(input.password, account.passwordSalt, account.passwordHash)) {
     throw new AuthError('INVALID_CREDENTIALS', 'Invalid email or password.', 401);
   }

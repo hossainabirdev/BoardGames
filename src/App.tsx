@@ -29,12 +29,13 @@ import {
   getOfflineSyncStatus,
   type SyncStatusSummary,
 } from './offline/sync/syncEngine';
+import { OfflineIndicator } from './pwa/OfflineIndicator';
 import { soundService } from './services/audio/soundService';
 import { socialAuthProvider } from './services/auth/socialAuthProvider';
 import { backendAdapter } from './services/backend/backendAdapter';
 import { firestoreSyncService } from './services/firebase/firestoreService';
 import { hapticService } from './services/haptics/hapticService';
-import { COIN_ECONOMY } from './shared/constants/economy';
+import { COIN_ECONOMY, getAiBotWinReward } from './shared/constants/economy';
 import type {
   AvatarKey,
   GameId,
@@ -148,9 +149,10 @@ export default function App() {
               countryCode: sessionRes.data.user.countryCode,
             });
             setProfile(linked);
-            const nextSync = await getOfflineSyncStatus();
-            setSyncStatus(nextSync);
           }
+          await flushOfflineSyncQueue();
+          const nextSync = await getOfflineSyncStatus();
+          setSyncStatus(nextSync);
         } else {
           void backendAdapter.getAuthoritativeWallet();
         }
@@ -193,26 +195,30 @@ export default function App() {
     firestoreSyncService.init();
   }, []);
 
-  // Debounced background Firestore sync for authenticated Google users
+  // Debounced low-egress background Firestore sync for authenticated Google users
   useEffect(() => {
     if (!profile || !settings) return;
     if (profile.accountType !== 'cloud_authenticated') return;
     const timer = window.setTimeout(() => {
+      void firestoreSyncService.syncUserProfileAndSettings(profile, settings).catch(() => {
+        // Non-fatal offline/unauthenticated guard
+      });
+    }, 1200);
+    return () => window.clearTimeout(timer);
+  }, [profile, settings]);
+
+  useEffect(() => {
+    if (!profile) return;
+    if (profile.accountType !== 'cloud_authenticated') return;
+    const timer = window.setTimeout(() => {
       void firestoreSyncService
-        .syncUserProfileAndSettings(profile, settings)
-        .then(() =>
-          firestoreSyncService.syncLeaderboardProfile(
-            profile,
-            gameStats,
-            wallet?.authoritativeBalance ?? 0,
-          ),
-        )
+        .syncLeaderboardProfile(profile, gameStats, wallet?.authoritativeBalance ?? 0)
         .catch(() => {
           // Non-fatal offline/unauthenticated guard
         });
-    }, 1200);
+    }, 1400);
     return () => window.clearTimeout(timer);
-  }, [profile, settings, gameStats, wallet?.authoritativeBalance]);
+  }, [profile, gameStats, wallet?.authoritativeBalance]);
 
   useEffect(() => {
     if (!settings) return;
@@ -352,14 +358,18 @@ export default function App() {
   useEffect(() => {
     if (typeof window === 'undefined') return;
     const onOnline = () => {
-      const user = backendAdapter.getSessionUser();
-      if (user && !user.isGuest) {
-        void flushOfflineSyncQueue().then(() => refreshStatsAndSync());
-      }
+      const currentProfile = profile;
+      if (!currentProfile) return;
+      void backendAdapter.ensureOnlineSession(currentProfile).then(async (sessionRes) => {
+        if (sessionRes.ok) {
+          await flushOfflineSyncQueue();
+          await refreshStatsAndSync();
+        }
+      });
     };
     window.addEventListener('online', onOnline);
     return () => window.removeEventListener('online', onOnline);
-  }, [refreshStatsAndSync]);
+  }, [profile, refreshStatsAndSync]);
 
   const handleRecordMatch = async (input: RecordMatchInput) => {
     matchCompletedInArenaRef.current = true;
@@ -370,7 +380,7 @@ export default function App() {
     const computedCoinsEarned =
       input.coinsEarned ??
       (input.mode === 'offline_ai' && isWin
-        ? COIN_ECONOMY.AI_BOT_WIN_REWARD
+        ? getAiBotWinReward(input.aiDifficulty)
         : input.mode === 'online_quick' && isWin
           ? COIN_ECONOMY.ONLINE_MATCH_WIN_PAYOUT
           : 0);
@@ -383,9 +393,29 @@ export default function App() {
 
     if (profile) {
       if (input.mode === 'offline_ai' && isWin) {
-        const sessionRes = await backendAdapter.ensureOnlineSession(profile);
-        if (sessionRes.ok) {
-          await backendAdapter.claimAiBotWin(result.matchRecord.id, input.gameId);
+        const diff = input.aiDifficulty ?? 'medium';
+        let claimedOnline = false;
+        if (typeof navigator === 'undefined' || navigator.onLine !== false) {
+          const sessionRes = await backendAdapter.ensureOnlineSession(profile);
+          if (sessionRes.ok) {
+            const claimRes = await backendAdapter.claimAiBotWin(
+              result.matchRecord.id,
+              input.gameId,
+              diff,
+            );
+            claimedOnline = claimRes.ok;
+          }
+        }
+        if (!claimedOnline) {
+          await localRepository.enqueueSyncEvent(
+            'ai_win_claim',
+            {
+              matchId: result.matchRecord.id,
+              gameId: input.gameId,
+              aiDifficulty: diff,
+            },
+            `ai_win_evt_${result.matchRecord.id}`,
+          );
         }
       } else if (input.mode === 'online_quick') {
         void backendAdapter.getAuthoritativeWallet();
@@ -641,6 +671,7 @@ export default function App() {
                 profile={profile}
                 initialGameId={preselectedOnlineGame}
                 onEnterRoom={handleEnterOnlineRoom}
+                onOpenAuth={() => setAuthModalOpen(true)}
               />
             )}
             {activeNav === 'friends' && (
@@ -649,6 +680,7 @@ export default function App() {
                 initialInviteCode={inviteRoomCode}
                 initialGameId={preselectedOnlineGame}
                 onEnterRoom={handleEnterOnlineRoom}
+                onOpenAuth={() => setAuthModalOpen(true)}
               />
             )}
             {activeNav === 'profile' && (
@@ -822,6 +854,7 @@ export default function App() {
           setOnboardingOpen(false);
         }}
       />
+      <OfflineIndicator />
     </MotionConfig>
   );
 }

@@ -107,7 +107,11 @@ export interface IBackendAdapter {
   getAuthoritativeWallet(): Promise<WalletSnapshot>;
   claimDailyReward(): Promise<ApiResponse<WalletSnapshot>>;
   claimRewardedAd(adSessionId: string): Promise<ApiResponse<WalletSnapshot>>;
-  claimAiBotWin(matchId: string, gameId: GameId): Promise<ApiResponse<WalletSnapshot>>;
+  claimAiBotWin(
+    matchId: string,
+    gameId: GameId,
+    aiDifficulty?: AiDifficulty,
+  ): Promise<ApiResponse<WalletSnapshot>>;
   purchaseAdFreePlan(planId: AdFreePlanId): Promise<ApiResponse<WalletSnapshot>>;
   redeemReferralCode(
     referralCode: string,
@@ -242,7 +246,7 @@ class HttpBackendAdapter implements IBackendAdapter {
     profile: PlayerProfile,
   ): Promise<ApiResponse<{ token: string; user: BackendSessionUser; wallet?: WalletSnapshot }>> {
     if (this.sessionToken && this.currentUser && this.currentUser.exp > Date.now() + 60_000) {
-      if (!this.cachedWallet) {
+      if (!this.cachedWallet && (typeof navigator === 'undefined' || navigator.onLine !== false)) {
         await this.getAuthoritativeWallet();
       }
       return {
@@ -251,6 +255,17 @@ class HttpBackendAdapter implements IBackendAdapter {
           token: this.sessionToken,
           user: this.currentUser,
           wallet: this.cachedWallet ?? undefined,
+        },
+      };
+    }
+
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+      this.reachabilityConfirmed = false;
+      return {
+        ok: false,
+        error: {
+          code: 'NETWORK_UNREACHABLE',
+          message: 'Device is offline. Offline AI & Pass-and-Play remain ready.',
         },
       };
     }
@@ -521,7 +536,11 @@ class HttpBackendAdapter implements IBackendAdapter {
     return res;
   }
 
-  async claimAiBotWin(matchId: string, gameId: GameId): Promise<ApiResponse<WalletSnapshot>> {
+  async claimAiBotWin(
+    matchId: string,
+    gameId: GameId,
+    aiDifficulty: AiDifficulty = 'medium',
+  ): Promise<ApiResponse<WalletSnapshot>> {
     if (!this.sessionToken) {
       return {
         ok: false,
@@ -532,7 +551,7 @@ class HttpBackendAdapter implements IBackendAdapter {
       '/api/wallet/ai-win',
       {
         method: 'POST',
-        body: JSON.stringify({ matchId, gameId }),
+        body: JSON.stringify({ matchId, gameId, aiDifficulty }),
       },
       true,
     );

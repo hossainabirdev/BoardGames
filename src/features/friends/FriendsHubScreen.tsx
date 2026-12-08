@@ -3,6 +3,7 @@ import { motion, useReducedMotion } from 'motion/react';
 import {
   Check,
   KeyRound,
+  Lock,
   Send,
   Share2,
   ShieldCheck,
@@ -34,6 +35,7 @@ interface FriendsHubScreenProps {
   initialInviteCode?: string | null;
   initialGameId?: GameId;
   onEnterRoom: (room: OnlineRoomSnapshot) => void;
+  onOpenAuth: () => void;
 }
 
 export function FriendsHubScreen({
@@ -41,7 +43,9 @@ export function FriendsHubScreen({
   initialInviteCode,
   initialGameId,
   onEnterRoom,
+  onOpenAuth,
 }: FriendsHubScreenProps) {
+  const isCloudUser = profile.accountType === 'cloud_authenticated';
   const prefersReduced = useReducedMotion();
   const [selectedGame, setSelectedGame] = useState<GameId>(initialGameId ?? 'ludo');
   const [selectedFormat, setSelectedFormat] = useState<string>(
@@ -73,16 +77,18 @@ export function FriendsHubScreen({
     const localFriends = await localRepository.getFriendsForUser(profile.playerId);
     setFriends(localFriends);
 
-    const sessionRes = await backendAdapter.ensureOnlineSession(profile);
-    if (sessionRes.ok) {
-      const remote = await backendAdapter.getFriends();
-      if (remote.ok && remote.data) {
-        setFriends(remote.data);
-        await localRepository.saveFriendsForUser(profile.playerId, remote.data);
+    if (isCloudUser) {
+      const sessionRes = await backendAdapter.ensureOnlineSession(profile);
+      if (sessionRes.ok) {
+        const remote = await backendAdapter.getFriends();
+        if (remote.ok && remote.data) {
+          setFriends(remote.data);
+          await localRepository.saveFriendsForUser(profile.playerId, remote.data);
+        }
       }
     }
     setLoadingFriends(false);
-  }, [profile]);
+  }, [isCloudUser, profile]);
 
   useEffect(() => {
     void hydrateFriends();
@@ -280,6 +286,47 @@ export function FriendsHubScreen({
     );
     onEnterRoom(room);
   };
+
+  if (!isCloudUser) {
+    return (
+      <div className="space-y-4">
+        <section className="p-3.5 sm:p-4 rounded-2xl bg-white dark:bg-[#11192a] border border-slate-200/90 dark:border-slate-800 game-card flex items-center gap-3">
+          <CraftFriendsEmblem size={40} className="shrink-0 drop-shadow-xs" />
+          <div>
+            <h1 className="text-lg sm:text-xl font-bold tracking-tight">
+              Friends &amp; Private Tables
+            </h1>
+            <p className="text-xs text-slate-600 dark:text-slate-400">
+              Free private tables (0 Coins) for registered BoardVerse players
+            </p>
+          </div>
+        </section>
+
+        <section className="p-6 sm:p-8 rounded-2xl bg-white dark:bg-[#11192a] border border-emerald-500/30 game-card text-center space-y-4">
+          <div className="w-12 h-12 mx-auto rounded-2xl bg-emerald-500/12 border border-emerald-500/30 text-emerald-600 dark:text-emerald-400 flex items-center justify-center">
+            <Lock size={22} />
+          </div>
+          <div className="max-w-md mx-auto space-y-1.5">
+            <h2 className="text-base sm:text-lg font-bold text-slate-900 dark:text-slate-100">
+              Sign In to Play with Friends
+            </h2>
+            <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
+              Create or join private friend rooms and manage your personal Friend List with a free BoardVerse account. Offline <strong>vs AI</strong> and <strong>Pass &amp; Play</strong> need no login.
+            </p>
+            {initialInviteCode && (
+              <p className="mt-2 inline-block px-3 py-1.5 rounded-lg bg-blue-500/10 border border-blue-500/30 text-xs font-mono font-bold text-blue-600 dark:text-blue-400">
+                Room Invite Ready: {initialInviteCode}
+              </p>
+            )}
+          </div>
+          <Button variant="primary" size="md" onClick={onOpenAuth}>
+            <Sparkles size={15} />
+            Sign In / Create Account
+          </Button>
+        </section>
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-4">

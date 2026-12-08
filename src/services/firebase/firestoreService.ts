@@ -5,6 +5,9 @@ import {
   getDoc,
   getDocFromServer,
   getFirestore,
+  initializeFirestore,
+  persistentLocalCache,
+  persistentMultipleTabManager,
   serverTimestamp,
   setDoc,
   updateDoc,
@@ -81,6 +84,27 @@ let cachedDb: Firestore | null = null;
 let authReady = false;
 let currentFirebaseUser: User | null = null;
 let initializedListeners = false;
+let sessionConnectionChecked = false;
+
+function createFirestoreInstance(app: FirebaseApp): Firestore {
+  const databaseId = firebaseConfig.firestoreDatabaseId;
+  try {
+    if (typeof window !== 'undefined' && typeof indexedDB !== 'undefined') {
+      return initializeFirestore(
+        app,
+        {
+          localCache: persistentLocalCache({
+            tabManager: persistentMultipleTabManager(),
+          }),
+        },
+        databaseId,
+      );
+    }
+  } catch {
+    // Fallback if already initialized during Vite HMR or unsupported browser context
+  }
+  return getFirestore(app, databaseId);
+}
 
 function ensureFirebaseClients(): { app: FirebaseApp; auth: Auth; db: Firestore } | null {
   if (!hasValidFirebaseConfig()) return null;
@@ -91,16 +115,24 @@ function ensureFirebaseClients(): { app: FirebaseApp; auth: Auth; db: Firestore 
     cachedAuth = getAuth(cachedApp);
   }
   if (!cachedDb) {
-    // Pass explicit firestoreDatabaseId rather than relying on (default)
-    cachedDb = getFirestore(cachedApp, firebaseConfig.firestoreDatabaseId);
+    // Pass explicit firestoreDatabaseId with IndexedDB persistent local cache to minimize egress
+    cachedDb = createFirestoreInstance(cachedApp);
   }
   if (!initializedListeners && typeof window !== 'undefined') {
     initializedListeners = true;
     onAuthStateChanged(cachedAuth, (user) => {
       authReady = true;
       currentFirebaseUser = user;
+      if (
+        user &&
+        user.emailVerified &&
+        !sessionConnectionChecked &&
+        navigator.onLine !== false
+      ) {
+        sessionConnectionChecked = true;
+        void testConnection();
+      }
     });
-    void testConnection();
   }
   return { app: cachedApp, auth: cachedAuth, db: cachedDb };
 }
@@ -190,6 +222,87 @@ export function isFirestoreAuthenticated(): boolean {
   return Boolean(authReady ? user && user.emailVerified : user && user.emailVerified);
 }
 
+interface FirestoreLocalSyncMeta {
+  profileDocExists?: boolean;
+  profileSig?: string;
+  lbDocExists?: boolean;
+  lbSig?: string;
+  lbNoonCycleKey?: string;
+}
+
+function getLocalNoonCycleKey(nowMs = Date.now()): string {
+  const now = new Date(nowMs);
+  const noonToday = new Date(
+    now.getFullYear(),
+    now.getMonth(),
+    now.getDate(),
+    12,
+    0,
+    0,
+    0,
+  );
+  const activeNoon =
+    nowMs >= noonToday.getTime()
+      ? noonToday
+      : new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1, 12, 0, 0, 0);
+  const y = activeNoon.getFullYear();
+  const m = String(activeNoon.getMonth() + 1).padStart(2, '0');
+  const d = String(activeNoon.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}T12:00`;
+}
+
+function readSyncMeta(uid: string): FirestoreLocalSyncMeta {
+  if (typeof window === 'undefined' || !window.localStorage) return {};
+  try {
+    const raw = window.localStorage.getItem(`bv_fs_sync_v1_${uid}`);
+    if (!raw) return {};
+    return JSON.parse(raw) as FirestoreLocalSyncMeta;
+  } catch {
+    return {};
+  }
+}
+
+function writeSyncMeta(uid: string, patch: Partial<FirestoreLocalSyncMeta>): void {
+  if (typeof window === 'undefined' || !window.localStorage) return;
+  try {
+    const prev = readSyncMeta(uid);
+    window.localStorage.setItem(`bv_fs_sync_v1_${uid}`, JSON.stringify({ ...prev, ...patch }));
+  } catch {
+    // Ignore storage quota issues
+  }
+}
+
+function readSyncedMatchIds(uid: string): Set<string> {
+  if (typeof window === 'undefined' || !window.localStorage) return new Set();
+  try {
+    const raw = window.localStorage.getItem(`bv_fs_matches_v1_${uid}`);
+    if (!raw) return new Set();
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? new Set(parsed.filter((x) => typeof x === 'string')) : new Set();
+  } catch {
+    return new Set();
+  }
+}
+
+function markMatchIdSynced(uid: string, matchId: string): void {
+  if (typeof window === 'undefined' || !window.localStorage) return;
+  try {
+    const set = readSyncedMatchIds(uid);
+    set.add(matchId);
+    const trimmed = Array.from(set).slice(-200);
+    window.localStorage.setItem(`bv_fs_matches_v1_${uid}`, JSON.stringify(trimmed));
+  } catch {
+    // Ignore storage quota issues
+  }
+}
+
+function isNotFoundFirestoreError(error: unknown): boolean {
+  const code = (error as { code?: string })?.code;
+  if (code === 'not-found') return true;
+  const msg = error instanceof Error ? error.message.toLowerCase() : String(error).toLowerCase();
+  return msg.includes('no document to update') || msg.includes('not-found');
+}
+
 class FirestoreSyncService {
   private lastProfileSignature = '';
   private lastLeaderboardSignature = '';
@@ -204,6 +317,7 @@ class FirestoreSyncService {
   ): Promise<boolean> {
     const clients = ensureFirebaseClients();
     if (!clients) return false;
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) return false;
     const user = currentFirebaseUser ?? clients.auth.currentUser;
     if (!user || !user.emailVerified || !user.email) return false;
 
@@ -227,18 +341,40 @@ class FirestoreSyncService {
     };
 
     const sig = JSON.stringify(payloadBase);
-    if (sig === this.lastProfileSignature) return true;
+    const meta = readSyncMeta(uid);
+    if (sig === this.lastProfileSignature || sig === meta.profileSig) {
+      this.lastProfileSignature = sig;
+      return true;
+    }
 
     const docPath = `users/${uid}`;
     const docRef = doc(clients.db, 'users', uid);
 
-    let existsSnapshot = false;
-    try {
-      const snap = await getDoc(docRef);
-      existsSnapshot = snap.exists();
-    } catch (error) {
-      handleFirestoreError(error, OperationType.GET, docPath);
+    let existsSnapshot = Boolean(meta.profileDocExists);
+    if (!existsSnapshot) {
+      try {
+        const snap = await getDoc(docRef);
+        existsSnapshot = snap.exists();
+      } catch (error) {
+        handleFirestoreError(error, OperationType.GET, docPath);
+      }
     }
+
+    const updateFields = {
+      email: payloadBase.email,
+      displayName: payloadBase.displayName,
+      username: payloadBase.username,
+      avatarKey: payloadBase.avatarKey,
+      countryCode: payloadBase.countryCode,
+      soundEnabled: payloadBase.soundEnabled,
+      musicEnabled: payloadBase.musicEnabled,
+      vibrationEnabled: payloadBase.vibrationEnabled,
+      animationIntensity: payloadBase.animationIntensity,
+      reducedMotion: payloadBase.reducedMotion,
+      themeMode: payloadBase.themeMode,
+      languageCode: payloadBase.languageCode,
+      updatedAt: serverTimestamp(),
+    };
 
     try {
       if (!existsSnapshot) {
@@ -248,23 +384,22 @@ class FirestoreSyncService {
           updatedAt: serverTimestamp(),
         });
       } else {
-        await updateDoc(docRef, {
-          email: payloadBase.email,
-          displayName: payloadBase.displayName,
-          username: payloadBase.username,
-          avatarKey: payloadBase.avatarKey,
-          countryCode: payloadBase.countryCode,
-          soundEnabled: payloadBase.soundEnabled,
-          musicEnabled: payloadBase.musicEnabled,
-          vibrationEnabled: payloadBase.vibrationEnabled,
-          animationIntensity: payloadBase.animationIntensity,
-          reducedMotion: payloadBase.reducedMotion,
-          themeMode: payloadBase.themeMode,
-          languageCode: payloadBase.languageCode,
-          updatedAt: serverTimestamp(),
-        });
+        try {
+          await updateDoc(docRef, updateFields);
+        } catch (updateErr) {
+          if (isNotFoundFirestoreError(updateErr)) {
+            await setDoc(docRef, {
+              ...payloadBase,
+              createdAt: serverTimestamp(),
+              updatedAt: serverTimestamp(),
+            });
+          } else {
+            throw updateErr;
+          }
+        }
       }
       this.lastProfileSignature = sig;
+      writeSyncMeta(uid, { profileDocExists: true, profileSig: sig });
       return true;
     } catch (error) {
       handleFirestoreError(
@@ -282,22 +417,28 @@ class FirestoreSyncService {
   ): Promise<boolean> {
     const clients = ensureFirebaseClients();
     if (!clients) return false;
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) return false;
     const user = currentFirebaseUser ?? clients.auth.currentUser;
     if (!user || !user.emailVerified) return false;
 
     const uid = sanitizeId(user.uid, '');
     if (!uid || uid.length < 6) return false;
 
+    const matchId = sanitizeId(match.id, `m_${Math.round(match.endedAt)}`);
+    if (readSyncedMatchIds(uid).has(matchId)) return true;
+
     // Master Gate prerequisite: parent /users/{uid} must exist before creating subcollection match
     await this.syncUserProfileAndSettings(profile, settings);
 
-    const matchId = sanitizeId(match.id, `m_${Math.round(match.endedAt)}`);
     const docPath = `users/${uid}/matches/${matchId}`;
     const docRef = doc(clients.db, 'users', uid, 'matches', matchId);
 
     try {
       const existingSnap = await getDoc(docRef);
-      if (existingSnap.exists()) return true;
+      if (existingSnap.exists()) {
+        markMatchIdSynced(uid, matchId);
+        return true;
+      }
     } catch (error) {
       handleFirestoreError(error, OperationType.GET, docPath);
     }
@@ -322,6 +463,7 @@ class FirestoreSyncService {
         endedAtMs: Math.max(0, Math.round(match.endedAt)),
         createdAt: serverTimestamp(),
       });
+      markMatchIdSynced(uid, matchId);
       return true;
     } catch (error) {
       handleFirestoreError(error, OperationType.CREATE, docPath);
@@ -335,11 +477,19 @@ class FirestoreSyncService {
   ): Promise<boolean> {
     const clients = ensureFirebaseClients();
     if (!clients) return false;
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) return false;
     const user = currentFirebaseUser ?? clients.auth.currentUser;
     if (!user || !user.emailVerified) return false;
 
     const uid = sanitizeId(user.uid, '');
     if (!uid || uid.length < 6) return false;
+
+    const noonCycleKey = getLocalNoonCycleKey();
+    const meta = readSyncMeta(uid);
+    // Daily 12:00 PM Noon cadence: sync leaderboard profile at most once per daily noon cycle
+    if (meta.lbDocExists && meta.lbNoonCycleKey === noonCycleKey) {
+      return true;
+    }
 
     const wins = gameStats.reduce((sum, s) => sum + s.wins, 0);
     const losses = gameStats.reduce((sum, s) => sum + s.losses, 0);
@@ -362,18 +512,38 @@ class FirestoreSyncService {
     };
 
     const sig = JSON.stringify(payloadBase);
-    if (sig === this.lastLeaderboardSignature) return true;
+    if (sig === this.lastLeaderboardSignature || sig === meta.lbSig) {
+      this.lastLeaderboardSignature = sig;
+      writeSyncMeta(uid, { lbNoonCycleKey: noonCycleKey });
+      return true;
+    }
 
     const docPath = `leaderboard_profiles/${uid}`;
     const docRef = doc(clients.db, 'leaderboard_profiles', uid);
 
-    let existsSnapshot = false;
-    try {
-      const snap = await getDoc(docRef);
-      existsSnapshot = snap.exists();
-    } catch (error) {
-      handleFirestoreError(error, OperationType.GET, docPath);
+    let existsSnapshot = Boolean(meta.lbDocExists);
+    if (!existsSnapshot) {
+      try {
+        const snap = await getDoc(docRef);
+        existsSnapshot = snap.exists();
+      } catch (error) {
+        handleFirestoreError(error, OperationType.GET, docPath);
+      }
     }
+
+    const updateFields = {
+      displayName: payloadBase.displayName,
+      username: payloadBase.username,
+      avatarKey: payloadBase.avatarKey,
+      countryCode: payloadBase.countryCode,
+      points: payloadBase.points,
+      wins: payloadBase.wins,
+      losses: payloadBase.losses,
+      draws: payloadBase.draws,
+      matchesPlayed: payloadBase.matchesPlayed,
+      coinsBalance: payloadBase.coinsBalance,
+      updatedAt: serverTimestamp(),
+    };
 
     try {
       if (!existsSnapshot) {
@@ -383,21 +553,26 @@ class FirestoreSyncService {
           updatedAt: serverTimestamp(),
         });
       } else {
-        await updateDoc(docRef, {
-          displayName: payloadBase.displayName,
-          username: payloadBase.username,
-          avatarKey: payloadBase.avatarKey,
-          countryCode: payloadBase.countryCode,
-          points: payloadBase.points,
-          wins: payloadBase.wins,
-          losses: payloadBase.losses,
-          draws: payloadBase.draws,
-          matchesPlayed: payloadBase.matchesPlayed,
-          coinsBalance: payloadBase.coinsBalance,
-          updatedAt: serverTimestamp(),
-        });
+        try {
+          await updateDoc(docRef, updateFields);
+        } catch (updateErr) {
+          if (isNotFoundFirestoreError(updateErr)) {
+            await setDoc(docRef, {
+              ...payloadBase,
+              createdAt: serverTimestamp(),
+              updatedAt: serverTimestamp(),
+            });
+          } else {
+            throw updateErr;
+          }
+        }
       }
       this.lastLeaderboardSignature = sig;
+      writeSyncMeta(uid, {
+        lbDocExists: true,
+        lbSig: sig,
+        lbNoonCycleKey: noonCycleKey,
+      });
       return true;
     } catch (error) {
       handleFirestoreError(

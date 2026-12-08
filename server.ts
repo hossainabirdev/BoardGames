@@ -125,6 +125,20 @@ function requireAuth(req: AuthedRequest, res: Response, next: NextFunction): voi
   next();
 }
 
+function requireCloudAccount(req: AuthedRequest, res: Response, next: NextFunction): void {
+  if (!req.sessionUser || req.sessionUser.isGuest) {
+    res.status(403).json({
+      ok: false,
+      error: {
+        code: 'CLOUD_ACCOUNT_REQUIRED',
+        message: 'Sign in or create an account to play Online Matches, Private Rooms, or add Friends.',
+      },
+    });
+    return;
+  }
+  next();
+}
+
 function toPlayerIdentity(session: AuthenticatedSession): PlayerIdentity {
   return {
     userId: session.userId,
@@ -228,6 +242,7 @@ export async function createBoardVerseServer() {
             isGuest: session.isGuest,
           }
         : null,
+      { useDailyNoonSnapshot: true },
     );
     res.json({ ok: true, data: leaderboard });
   });
@@ -436,6 +451,10 @@ export async function createBoardVerseServer() {
     const user = req.sessionUser!;
     const matchId = typeof req.body?.matchId === 'string' ? req.body.matchId.trim() : '';
     const gameId = req.body?.gameId as GameId;
+    const rawDifficulty = req.body?.aiDifficulty;
+    const aiDifficulty: AiDifficulty = VALID_DIFFICULTIES.has(rawDifficulty)
+      ? rawDifficulty
+      : 'medium';
     if (!VALID_GAMES.has(gameId)) {
       res.status(400).json({
         ok: false,
@@ -449,6 +468,7 @@ export async function createBoardVerseServer() {
         user.isGuest,
         matchId,
         gameId,
+        aiDifficulty,
       );
       res.json({ ok: true, data: wallet });
     } catch (err) {
@@ -576,14 +596,14 @@ export async function createBoardVerseServer() {
     }
   });
 
-  // Per-User Friends List Routes
-  app.get('/api/friends', requireAuth, async (req: AuthedRequest, res) => {
+  // Per-User Friends List Routes (Cloud Account Required)
+  app.get('/api/friends', requireAuth, requireCloudAccount, async (req: AuthedRequest, res) => {
     const user = req.sessionUser!;
     const friends = await persistenceStore.listFriends(user.userId);
     res.json({ ok: true, data: friends });
   });
 
-  app.post('/api/friends/add', requireAuth, async (req: AuthedRequest, res) => {
+  app.post('/api/friends/add', requireAuth, requireCloudAccount, async (req: AuthedRequest, res) => {
     const user = req.sessionUser!;
     const query = typeof req.body?.query === 'string' ? req.body.query : '';
     try {
@@ -604,9 +624,9 @@ export async function createBoardVerseServer() {
     }
   });
 
-  app.delete('/api/friends/:friendId', requireAuth, async (req: AuthedRequest, res) => {
+  app.delete('/api/friends/:friendId', requireAuth, requireCloudAccount, async (req: AuthedRequest, res) => {
     const user = req.sessionUser!;
-    const friendId = req.params.friendId;
+    const friendId = String(req.params.friendId);
     const remaining = await persistenceStore.removeFriend(user.userId, friendId);
     res.json({ ok: true, data: remaining });
   });
@@ -636,8 +656,8 @@ export async function createBoardVerseServer() {
     res.json({ ok: true, data: { acceptedIds } });
   });
 
-  // Matchmaking Routes (20-coin entry fee reserved on join, refunded on queue cancel)
-  app.post('/api/matchmaking/join', requireAuth, async (req: AuthedRequest, res) => {
+  // Matchmaking Routes (Cloud Account Required; 20-coin entry fee reserved on join, refunded on queue cancel)
+  app.post('/api/matchmaking/join', requireAuth, requireCloudAccount, async (req: AuthedRequest, res) => {
     const user = req.sessionUser!;
     const gameId = req.body?.gameId as GameId;
     if (!VALID_GAMES.has(gameId)) {
@@ -752,8 +772,8 @@ export async function createBoardVerseServer() {
     res.json({ ok: true, data: room });
   });
 
-  // Private & Active Rooms Routes
-  app.post('/api/rooms', requireAuth, (req: AuthedRequest, res) => {
+  // Private & Active Rooms Routes (Cloud Account Required)
+  app.post('/api/rooms', requireAuth, requireCloudAccount, (req: AuthedRequest, res) => {
     const user = req.sessionUser!;
     const gameId = req.body?.gameId as GameId;
     if (!VALID_GAMES.has(gameId)) {
@@ -774,7 +794,7 @@ export async function createBoardVerseServer() {
     res.status(201).json({ ok: true, data: room });
   });
 
-  app.post('/api/rooms/join', requireAuth, (req: AuthedRequest, res) => {
+  app.post('/api/rooms/join', requireAuth, requireCloudAccount, (req: AuthedRequest, res) => {
     const user = req.sessionUser!;
     const roomCode = typeof req.body?.roomCode === 'string' ? req.body.roomCode.trim().toUpperCase() : '';
     if (!/^[A-Z0-9]{6}$/.test(roomCode)) {
@@ -1146,6 +1166,27 @@ export async function createBoardVerseServer() {
       res.sendFile(path.resolve(distDir, 'index.html'));
     });
   }
+
+  let noonTimer: ReturnType<typeof setTimeout> | null = null;
+  const scheduleNextNoonRefresh = () => {
+    const nextNoonAt = persistenceStore.getNextLeaderboardNoonTimestamp();
+    const delayMs = Math.max(1000, nextNoonAt - Date.now());
+    // Clamp below 2^31 - 1 (~24.8 days) per Node.js setTimeout limit
+    const clampedDelay = Math.min(delayMs, 2_147_483_647);
+    noonTimer = setTimeout(() => {
+      void persistenceStore.refreshDailyLeaderboardSnapshots().finally(() => {
+        scheduleNextNoonRefresh();
+      });
+    }, clampedDelay);
+    noonTimer.unref?.();
+  };
+  scheduleNextNoonRefresh();
+  httpServer.on('close', () => {
+    if (noonTimer) {
+      clearTimeout(noonTimer);
+      noonTimer = null;
+    }
+  });
 
   return { app, httpServer, wss };
 }

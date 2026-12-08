@@ -77,7 +77,24 @@ const KING_MID_PST = [
   [20, 30, 10, 0, 0, 10, 30, 20],
 ];
 
-function getPstBonus(type: PieceSymbol, row: number, col: number, color: 'w' | 'b'): number {
+const KING_END_PST = [
+  [-50, -40, -30, -20, -20, -30, -40, -50],
+  [-30, -20, -10, 0, 0, -10, -20, -30],
+  [-30, -10, 20, 30, 30, 20, -10, -30],
+  [-30, -10, 30, 40, 40, 30, -10, -30],
+  [-30, -10, 30, 40, 40, 30, -10, -30],
+  [-30, -10, 20, 30, 30, 20, -10, -30],
+  [-30, -30, 0, 0, 0, 0, -30, -30],
+  [-50, -30, -30, -30, -30, -30, -30, -50],
+];
+
+function getPstBonus(
+  type: PieceSymbol,
+  row: number,
+  col: number,
+  color: 'w' | 'b',
+  isEndgame: boolean,
+): number {
   const r = color === 'w' ? row : 7 - row;
   switch (type) {
     case 'p':
@@ -91,7 +108,7 @@ function getPstBonus(type: PieceSymbol, row: number, col: number, color: 'w' | '
     case 'q':
       return QUEEN_PST[r][col];
     case 'k':
-      return KING_MID_PST[r][col];
+      return isEndgame ? KING_END_PST[r][col] : KING_MID_PST[r][col];
   }
 }
 
@@ -104,6 +121,16 @@ export function evaluateBoardPerspective(chess: Chess): number {
   }
 
   const board = chess.board();
+  let nonKingPawnMaterial = 0;
+  for (let r = 0; r < 8; r++) {
+    for (let c = 0; c < 8; c++) {
+      const cell = board[r][c];
+      if (!cell || cell.type === 'k' || cell.type === 'p') continue;
+      nonKingPawnMaterial += PIECE_CENTIPAWNS[cell.type];
+    }
+  }
+  const isEndgame = nonKingPawnMaterial <= 2600;
+
   let whiteScore = 0;
   let blackScore = 0;
 
@@ -111,7 +138,8 @@ export function evaluateBoardPerspective(chess: Chess): number {
     for (let c = 0; c < 8; c++) {
       const cell = board[r][c];
       if (!cell) continue;
-      const val = PIECE_CENTIPAWNS[cell.type] + getPstBonus(cell.type, r, c, cell.color);
+      const val =
+        PIECE_CENTIPAWNS[cell.type] + getPstBonus(cell.type, r, c, cell.color, isEndgame);
       if (cell.color === 'w') {
         whiteScore += val;
       } else {
@@ -180,7 +208,7 @@ function negamax(
   depth: number,
   alpha: number,
   beta: number,
-  useQuiescence: boolean,
+  qDepth: number,
   deadlineMs: number,
 ): number {
   if (chess.isCheckmate()) {
@@ -190,8 +218,8 @@ function negamax(
     return 0;
   }
   if (depth <= 0 || Date.now() > deadlineMs) {
-    return useQuiescence
-      ? quiescence(chess, alpha, beta, 2, deadlineMs)
+    return qDepth > 0
+      ? quiescence(chess, alpha, beta, qDepth, deadlineMs)
       : evaluateBoardPerspective(chess);
   }
 
@@ -201,7 +229,7 @@ function negamax(
 
   for (const move of moves) {
     chess.move(move);
-    const score = -negamax(chess, depth - 1, -beta, -a, useQuiescence, deadlineMs);
+    const score = -negamax(chess, depth - 1, -beta, -a, qDepth, deadlineMs);
     chess.undo();
     if (score > best) best = score;
     if (score > a) a = score;
@@ -228,12 +256,12 @@ export function chooseChessMove(
   if (difficulty === 'easy') {
     const scored = legalMoves.map((move) => {
       chess.move(move);
-      const val = -evaluateBoardPerspective(chess) + (rng() - 0.5) * 260;
+      const val = -evaluateBoardPerspective(chess) + (rng() - 0.5) * 320;
       chess.undo();
       return { move, val };
     });
     scored.sort((a, b) => b.val - a.val);
-    const poolSize = Math.min(4, scored.length);
+    const poolSize = Math.min(5, scored.length);
     return scored[Math.floor(rng() * poolSize)].move;
   }
 
@@ -245,7 +273,7 @@ export function chooseChessMove(
 
   const maxDepth =
     difficulty === 'medium' ? 2 : difficulty === 'hard' ? 3 : 4;
-  const useQuiescence = difficulty === 'hard' || difficulty === 'expert';
+  const qDepth = difficulty === 'expert' ? 3 : difficulty === 'hard' ? 2 : 0;
   const deadlineMs = Date.now() + (difficulty === 'expert' ? 420 : 280);
 
   let overallBestMove = legalMoves[0];
@@ -269,7 +297,7 @@ export function chooseChessMove(
         depth - 1,
         -beta,
         -alpha,
-        useQuiescence,
+        qDepth,
         deadlineMs,
       );
       chess.undo();

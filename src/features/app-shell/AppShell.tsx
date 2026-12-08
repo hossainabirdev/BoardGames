@@ -12,6 +12,7 @@ import {
   CraftTrophyEmblem,
 } from '../../design-system/components/GameCraftIcons';
 import { adService } from '../../services/ads/adService';
+import { PWAInstallButton } from '../../pwa/PWAInstallButton';
 import type { NavDestination, PlayerProfile, WalletSnapshot } from '../../shared/types/domain';
 
 interface NavItem {
@@ -283,6 +284,7 @@ export function AppShell({
           </div>
 
           <div className="flex items-center gap-2.5 shrink-0">
+            <PWAInstallButton />
             <button
               type="button"
               onClick={() => onNavigate('wallet')}
@@ -316,6 +318,7 @@ export function AppShell({
           </button>
 
           <div className="flex items-center gap-1.5 shrink-0">
+            <PWAInstallButton compact />
             <button
               type="button"
               onClick={onOpenAuth}
