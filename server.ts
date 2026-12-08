@@ -1148,9 +1148,10 @@ export async function createBoardVerseServer() {
       typeof req.body?.matchFormat === 'string' ? req.body.matchFormat : 'standard';
     const allowBotFallback = req.body?.allowBotFallback !== false;
     const rawDiff = req.body?.preferredBotDifficulty;
+    const allDiffs: AiDifficulty[] = ['easy', 'medium', 'hard', 'expert'];
     const preferredBotDifficulty: AiDifficulty = VALID_DIFFICULTIES.has(rawDiff)
       ? rawDiff
-      : 'medium';
+      : allDiffs[crypto.randomInt(0, allDiffs.length)];
 
     // Refund any previous waiting ticket before placing a fresh entry reservation
     const priorCancelled = roomManager.leaveMatchmaking(user.userId);
@@ -1409,6 +1410,14 @@ export async function createBoardVerseServer() {
       if (!ctx.userId) continue;
       if (ctx.subscribedRooms.has(room.roomId) || participantIds.has(ctx.userId)) {
         sendWs(ctx.socket, { type: 'room:state', room });
+      }
+    }
+  });
+
+  roomManager.onBotChatReaction((roomId, message) => {
+    for (const ctx of wsContexts) {
+      if (ctx.userId && ctx.subscribedRooms.has(roomId)) {
+        sendWs(ctx.socket, { type: 'room:chat', roomId, message });
       }
     }
   });

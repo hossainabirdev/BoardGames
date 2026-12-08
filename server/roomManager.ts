@@ -40,6 +40,7 @@ import type {
 } from '../src/shared/types/domain';
 import type {
   DirectRoomInvite,
+  MatchChatMessage,
   MatchmakingTicketStatus,
   OnlineChessRoomState,
   OnlineGameAction,
@@ -99,6 +100,7 @@ interface InternalRoom {
   startedAt: number | null;
   endedAt: number | null;
   botTimer: ReturnType<typeof setTimeout> | null;
+  lastBotReactionAt: number;
 }
 
 export interface RoomActionError {
@@ -110,10 +112,17 @@ type RoomListener = (room: OnlineRoomSnapshot) => void;
 type TicketMatchedListener = (userId: string, ticketId: string, room: OnlineRoomSnapshot) => void;
 type MatchFinishedListener = (room: OnlineRoomSnapshot) => void;
 type InviteCancelledListener = (invite: DirectRoomInvite) => void;
+type BotReactionListener = (roomId: string, message: MatchChatMessage) => void;
 
 const PRIVATE_ROOM_TTL_MS = 30 * 60 * 1000;
 const DIRECT_INVITE_TTL_MS = 5 * 60 * 1000;
 const ROOM_CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+const AI_DIFFICULTIES: readonly AiDifficulty[] = ['easy', 'medium', 'hard', 'expert'];
+const QUICK_REACTION_EMOJIS = ['👍', '👏', '🔥', '😄'] as const;
+
+function pickRandomAiDifficulty(): AiDifficulty {
+  return AI_DIFFICULTIES[crypto.randomInt(0, AI_DIFFICULTIES.length)];
+}
 
 function resolveRequiredPlayers(gameId: GameId, matchFormat: string): {
   normalizedFormat: string;
@@ -141,6 +150,7 @@ export class MultiplayerRoomManager {
   private ticketMatchedListeners: TicketMatchedListener[] = [];
   private matchFinishedListeners: MatchFinishedListener[] = [];
   private inviteCancelledListeners: InviteCancelledListener[] = [];
+  private botReactionListeners: BotReactionListener[] = [];
 
   onRoomState(listener: RoomListener): () => void {
     this.roomListeners.push(listener);
@@ -167,6 +177,13 @@ export class MultiplayerRoomManager {
     this.inviteCancelledListeners.push(listener);
     return () => {
       this.inviteCancelledListeners = this.inviteCancelledListeners.filter((l) => l !== listener);
+    };
+  }
+
+  onBotChatReaction(listener: BotReactionListener): () => void {
+    this.botReactionListeners.push(listener);
+    return () => {
+      this.botReactionListeners = this.botReactionListeners.filter((l) => l !== listener);
     };
   }
 
@@ -417,6 +434,7 @@ export class MultiplayerRoomManager {
     this.userToActiveTicket.delete(userId);
 
     const { maxPlayers } = resolveRequiredPlayers(ticket.gameId, ticket.matchFormat);
+    const chosenDifficulty = difficultyOverride ?? pickRandomAiDifficulty();
     const room = this.createActiveRoom({
       gameId: ticket.gameId,
       mode: 'online_quick',
@@ -424,7 +442,7 @@ export class MultiplayerRoomManager {
       maxPlayers,
       participants: [ticket.player],
       botsToFill: maxPlayers - 1,
-      aiDifficulty: difficultyOverride ?? ticket.preferredBotDifficulty,
+      aiDifficulty: chosenDifficulty,
     });
     ticket.roomId = room.roomId;
 
@@ -488,6 +506,7 @@ export class MultiplayerRoomManager {
       startedAt: null,
       endedAt: null,
       botTimer: null,
+      lastBotReactionAt: 0,
     };
 
     this.rooms.set(roomId, room);
@@ -1054,6 +1073,42 @@ export class MultiplayerRoomManager {
     }
   }
 
+  private computeNaturalThinkingDelayMs(room: InternalRoom): number {
+    if (room.gameId === 'ludo' && room.ludoState) {
+      if (room.ludoState.phase === 'awaiting_roll') {
+        return 650 + crypto.randomInt(0, 650);
+      }
+      return 850 + crypto.randomInt(0, 950);
+    }
+    if (room.gameId === 'connect4') {
+      return 800 + crypto.randomInt(0, 1100);
+    }
+    return 1050 + crypto.randomInt(0, 1350);
+  }
+
+  private maybeEmitBotReaction(room: InternalRoom, seatIdx: number): void {
+    const seat = room.seats[seatIdx];
+    if (!seat || !seat.isBot || room.status !== 'active') return;
+    const now = Date.now();
+    if (now - room.lastBotReactionAt < 22_000) return;
+    if (crypto.randomInt(0, 100) >= 15) return;
+
+    room.lastBotReactionAt = now;
+    const emoji = QUICK_REACTION_EMOJIS[crypto.randomInt(0, QUICK_REACTION_EMOJIS.length)];
+    const cleanedName = seat.displayName.replace(/\s+Bot$/i, '').trim() || seat.displayName;
+    const msg: MatchChatMessage = {
+      id: `chat_${crypto.randomUUID()}`,
+      senderUserId: seat.userId,
+      senderName: cleanedName,
+      senderAvatarKey: seat.avatarKey,
+      text: emoji,
+      sentAt: now,
+    };
+    for (const listener of this.botReactionListeners) {
+      listener(room.roomId, msg);
+    }
+  }
+
   private scheduleBotTurnIfNeeded(room: InternalRoom): void {
     if (room.status !== 'active' || !room.isBotMatch) return;
     if (room.botTimer) {
@@ -1066,11 +1121,13 @@ export class MultiplayerRoomManager {
     const activeSeat = room.seats[activeSeatIdx];
     if (!activeSeat || !activeSeat.isBot) return;
 
+    const delayMs = this.computeNaturalThinkingDelayMs(room);
     room.botTimer = setTimeout(() => {
       room.botTimer = null;
       if (room.status !== 'active') return;
       this.runSingleBotStep(room, activeSeatIdx);
-    }, 520);
+      this.maybeEmitBotReaction(room, activeSeatIdx);
+    }, delayMs);
   }
 
   private runSingleBotStep(room: InternalRoom, seatIdx: number): void {
@@ -1168,7 +1225,7 @@ export class MultiplayerRoomManager {
         userId: bot.id,
         displayName: bot.displayName,
         avatarKey: bot.avatarKey,
-        countryCode: 'GLOBAL',
+        countryCode: bot.countryCode ?? 'BD',
         isBot: true,
         botLabel: 'BOT',
         ready: true,
@@ -1203,6 +1260,7 @@ export class MultiplayerRoomManager {
       startedAt: now,
       endedAt: null,
       botTimer: null,
+      lastBotReactionAt: 0,
     };
 
     this.initializeEngineForRoom(room);

@@ -9,7 +9,38 @@ const BOT_AVATARS: readonly AvatarKey[] = [
   'violet_falcon',
   'slate_tiger',
   'royal_crown',
+  'shadow_ninja',
+  'cyber_bot',
+  'astro_voyager',
+  'mystic_wizard',
+  'arctic_wolf',
+  'bamboo_panda',
+  'ember_fox',
+  'midnight_cat',
+  'crimson_samurai',
+  'pirate_captain',
+  'sun_pharaoh',
+  'street_dj',
+  'sakura_archer',
+  'inferno_dragon',
+  'forest_owl',
+  'golden_chef',
 ];
+
+const BOT_COUNTRIES = [
+  'BD',
+  'IN',
+  'US',
+  'GB',
+  'PK',
+  'CA',
+  'SG',
+  'MY',
+  'AE',
+  'DE',
+  'AU',
+  'FR',
+] as const;
 
 const BOT_NAMES = [
   'Alex Bot',
@@ -30,6 +61,12 @@ const BOT_NAMES = [
   'Chloe Bot',
   'Daniel Bot',
   'Hannah Bot',
+  'Ayaan Bot',
+  'Tariq Bot',
+  'Sadia Bot',
+  'Nafis Bot',
+  'Kenji Bot',
+  'Mei Bot',
 ] as const;
 
 export const BOT_IDENTITY_POOL: readonly BotIdentity[] = BOT_NAMES.map(
@@ -37,6 +74,7 @@ export const BOT_IDENTITY_POOL: readonly BotIdentity[] = BOT_NAMES.map(
     id: `bot_${displayName.toLowerCase().replace(/\s+/g, '_')}`,
     displayName,
     avatarKey: BOT_AVATARS[index % BOT_AVATARS.length],
+    countryCode: BOT_COUNTRIES[index % BOT_COUNTRIES.length],
     label: 'BOT',
     isBot: true,
   }),

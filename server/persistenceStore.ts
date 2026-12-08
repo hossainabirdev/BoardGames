@@ -1394,7 +1394,7 @@ class PersistenceStore {
 
         if (canonicalWinner === uid) {
           winInc = 1;
-          deltaPoints = match.isBotMatch ? 12 : 25;
+          deltaPoints = 25;
         } else if (canonicalWinner === null) {
           drawInc = 1;
           deltaPoints = 8;

@@ -59,6 +59,7 @@ export interface BotIdentity {
   id: string;
   displayName: string;
   avatarKey: AvatarKey;
+  countryCode?: string;
   label: 'BOT';
   isBot: true;
 }

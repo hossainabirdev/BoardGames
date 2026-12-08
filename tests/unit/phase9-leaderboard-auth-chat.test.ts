@@ -722,4 +722,53 @@ describe('Phase 9: Leaderboard, Forgot Password, Google Account Bridge & Ephemer
     }
     expect(sanitizeAvatarKey('unknown_invalid_avatar')).toBe('royal_crown');
   });
+
+  it('auto-fills empty Quick Match queue with random difficulty, country flag, and full 25 leaderboard points on win', async () => {
+    const uniq = `${Date.now()}_${Math.floor(Math.random() * 10000)}`;
+    const player = await registerCloudAccount({
+      email: `autofill_${uniq}@boardverse.app`,
+      password: 'Password123!',
+      displayName: 'AutoFill Tester',
+      username: `autofill_${uniq}`,
+      countryCode: 'BD',
+    });
+
+    const ticket = roomManager.joinMatchmaking({
+      player: {
+        userId: player.user.userId,
+        displayName: player.user.displayName,
+        avatarKey: player.user.avatarKey,
+        countryCode: player.user.countryCode,
+        isGuest: false,
+      },
+      gameId: 'connect4',
+      matchFormat: 'standard',
+      allowBotFallback: true,
+    });
+    expect(ticket.status).toBe('waiting');
+
+    const room = roomManager.acceptBotFallback(player.user.userId, ticket.ticketId);
+    expect(room).not.toBeNull();
+    expect(room?.aiDifficulty).toMatch(/^(easy|medium|hard|expert)$/);
+    const oppSeat = room?.seats.find((s) => s.userId !== player.user.userId);
+    expect(oppSeat?.countryCode).toBeTruthy();
+    expect(oppSeat?.countryCode).not.toBe('GLOBAL');
+
+    await persistenceStore.recordCompletedOnlineMatch({
+      matchId: `autofill_win_${uniq}`,
+      gameId: 'connect4',
+      matchFormat: 'standard',
+      mode: 'online_quick',
+      isBotMatch: true,
+      winnerUserId: player.user.userId,
+      playerUserIds: [player.user.userId],
+      endedAt: Date.now(),
+      durationSeconds: 45,
+    });
+
+    const board = await persistenceStore.getLeaderboard('connect4', player.user);
+    const entry = board.entries.find((e) => e.userId === player.user.userId);
+    expect(entry).toBeDefined();
+    expect(entry?.points).toBe(25);
+  });
 });

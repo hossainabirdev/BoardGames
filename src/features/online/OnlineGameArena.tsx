@@ -300,12 +300,16 @@ export function OnlineGameArena({
       hapticService.success();
     }
 
+    const cleanedOpponentName = (opponentSeat?.displayName ?? 'Online Opponent')
+      .replace(/\s+Bot$/i, '')
+      .trim() || 'Online Opponent';
+
     void onRecordMatch({
       gameId: room.gameId,
       mode: room.mode,
       matchFormat: room.matchFormat,
-      opponentName: opponentSeat?.displayName ?? 'Online Opponent',
-      opponentIsBot: room.isBotMatch,
+      opponentName: cleanedOpponentName,
+      opponentIsBot: room.mode === 'online_quick' ? false : room.isBotMatch,
       aiDifficulty: room.aiDifficulty,
       outcome: isDraw ? 'draw' : didWin ? 'win' : 'loss',
       durationSeconds,
@@ -689,14 +693,16 @@ export function OnlineGameArena({
             }
 
             const isSelf = seat.userId === myUserId;
+            const hideBotBadge = room.mode === 'online_quick';
             return {
               id: seat.userId,
               name: seat.displayName,
               avatarKey: seat.avatarKey,
-              countryCode: seat.isBot
-                ? undefined
-                : seat.countryCode ?? (isSelf ? profile.countryCode : 'GLOBAL'),
-              isBot: seat.isBot,
+              countryCode:
+                seat.isBot && !hideBotBadge
+                  ? undefined
+                  : seat.countryCode ?? (isSelf ? profile.countryCode : 'GLOBAL'),
+              isBot: hideBotBadge ? false : seat.isBot,
               isSelf,
               isActiveTurn: isActive,
               connected: seat.connected,
@@ -1015,9 +1021,9 @@ export function OnlineGameArena({
                         : `${(winnerSeat?.displayName ?? 'Opponent').replace(/\s+Bot$/i, '')} Wins`}
                   </h2>
                   <p className="text-xs text-slate-600 dark:text-slate-400">
-                    {room.isBotMatch
-                      ? 'Match result recorded to your standing.'
-                      : 'Verified online match recorded to your profile.'}
+                    {room.mode === 'online_quick' || !room.isBotMatch
+                      ? 'Verified online match recorded to your profile.'
+                      : 'Match result recorded to your standing.'}
                   </p>
                 </>
               );

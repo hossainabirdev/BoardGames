@@ -40,7 +40,6 @@ import { COIN_ECONOMY } from '../../shared/constants/economy';
 import { GAME_CATALOG } from '../../shared/constants/games';
 import { GAME_VISUAL_THEMES } from '../../shared/constants/gameTheme';
 import type {
-  AiDifficulty,
   GameId,
   LeaderboardEntry,
   LeaderboardResponse,
@@ -62,7 +61,7 @@ interface OnlineHubScreenProps {
   onPlayOffline?: () => void;
 }
 
-const BOT_WAIT_TIMEOUT_SECONDS = 8;
+const BOT_WAIT_TIMEOUT_SECONDS = 10;
 
 function getCloudLeaderboardUnlockKey(profile: PlayerProfile): string {
   const sessionUser = backendAdapter.getSessionUser();
@@ -92,7 +91,6 @@ export function OnlineHubScreen({
     carrom: 'singles',
     connect4: 'standard',
   });
-  const [fallbackDifficulty, setFallbackDifficulty] = useState<AiDifficulty>('medium');
   const [failedImages, setFailedImages] = useState<Record<string, boolean>>({});
 
   // Matchmaking state
@@ -102,6 +100,7 @@ export function OnlineHubScreen({
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const activeTicketRef = useRef<MatchmakingTicketStatus | null>(null);
   activeTicketRef.current = activeTicket;
+  const autoFallbackInFlightRef = useRef<string | null>(null);
 
   // Leaderboard state
   const [leaderboardFilter, setLeaderboardFilter] = useState<GameId | 'all'>('all');
@@ -242,6 +241,7 @@ export function OnlineHubScreen({
   useEffect(() => {
     if (!activeTicket || activeTicket.status !== 'waiting') {
       setElapsedSeconds(0);
+      autoFallbackInFlightRef.current = null;
       return;
     }
 
@@ -262,6 +262,25 @@ export function OnlineHubScreen({
 
     return () => window.clearInterval(timer);
   }, [activeTicket, onEnterRoom]);
+
+  // After 10 seconds without a human match, seamlessly fill open seats with random difficulty and start
+  useEffect(() => {
+    if (!activeTicket || activeTicket.status !== 'waiting') return;
+    if (elapsedSeconds < BOT_WAIT_TIMEOUT_SECONDS) return;
+    if (autoFallbackInFlightRef.current === activeTicket.ticketId) return;
+
+    autoFallbackInFlightRef.current = activeTicket.ticketId;
+    void backendAdapter.acceptBotFallback(activeTicket.ticketId).then((res) => {
+      if (res.ok && res.data) {
+        setActiveTicket(null);
+        soundService.playChime();
+        hapticService.success();
+        onEnterRoom(res.data);
+      } else {
+        autoFallbackInFlightRef.current = null;
+      }
+    });
+  }, [activeTicket, elapsedSeconds, onEnterRoom]);
 
   const handleFindMatch = async (gameId: GameId) => {
     soundService.playClick();
@@ -286,7 +305,6 @@ export function OnlineHubScreen({
       gameId,
       matchFormat: format,
       allowBotFallback: true,
-      preferredBotDifficulty: fallbackDifficulty,
     });
     setLoadingGame(null);
 
@@ -303,33 +321,19 @@ export function OnlineHubScreen({
       return;
     }
 
+    autoFallbackInFlightRef.current = null;
     setElapsedSeconds(0);
     setActiveTicket(ticket);
   };
 
   const handleCancelMatchmaking = async () => {
     soundService.playClick();
+    autoFallbackInFlightRef.current = null;
     if (activeTicket) {
       await backendAdapter.leaveMatchmaking(activeTicket.ticketId);
     }
     setActiveTicket(null);
     setElapsedSeconds(0);
-  };
-
-  const handleAcceptBotFallback = async () => {
-    if (!activeTicket) return;
-    soundService.playClick();
-    hapticService.tap();
-    const res = await backendAdapter.acceptBotFallback(
-      activeTicket.ticketId,
-      fallbackDifficulty,
-    );
-    if (res.ok && res.data) {
-      setActiveTicket(null);
-      onEnterRoom(res.data);
-    } else {
-      setErrorMsg(res.error?.message ?? 'Unable to start bot fallback match.');
-    }
   };
 
   const currentSessionUserId = backendAdapter.getSessionUser()?.userId ?? profile.playerId;
@@ -436,32 +440,6 @@ export function OnlineHubScreen({
           </section>
         ) : (
         <>
-          {/* Compact Bot Fallback Selector Row */}
-          <div className="px-3.5 py-2.5 rounded-xl bg-white/80 dark:bg-[#11192a]/85 border border-slate-200/80 dark:border-slate-800/80 flex flex-wrap items-center justify-between gap-2">
-            <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-600 dark:text-slate-300">
-              <Bot size={14} className="text-amber-500" />
-              AI Opponent Strength (after 8s wait):
-            </span>
-            <div className="flex flex-wrap items-center gap-1.5">
-              {(['easy', 'medium', 'hard', 'expert'] as const).map((diff) => (
-                <button
-                  key={diff}
-                  type="button"
-                  onClick={() => {
-                    soundService.playClick();
-                    setFallbackDifficulty(diff);
-                  }}
-                  className={`min-h-[28px] px-2.5 rounded-lg text-[11px] font-semibold capitalize border cursor-pointer transition-all ${
-                    fallbackDifficulty === diff
-                      ? 'bg-blue-600 text-white border-blue-600 shadow-xs'
-                      : 'bg-slate-50 dark:bg-slate-900 border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
-                  }`}
-                >
-                  {diff}
-                </button>
-              ))}
-            </div>
-          </div>
 
           {errorMsg && (
             <div
@@ -581,39 +559,26 @@ export function OnlineHubScreen({
                             </Button>
                           </div>
 
-                          {elapsedSeconds >= BOT_WAIT_TIMEOUT_SECONDS ? (
-                            <div className="p-2.5 rounded-xl bg-amber-500/10 border border-amber-500/35 flex items-center justify-between gap-2">
-                              <div className="flex items-center gap-2 text-[11px] font-semibold text-amber-900 dark:text-amber-200 min-w-0">
-                                <Bot size={15} className="text-amber-600 dark:text-amber-400 shrink-0" />
-                                <span className="truncate">
-                                  No opponent yet · Play {fallbackDifficulty} AI?
-                                </span>
-                              </div>
-                              <Button
-                                variant="gold"
-                                size="sm"
-                                onClick={() => void handleAcceptBotFallback()}
-                              >
-                                <Bot size={13} />
-                                Play AI
-                              </Button>
+                          <div className="space-y-1.5">
+                            <div className="flex justify-between text-[10px] font-medium text-slate-500 dark:text-slate-400 tabular-nums">
+                              <span>
+                                {elapsedSeconds >= 7
+                                  ? 'Connecting to available table...'
+                                  : 'Searching online players nearby...'}
+                              </span>
+                              <span>
+                                {Math.min(elapsedSeconds, BOT_WAIT_TIMEOUT_SECONDS)}s / {BOT_WAIT_TIMEOUT_SECONDS}s
+                              </span>
                             </div>
-                          ) : (
-                            <div className="space-y-1">
-                              <div className="flex justify-between text-[10px] font-medium text-slate-500 dark:text-slate-400 tabular-nums">
-                                <span>Matching live players...</span>
-                                <span>AI option in {BOT_WAIT_TIMEOUT_SECONDS - elapsedSeconds}s</span>
-                              </div>
-                              <div className="h-1.5 w-full rounded-full bg-slate-200 dark:bg-slate-800 overflow-hidden">
-                                <div
-                                  className="h-full rounded-full bg-blue-600 transition-all duration-500"
-                                  style={{
-                                    width: `${Math.min(100, (elapsedSeconds / BOT_WAIT_TIMEOUT_SECONDS) * 100)}%`,
-                                  }}
-                                />
-                              </div>
+                            <div className="h-1.5 w-full rounded-full bg-slate-200 dark:bg-slate-800 overflow-hidden">
+                              <div
+                                className="h-full rounded-full bg-blue-600 transition-all duration-500"
+                                style={{
+                                  width: `${Math.min(100, (elapsedSeconds / BOT_WAIT_TIMEOUT_SECONDS) * 100)}%`,
+                                }}
+                              />
                             </div>
-                          )}
+                          </div>
                         </motion.div>
                       ) : (
                         <motion.div
