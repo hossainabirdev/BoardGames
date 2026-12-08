@@ -1,0 +1,827 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { AnimatePresence, MotionConfig, motion } from 'motion/react';
+import { Button } from './design-system/components/Button';
+import { ErrorState, LoadingState } from './design-system/components/StateViews';
+import { AchievementsScreen } from './features/achievements/AchievementsScreen';
+import { PostMatchInterstitialModal } from './features/ads/TimedAdModals';
+import { AppShell } from './features/app-shell/AppShell';
+import { OnboardingModal } from './features/app-shell/OnboardingModal';
+import { AuthModal } from './features/auth/AuthModal';
+import { CarromGameScreen, type CarromMatchConfig } from './features/carrom/CarromGameScreen';
+import { ChessGameScreen, type ChessMatchConfig } from './features/chess/ChessGameScreen';
+import { Connect4GameScreen, type Connect4MatchConfig } from './features/connect4/Connect4GameScreen';
+import { FriendsHubScreen } from './features/friends/FriendsHubScreen';
+import { GameModeModal } from './features/games/GameModeModal';
+import {
+  MatchLaunchOverlay,
+  type MatchLaunchPayload,
+} from './features/games/MatchLaunchOverlay';
+import { HomeDashboard } from './features/home/HomeDashboard';
+import { LudoGameScreen, type LudoMatchConfig } from './features/ludo/LudoGameScreen';
+import { OnlineGameArena } from './features/online/OnlineGameArena';
+import { OnlineHubScreen } from './features/online/OnlineHubScreen';
+import { ProfileScreen } from './features/profile/ProfileScreen';
+import { SettingsScreen } from './features/settings/SettingsScreen';
+import { WalletScreen } from './features/wallet/WalletScreen';
+import { localRepository, type RecordMatchInput } from './offline/repositories/localRepository';
+import {
+  flushOfflineSyncQueue,
+  getOfflineSyncStatus,
+  type SyncStatusSummary,
+} from './offline/sync/syncEngine';
+import { soundService } from './services/audio/soundService';
+import { socialAuthProvider } from './services/auth/socialAuthProvider';
+import { backendAdapter } from './services/backend/backendAdapter';
+import { firestoreSyncService } from './services/firebase/firestoreService';
+import { hapticService } from './services/haptics/hapticService';
+import { COIN_ECONOMY } from './shared/constants/economy';
+import type {
+  AvatarKey,
+  GameId,
+  GameStatsRecord,
+  NavDestination,
+  PlayerProfile,
+  UserAchievementState,
+  UserSettings,
+  WalletSnapshot,
+} from './shared/types/domain';
+import type { OnlineRoomSnapshot } from './shared/types/multiplayer';
+
+type PendingMatchEntry =
+  | { kind: 'ludo'; config: LudoMatchConfig; launch: MatchLaunchPayload }
+  | { kind: 'chess'; config: ChessMatchConfig; launch: MatchLaunchPayload }
+  | { kind: 'carrom'; config: CarromMatchConfig; launch: MatchLaunchPayload }
+  | { kind: 'connect4'; config: Connect4MatchConfig; launch: MatchLaunchPayload }
+  | { kind: 'online'; room: OnlineRoomSnapshot; launch: MatchLaunchPayload };
+
+export default function App() {
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
+
+  const [activeNav, setActiveNav] = useState<NavDestination>('home');
+  const [inviteRoomCode, setInviteRoomCode] = useState<string | null>(null);
+  const [pendingReferralCode, setPendingReferralCode] = useState<string | null>(null);
+  const [preselectedOnlineGame, setPreselectedOnlineGame] = useState<GameId | undefined>(undefined);
+  const [selectedGameForMode, setSelectedGameForMode] = useState<GameId | null>(null);
+
+  const [pendingLaunch, setPendingLaunch] = useState<PendingMatchEntry | null>(null);
+  const [activeLudoConfig, setActiveLudoConfig] = useState<LudoMatchConfig | null>(null);
+  const [activeChessConfig, setActiveChessConfig] = useState<ChessMatchConfig | null>(null);
+  const [activeCarromConfig, setActiveCarromConfig] = useState<CarromMatchConfig | null>(null);
+  const [activeConnect4Config, setActiveConnect4Config] = useState<Connect4MatchConfig | null>(null);
+  const [activeOnlineRoom, setActiveOnlineRoom] = useState<OnlineRoomSnapshot | null>(null);
+
+  const [postMatchAdOpen, setPostMatchAdOpen] = useState(false);
+  const matchCompletedInArenaRef = useRef(false);
+
+  const [authModalOpen, setAuthModalOpen] = useState(false);
+  const [onboardingOpen, setOnboardingOpen] = useState(false);
+
+  const [profile, setProfile] = useState<PlayerProfile | null>(null);
+  const [wallet, setWallet] = useState<WalletSnapshot | null>(() =>
+    backendAdapter.getCachedWallet(),
+  );
+  const [settings, setSettings] = useState<UserSettings | null>(null);
+  const [gameStats, setGameStats] = useState<GameStatsRecord[]>([]);
+  const [achievements, setAchievements] = useState<UserAchievementState[]>([]);
+  const [syncStatus, setSyncStatus] = useState<SyncStatusSummary>({
+    pendingCount: 0,
+    isBackendConnected: false,
+    statusLabel: 'Checking sync state...',
+    lastCheckedAt: Date.now(),
+  });
+
+  // Detect ?room=CODE invitation link and ?ref=CODE referral download link
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const params = new URLSearchParams(window.location.search);
+    const code = params.get('room')?.trim().toUpperCase();
+    if (code && /^[A-Z0-9]{6}$/.test(code)) {
+      setInviteRoomCode(code);
+      setActiveNav('friends');
+    }
+    const refCode = params.get('ref')?.trim().toUpperCase();
+    if (refCode && /^[A-Z0-9_]{4,32}$/.test(refCode)) {
+      setPendingReferralCode(refCode);
+    }
+  }, []);
+
+  useEffect(() => {
+    const unsub = backendAdapter.onWalletChange((nextWallet) => {
+      setWallet(nextWallet);
+    });
+    return unsub;
+  }, []);
+
+  const hydrateWorkspace = useCallback(async () => {
+    setLoading(true);
+    setLoadError(null);
+    try {
+      const [loadedProfile, loadedSettings, loadedStats, loadedAchievements, loadedSync] =
+        await Promise.all([
+          localRepository.getOrCreateProfile(),
+          localRepository.getOrCreateSettings(),
+          localRepository.getGameStats(),
+          localRepository.getAchievementsState(),
+          getOfflineSyncStatus(),
+        ]);
+
+      setProfile(loadedProfile);
+      setSettings(loadedSettings);
+      setGameStats(loadedStats);
+      setAchievements(loadedAchievements);
+      setSyncStatus(loadedSync);
+
+      void backendAdapter.ensureOnlineSession(loadedProfile).then(async (sessionRes) => {
+        if (sessionRes.ok && sessionRes.data) {
+          if (sessionRes.data.wallet) {
+            setWallet(sessionRes.data.wallet);
+          } else {
+            void backendAdapter.getAuthoritativeWallet();
+          }
+          if (!sessionRes.data.user.isGuest) {
+            const linked = await localRepository.linkCloudAccount({
+              email: sessionRes.data.user.email ?? loadedProfile.email ?? '',
+              displayName: sessionRes.data.user.displayName,
+              username: sessionRes.data.user.username,
+              avatarKey: sessionRes.data.user.avatarKey,
+              countryCode: sessionRes.data.user.countryCode,
+            });
+            setProfile(linked);
+            const nextSync = await getOfflineSyncStatus();
+            setSyncStatus(nextSync);
+          }
+        } else {
+          void backendAdapter.getAuthoritativeWallet();
+        }
+      });
+    } catch (err) {
+      setLoadError(
+        err instanceof Error ? err.message : 'Failed to initialize local workspace.',
+      );
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void hydrateWorkspace();
+  }, [hydrateWorkspace]);
+
+  // Apply referral link once authenticated session is active
+  useEffect(() => {
+    if (!pendingReferralCode || !profile) return;
+    let active = true;
+    const redeem = async () => {
+      const sessionRes = await backendAdapter.ensureOnlineSession(profile);
+      if (!active || !sessionRes.ok) return;
+      const res = await backendAdapter.redeemReferralCode(pendingReferralCode);
+      if (active) {
+        if (res.ok && res.data?.wallet) {
+          setWallet(res.data.wallet);
+        }
+        setPendingReferralCode(null);
+      }
+    };
+    void redeem();
+    return () => {
+      active = false;
+    };
+  }, [pendingReferralCode, profile]);
+
+  useEffect(() => {
+    firestoreSyncService.init();
+  }, []);
+
+  // Debounced background Firestore sync for authenticated Google users
+  useEffect(() => {
+    if (!profile || !settings) return;
+    if (profile.accountType !== 'cloud_authenticated') return;
+    const timer = window.setTimeout(() => {
+      void firestoreSyncService
+        .syncUserProfileAndSettings(profile, settings)
+        .then(() =>
+          firestoreSyncService.syncLeaderboardProfile(
+            profile,
+            gameStats,
+            wallet?.authoritativeBalance ?? 0,
+          ),
+        )
+        .catch(() => {
+          // Non-fatal offline/unauthenticated guard
+        });
+    }, 1200);
+    return () => window.clearTimeout(timer);
+  }, [profile, settings, gameStats, wallet?.authoritativeBalance]);
+
+  useEffect(() => {
+    if (!settings) return;
+    const root = document.documentElement;
+    if (settings.themeMode === 'dark') {
+      root.classList.add('dark');
+    } else {
+      root.classList.remove('dark');
+    }
+    if (settings.reducedMotion) {
+      root.classList.add('reduced-motion');
+    } else {
+      root.classList.remove('reduced-motion');
+    }
+    soundService.configure({
+      soundEnabled: settings.soundEnabled,
+      musicEnabled: settings.musicEnabled,
+    });
+    hapticService.configure(settings.vibrationEnabled);
+  }, [settings]);
+
+  const refreshStatsAndSync = useCallback(async () => {
+    const [loadedProfile, loadedStats, loadedAchievements, status] = await Promise.all([
+      localRepository.getOrCreateProfile(),
+      localRepository.getGameStats(),
+      localRepository.getAchievementsState(),
+      getOfflineSyncStatus(),
+    ]);
+    setProfile(loadedProfile);
+    setGameStats(loadedStats);
+    setAchievements(loadedAchievements);
+    setSyncStatus(status);
+    if (backendAdapter.getSessionToken()) {
+      void backendAdapter.getAuthoritativeWallet();
+    }
+  }, []);
+
+  const handleUpdateProfile = async (
+    patch: Partial<
+      Pick<
+        PlayerProfile,
+        'username' | 'displayName' | 'avatarKey' | 'countryCode' | 'onboardingCompleted'
+      >
+    >,
+  ) => {
+    const current = profile ?? (await localRepository.getOrCreateProfile());
+    const wantsDisplayNameChange =
+      patch.displayName !== undefined &&
+      patch.displayName.trim() !== current.displayName;
+    const wantsUsernameChange =
+      patch.username !== undefined &&
+      patch.username.trim().toLowerCase() !== current.username.toLowerCase();
+
+    if (
+      wantsDisplayNameChange ||
+      wantsUsernameChange ||
+      patch.countryCode !== undefined ||
+      patch.avatarKey !== undefined
+    ) {
+      const sessionRes = await backendAdapter.ensureOnlineSession(current);
+      if (!sessionRes.ok) {
+        if (wantsDisplayNameChange || wantsUsernameChange) {
+          throw new Error(
+            'Connect online to verify the coin fee required for Name or Username changes.',
+          );
+        }
+      } else {
+        const serverUpdate = await backendAdapter.updateServerProfileWithCoins({
+          displayName: patch.displayName,
+          username: patch.username,
+          avatarKey: patch.avatarKey,
+          countryCode: patch.countryCode,
+        });
+        if (!serverUpdate.ok || !serverUpdate.data) {
+          if (
+            serverUpdate.error?.code !== 'NETWORK_UNREACHABLE' ||
+            wantsDisplayNameChange ||
+            wantsUsernameChange
+          ) {
+            throw new Error(
+              serverUpdate.error?.message ?? 'Unable to update profile.',
+            );
+          }
+        } else {
+          setWallet(serverUpdate.data.wallet);
+          patch = {
+            ...patch,
+            displayName: serverUpdate.data.user.displayName,
+            username: serverUpdate.data.user.username,
+            avatarKey: serverUpdate.data.user.avatarKey,
+            countryCode: serverUpdate.data.user.countryCode,
+          };
+        }
+      }
+    }
+
+    const updated = await localRepository.updateProfile(patch);
+    setProfile(updated);
+    await refreshStatsAndSync();
+  };
+
+  const handleUpdateSettings = async (patch: Partial<UserSettings>) => {
+    const updated = await localRepository.updateSettings(patch);
+    setSettings(updated);
+  };
+
+  const handleResetLocalData = async () => {
+    setPendingLaunch(null);
+    setActiveLudoConfig(null);
+    setActiveChessConfig(null);
+    setActiveCarromConfig(null);
+    setActiveConnect4Config(null);
+    setActiveOnlineRoom(null);
+    matchCompletedInArenaRef.current = false;
+    await socialAuthProvider.signOut();
+    await backendAdapter.logoutAccount();
+    await localRepository.resetAllLocalData();
+    await hydrateWorkspace();
+  };
+
+  const handleDeleteCloudAccount = async (): Promise<{
+    ok: boolean;
+    errorMessage?: string;
+  }> => {
+    const res = await backendAdapter.deleteCloudAccount();
+    if (!res.ok) {
+      return {
+        ok: false,
+        errorMessage:
+          res.error?.message ?? 'Unable to delete cloud account on server.',
+      };
+    }
+    await handleResetLocalData();
+    return { ok: true };
+  };
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const onOnline = () => {
+      const user = backendAdapter.getSessionUser();
+      if (user && !user.isGuest) {
+        void flushOfflineSyncQueue().then(() => refreshStatsAndSync());
+      }
+    };
+    window.addEventListener('online', onOnline);
+    return () => window.removeEventListener('online', onOnline);
+  }, [refreshStatsAndSync]);
+
+  const handleRecordMatch = async (input: RecordMatchInput) => {
+    matchCompletedInArenaRef.current = true;
+    const isWin = input.outcome === 'win';
+    const computedCoinsSpent =
+      input.coinsSpent ??
+      (input.mode === 'online_quick' ? COIN_ECONOMY.ONLINE_MATCH_ENTRY_FEE : 0);
+    const computedCoinsEarned =
+      input.coinsEarned ??
+      (input.mode === 'offline_ai' && isWin
+        ? COIN_ECONOMY.AI_BOT_WIN_REWARD
+        : input.mode === 'online_quick' && isWin
+          ? COIN_ECONOMY.ONLINE_MATCH_WIN_PAYOUT
+          : 0);
+
+    const result = await localRepository.recordCompletedMatch({
+      ...input,
+      coinsSpent: computedCoinsSpent,
+      coinsEarned: computedCoinsEarned,
+    });
+
+    if (profile) {
+      if (input.mode === 'offline_ai' && isWin) {
+        const sessionRes = await backendAdapter.ensureOnlineSession(profile);
+        if (sessionRes.ok) {
+          await backendAdapter.claimAiBotWin(result.matchRecord.id, input.gameId);
+        }
+      } else if (input.mode === 'online_quick') {
+        void backendAdapter.getAuthoritativeWallet();
+      }
+    }
+
+    if (profile && settings && profile.accountType === 'cloud_authenticated') {
+      void firestoreSyncService
+        .syncCompletedMatch(profile, settings, result.matchRecord)
+        .catch(() => {
+          // Non-fatal if user signed in via email/password only without Firebase auth
+        });
+    }
+
+    await refreshStatsAndSync();
+    return result;
+  };
+
+  const handleExitArena = useCallback(() => {
+    const didComplete = matchCompletedInArenaRef.current;
+    matchCompletedInArenaRef.current = false;
+    setActiveOnlineRoom(null);
+    setActiveLudoConfig(null);
+    setActiveChessConfig(null);
+    setActiveCarromConfig(null);
+    setActiveConnect4Config(null);
+    setActiveNav('home');
+
+    const isAdFree = Boolean(wallet?.adFreeUntil && wallet.adFreeUntil > Date.now());
+    if (didComplete && !isAdFree) {
+      setPostMatchAdOpen(true);
+    }
+  }, [wallet]);
+
+  const handleEnterOnlineRoom = useCallback(
+    (room: OnlineRoomSnapshot) => {
+      if (!profile) return;
+      matchCompletedInArenaRef.current = false;
+      // Waiting private lobbies go directly into the live lobby view; active matches show launch animation
+      if (room.status === 'waiting') {
+        setActiveOnlineRoom(room);
+        return;
+      }
+      const sessionUser = backendAdapter.getSessionUser();
+      const myUserId = sessionUser?.userId ?? profile.playerId;
+      const mySeat = room.seats.find((s) => s.userId === myUserId) ?? room.seats[0];
+      const oppSeat = room.seats.find((s) => s.userId !== mySeat?.userId) ?? room.seats[1];
+      setPendingLaunch({
+        kind: 'online',
+        room,
+        launch: {
+          gameId: room.gameId,
+          modeLabel: room.mode === 'online_private' ? 'Private Room' : 'Online Quick Match',
+          formatLabel: room.matchFormat.toUpperCase(),
+          playerName: mySeat?.displayName ?? profile.displayName,
+          playerCountryCode: mySeat?.countryCode ?? profile.countryCode,
+          opponentName: oppSeat?.displayName ?? 'Opponent',
+          opponentCountryCode: oppSeat?.isBot ? undefined : oppSeat?.countryCode,
+          opponentIsBot: Boolean(oppSeat?.isBot),
+          aiDifficulty: room.aiDifficulty,
+        },
+      });
+    },
+    [profile],
+  );
+
+  const finalizePendingLaunch = useCallback(() => {
+    matchCompletedInArenaRef.current = false;
+    setPendingLaunch((current) => {
+      if (!current) return null;
+      if (current.kind === 'ludo') setActiveLudoConfig(current.config);
+      else if (current.kind === 'chess') setActiveChessConfig(current.config);
+      else if (current.kind === 'carrom') setActiveCarromConfig(current.config);
+      else if (current.kind === 'connect4') setActiveConnect4Config(current.config);
+      else if (current.kind === 'online') setActiveOnlineRoom(current.room);
+      return null;
+    });
+  }, []);
+
+  if (loading) {
+    return (
+      <div className="min-h-screen bg-[#f5f7fb] dark:bg-[#080e1a] flex items-center justify-center">
+        <LoadingState message="Loading BoardVerse workspace..." />
+      </div>
+    );
+  }
+
+  if (loadError || !profile || !settings) {
+    return (
+      <div className="min-h-screen bg-[#f5f7fb] dark:bg-[#080e1a] flex items-center justify-center p-6">
+        <div className="max-w-md w-full">
+          <ErrorState
+            title="Workspace Initialization Failed"
+            message={loadError ?? 'Unable to load local profile or settings.'}
+            onRetry={() => void hydrateWorkspace()}
+          />
+        </div>
+      </div>
+    );
+  }
+
+  if (pendingLaunch) {
+    return (
+      <MotionConfig reducedMotion={settings.reducedMotion ? 'always' : 'user'}>
+        <MatchLaunchOverlay
+          launch={pendingLaunch.launch}
+          reducedMotion={settings.reducedMotion}
+          onComplete={finalizePendingLaunch}
+          onCancel={() => setPendingLaunch(null)}
+        />
+      </MotionConfig>
+    );
+  }
+
+  if (activeOnlineRoom) {
+    return (
+      <MotionConfig reducedMotion={settings.reducedMotion ? 'always' : 'user'}>
+        <OnlineGameArena
+          initialRoom={activeOnlineRoom}
+          profile={profile}
+          onRecordMatch={handleRecordMatch}
+          onExit={handleExitArena}
+        />
+      </MotionConfig>
+    );
+  }
+
+  if (activeLudoConfig) {
+    return (
+      <MotionConfig reducedMotion={settings.reducedMotion ? 'always' : 'user'}>
+        <LudoGameScreen
+          config={activeLudoConfig}
+          profile={profile}
+          onRecordMatch={handleRecordMatch}
+          onExit={handleExitArena}
+        />
+      </MotionConfig>
+    );
+  }
+
+  if (activeChessConfig) {
+    return (
+      <MotionConfig reducedMotion={settings.reducedMotion ? 'always' : 'user'}>
+        <ChessGameScreen
+          config={activeChessConfig}
+          profile={profile}
+          onRecordMatch={handleRecordMatch}
+          onExit={handleExitArena}
+        />
+      </MotionConfig>
+    );
+  }
+
+  if (activeCarromConfig) {
+    return (
+      <MotionConfig reducedMotion={settings.reducedMotion ? 'always' : 'user'}>
+        <CarromGameScreen
+          config={activeCarromConfig}
+          profile={profile}
+          onRecordMatch={handleRecordMatch}
+          onExit={handleExitArena}
+        />
+      </MotionConfig>
+    );
+  }
+
+  if (activeConnect4Config) {
+    return (
+      <MotionConfig reducedMotion={settings.reducedMotion ? 'always' : 'user'}>
+        <Connect4GameScreen
+          config={activeConnect4Config}
+          profile={profile}
+          onRecordMatch={handleRecordMatch}
+          onExit={handleExitArena}
+        />
+      </MotionConfig>
+    );
+  }
+
+  return (
+    <MotionConfig reducedMotion={settings.reducedMotion ? 'always' : 'user'}>
+      <AppShell
+        activeNav={activeNav}
+        onNavigate={(dest) => {
+          soundService.playClick();
+          setActiveNav(dest);
+        }}
+        profile={profile}
+        wallet={wallet}
+        onOpenAuth={() => {
+          soundService.playClick();
+          setAuthModalOpen(true);
+        }}
+      >
+        {!profile.onboardingCompleted && activeNav === 'home' && (
+          <div className="mb-3 px-3 py-2 rounded-xl bg-white dark:bg-[#11192a] border border-blue-500/30 flex items-center justify-between gap-2">
+            <p className="text-xs font-medium text-slate-800 dark:text-slate-200 truncate">
+              Customize your name, flag, and avatar.
+            </p>
+            <div className="flex items-center gap-1.5 shrink-0">
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={() => void handleUpdateProfile({ onboardingCompleted: true })}
+              >
+                Skip
+              </Button>
+              <Button
+                variant="primary"
+                size="sm"
+                onClick={() => setOnboardingOpen(true)}
+              >
+                Edit
+              </Button>
+            </div>
+          </div>
+        )}
+
+        <AnimatePresence mode="wait" initial={false}>
+          <motion.div
+            key={activeNav}
+            initial={{ opacity: 0, y: 6 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -4 }}
+            transition={{ duration: 0.16, ease: [0.16, 1, 0.3, 1] }}
+          >
+            {activeNav === 'home' && (
+              <HomeDashboard
+                profile={profile}
+                wallet={wallet}
+                gameStats={gameStats}
+                achievements={achievements}
+                pendingSyncCount={syncStatus.pendingCount}
+                onSelectGame={(gameId) => setSelectedGameForMode(gameId)}
+                onNavigate={(dest) => setActiveNav(dest)}
+                onClaimDaily={async () => {
+                  await backendAdapter.ensureOnlineSession(profile);
+                  const res = await backendAdapter.claimDailyReward();
+                  if (res.ok && res.data) {
+                    setWallet(res.data);
+                    return { ok: true, message: '+15 daily coins added to Vault!' };
+                  }
+                  return {
+                    ok: false,
+                    message: res.error?.message ?? 'Already claimed today.',
+                  };
+                }}
+              />
+            )}
+
+            {activeNav === 'online' && (
+              <OnlineHubScreen
+                profile={profile}
+                initialGameId={preselectedOnlineGame}
+                onEnterRoom={handleEnterOnlineRoom}
+              />
+            )}
+            {activeNav === 'friends' && (
+              <FriendsHubScreen
+                profile={profile}
+                initialInviteCode={inviteRoomCode}
+                initialGameId={preselectedOnlineGame}
+                onEnterRoom={handleEnterOnlineRoom}
+              />
+            )}
+            {activeNav === 'profile' && (
+              <ProfileScreen
+                profile={profile}
+                wallet={wallet}
+                gameStats={gameStats}
+                achievements={achievements}
+                onOpenAchievements={() => setActiveNav('achievements')}
+                onOpenAuth={() => setAuthModalOpen(true)}
+                onUpdateProfile={handleUpdateProfile}
+              />
+            )}
+            {activeNav === 'achievements' && (
+              <AchievementsScreen achievementStates={achievements} />
+            )}
+            {activeNav === 'wallet' && (
+              <WalletScreen
+                profile={profile}
+                wallet={wallet}
+                onOpenAuth={() => setAuthModalOpen(true)}
+              />
+            )}
+            {activeNav === 'settings' && (
+              <SettingsScreen
+                profile={profile}
+                settings={settings}
+                wallet={wallet}
+                syncStatus={syncStatus}
+                onUpdateSettings={handleUpdateSettings}
+                onRefreshSync={refreshStatsAndSync}
+                onResetLocalData={handleResetLocalData}
+                onDeleteCloudAccount={handleDeleteCloudAccount}
+                onOpenAuth={() => setAuthModalOpen(true)}
+              />
+            )}
+          </motion.div>
+        </AnimatePresence>
+      </AppShell>
+
+      <GameModeModal
+        gameId={selectedGameForMode}
+        onClose={() => setSelectedGameForMode(null)}
+        onSelectGame={(nextId) => setSelectedGameForMode(nextId)}
+        onOpenOnline={(gameId) => {
+          setSelectedGameForMode(null);
+          setPreselectedOnlineGame(gameId);
+          setActiveNav('online');
+        }}
+        onOpenPrivateRoom={(gameId) => {
+          setSelectedGameForMode(null);
+          setPreselectedOnlineGame(gameId);
+          setActiveNav('friends');
+        }}
+        onStartLudo={(cfg) => {
+          setSelectedGameForMode(null);
+          setPendingLaunch({
+            kind: 'ludo',
+            config: cfg,
+            launch: {
+              gameId: 'ludo',
+              modeLabel: cfg.mode === 'pass_and_play' ? 'Pass & Play' : 'vs AI',
+              formatLabel: cfg.format.toUpperCase(),
+              playerName: profile.displayName,
+              playerCountryCode: profile.countryCode,
+              opponentName:
+                cfg.mode === 'pass_and_play'
+                  ? 'Player 2'
+                  : (cfg.botOpponent?.displayName ?? 'Alex').replace(/\s+Bot$/i, ''),
+              opponentIsBot: cfg.mode === 'offline_ai',
+              aiDifficulty: cfg.mode === 'offline_ai' ? cfg.aiDifficulty : undefined,
+            },
+          });
+        }}
+        onStartChess={(cfg) => {
+          setSelectedGameForMode(null);
+          setPendingLaunch({
+            kind: 'chess',
+            config: cfg,
+            launch: {
+              gameId: 'chess',
+              modeLabel: cfg.mode === 'pass_and_play' ? 'Pass & Play' : 'vs AI',
+              formatLabel: '1v1',
+              playerName: profile.displayName,
+              playerCountryCode: profile.countryCode,
+              opponentName:
+                cfg.mode === 'pass_and_play'
+                  ? 'Player 2 (Black)'
+                  : (cfg.botOpponent?.displayName ?? 'David').replace(/\s+Bot$/i, ''),
+              opponentIsBot: cfg.mode === 'offline_ai',
+              aiDifficulty: cfg.mode === 'offline_ai' ? cfg.aiDifficulty : undefined,
+            },
+          });
+        }}
+        onStartCarrom={(cfg) => {
+          setSelectedGameForMode(null);
+          setPendingLaunch({
+            kind: 'carrom',
+            config: cfg,
+            launch: {
+              gameId: 'carrom',
+              modeLabel: cfg.mode === 'pass_and_play' ? 'Pass & Play' : 'vs AI',
+              formatLabel: cfg.format === 'doubles' ? 'Doubles' : 'Singles',
+              playerName: profile.displayName,
+              playerCountryCode: profile.countryCode,
+              opponentName:
+                cfg.mode === 'pass_and_play'
+                  ? 'Player 2'
+                  : (cfg.botOpponent?.displayName ?? 'Maya').replace(/\s+Bot$/i, ''),
+              opponentIsBot: cfg.mode === 'offline_ai',
+              aiDifficulty: cfg.mode === 'offline_ai' ? cfg.aiDifficulty : undefined,
+            },
+          });
+        }}
+        onStartConnect4={(cfg) => {
+          setSelectedGameForMode(null);
+          setPendingLaunch({
+            kind: 'connect4',
+            config: cfg,
+            launch: {
+              gameId: 'connect4',
+              modeLabel: cfg.mode === 'pass_and_play' ? 'Pass & Play' : 'vs AI',
+              formatLabel: '7×6 Drop',
+              playerName: profile.displayName,
+              playerCountryCode: profile.countryCode,
+              opponentName:
+                cfg.mode === 'pass_and_play'
+                  ? 'Player 2 (Gold)'
+                  : (cfg.botOpponent?.displayName ?? 'Liam').replace(/\s+Bot$/i, ''),
+              opponentIsBot: cfg.mode === 'offline_ai',
+              aiDifficulty: cfg.mode === 'offline_ai' ? cfg.aiDifficulty : undefined,
+            },
+          });
+        }}
+      />
+
+      <PostMatchInterstitialModal
+        isOpen={postMatchAdOpen}
+        onContinueHome={() => {
+          setPostMatchAdOpen(false);
+          setActiveNav('home');
+        }}
+        onGoAdFree={() => {
+          setPostMatchAdOpen(false);
+          setActiveNav('wallet');
+        }}
+      />
+
+      <AuthModal
+        isOpen={authModalOpen}
+        profile={profile}
+        pendingSyncCount={syncStatus.pendingCount}
+        onClose={() => setAuthModalOpen(false)}
+        onAuthUpdated={refreshStatsAndSync}
+      />
+
+      <OnboardingModal
+        isOpen={onboardingOpen}
+        profile={profile}
+        onComplete={async (patch: {
+          displayName: string;
+          avatarKey: AvatarKey;
+          countryCode: string;
+          onboardingCompleted: boolean;
+        }) => {
+          await handleUpdateProfile(patch);
+          setOnboardingOpen(false);
+        }}
+        onSkip={async () => {
+          await handleUpdateProfile({ onboardingCompleted: true });
+          setOnboardingOpen(false);
+        }}
+      />
+    </MotionConfig>
+  );
+}

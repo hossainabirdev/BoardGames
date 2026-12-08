@@ -1,0 +1,199 @@
+import { describe, expect, it } from 'vitest';
+import {
+  hashPassword,
+  issueGuestOnlineSession,
+  verifyPassword,
+  verifySessionToken,
+} from '../../server/authService';
+import { MultiplayerRoomManager } from '../../server/roomManager';
+
+describe('Phase 7: Server Auth, Matchmaking, Private Rooms & Authoritative Engines', () => {
+  it('hashes passwords with per-user scrypt salts and verifies bearer tokens', () => {
+    const first = hashPassword('BoardVersePass99!');
+    const second = hashPassword('BoardVersePass99!');
+    expect(first.salt).not.toBe(second.salt);
+    expect(first.hash).not.toBe(second.hash);
+    expect(verifyPassword('BoardVersePass99!', first.salt, first.hash)).toBe(true);
+    expect(verifyPassword('WrongPassword', first.salt, first.hash)).toBe(false);
+
+    const guest = issueGuestOnlineSession({
+      playerId: 'bv_test_player_1',
+      displayName: 'Test Captain',
+      avatarKey: 'royal_crown',
+    });
+    const decoded = verifySessionToken(guest.token);
+    expect(decoded).not.toBeNull();
+    expect(decoded?.userId).toBe('bv_test_player_1');
+    expect(decoded?.isGuest).toBe(true);
+    expect(verifySessionToken(`${guest.token}tampered`)).toBeNull();
+  });
+
+  it('reports real online availability without fake human counts', () => {
+    const manager = new MultiplayerRoomManager();
+    const initial = manager.getOnlineAvailability();
+    expect(initial.isBackendConnected).toBe(true);
+    expect(initial.activeOnlinePlayers).toBe(0);
+
+    manager.setUserConnected('usr_alpha', true);
+    manager.setUserConnected('usr_beta', true);
+    const live = manager.getOnlineAvailability();
+    expect(live.activeOnlinePlayers).toBe(2);
+  });
+
+  it('pairs two human players in Quick Match and validates Connect 4 turns server-side', () => {
+    const manager = new MultiplayerRoomManager();
+    const p1 = {
+      userId: 'usr_p1',
+      displayName: 'Alice',
+      avatarKey: 'royal_crown' as const,
+      isGuest: false,
+    };
+    const p2 = {
+      userId: 'usr_p2',
+      displayName: 'Bob',
+      avatarKey: 'obsidian_knight' as const,
+      isGuest: false,
+    };
+
+    const t1 = manager.joinMatchmaking({
+      player: p1,
+      gameId: 'connect4',
+      matchFormat: '1v1',
+      allowBotFallback: true,
+    });
+    expect(t1.status).toBe('waiting');
+    expect(t1.queuedPlayersForGame).toBe(1);
+
+    const t2 = manager.joinMatchmaking({
+      player: p2,
+      gameId: 'connect4',
+      matchFormat: '1v1',
+      allowBotFallback: true,
+    });
+    expect(t2.status).toBe('matched');
+    expect(t2.room).not.toBeNull();
+    expect(t2.room?.isBotMatch).toBe(false);
+    expect(t2.room?.seats).toHaveLength(2);
+
+    const roomId = t2.room!.roomId;
+
+    // Out-of-turn action by P2 must be rejected
+    const badTurn = manager.performGameAction(roomId, 'usr_p2', {
+      type: 'connect4:drop',
+      col: 3,
+    });
+    expect(badTurn.error?.code).toBe('NOT_YOUR_TURN');
+
+    // Valid turn by P1 succeeds and advances seq
+    const okTurn = manager.performGameAction(roomId, 'usr_p1', {
+      type: 'connect4:drop',
+      col: 3,
+    });
+    expect(okTurn.room?.seq).toBeGreaterThan(t2.room!.seq);
+    expect(okTurn.room?.gameEnvelope?.gameId).toBe('connect4');
+  });
+
+  it('labels timeout bot fallback explicitly as BOT', () => {
+    const manager = new MultiplayerRoomManager();
+    const p1 = {
+      userId: 'usr_solo',
+      displayName: 'Solo Player',
+      avatarKey: 'emerald_dice' as const,
+      isGuest: true,
+    };
+
+    const waiting = manager.joinMatchmaking({
+      player: p1,
+      gameId: 'ludo',
+      matchFormat: '2p',
+      allowBotFallback: true,
+      preferredBotDifficulty: 'hard',
+    });
+    expect(waiting.status).toBe('waiting');
+
+    const botRoom = manager.acceptBotFallback('usr_solo', waiting.ticketId, 'hard');
+    expect(botRoom).not.toBeNull();
+    expect(botRoom?.isBotMatch).toBe(true);
+    const botSeat = botRoom?.seats.find((s) => s.isBot);
+    expect(botSeat).toBeDefined();
+    expect(botSeat?.botLabel).toBe('BOT');
+    expect(botSeat?.displayName.endsWith('Bot')).toBe(true);
+  });
+
+  it('enforces Private Room creation, code join, ready state, host start, Chess validation, and rematch', () => {
+    const manager = new MultiplayerRoomManager();
+    const host = {
+      userId: 'usr_host',
+      displayName: 'HostOne',
+      avatarKey: 'golden_queen' as const,
+      isGuest: false,
+    };
+    const friend = {
+      userId: 'usr_friend',
+      displayName: 'FriendTwo',
+      avatarKey: 'sapphire_rook' as const,
+      isGuest: false,
+    };
+
+    const lobby = manager.createPrivateRoom({
+      host,
+      gameId: 'chess',
+      matchFormat: '1v1',
+    });
+    expect(lobby.status).toBe('waiting');
+    expect(lobby.roomCode).toMatch(/^[A-Z0-9]{6}$/);
+
+    const joined = manager.joinPrivateRoomByCode({
+      player: friend,
+      roomCode: lobby.roomCode!,
+    });
+    expect(joined.room?.seats).toHaveLength(2);
+
+    // Cannot start before friend marks ready
+    const earlyStart = manager.startPrivateRoom(lobby.roomId, host.userId);
+    expect(earlyStart.error?.code).toBe('PLAYERS_NOT_READY');
+
+    // Non-host cannot start
+    manager.setPlayerReady(lobby.roomId, friend.userId, true);
+    const nonHostStart = manager.startPrivateRoom(lobby.roomId, friend.userId);
+    expect(nonHostStart.error?.code).toBe('FORBIDDEN_HOST_ONLY');
+
+    // Host starts cleanly
+    const started = manager.startPrivateRoom(lobby.roomId, host.userId);
+    expect(started.room?.status).toBe('active');
+    expect(started.room?.gameEnvelope?.gameId).toBe('chess');
+
+    // Illegal Chess move rejected
+    const illegalMove = manager.performGameAction(lobby.roomId, host.userId, {
+      type: 'chess:move',
+      from: 'e2',
+      to: 'e6',
+    });
+    expect(illegalMove.error?.code).toBe('ILLEGAL_MOVE');
+
+    // Legal opening e2 -> e4 accepted
+    const legalMove = manager.performGameAction(lobby.roomId, host.userId, {
+      type: 'chess:move',
+      from: 'e2',
+      to: 'e4',
+    });
+    expect(legalMove.room?.gameEnvelope?.gameId).toBe('chess');
+    if (legalMove.room?.gameEnvelope?.gameId === 'chess') {
+      expect(legalMove.room.gameEnvelope.state.snapshot.historySan).toContain('e4');
+    }
+
+    // Resignation finishes match and allows mutual rematch vote
+    const resigned = manager.performGameAction(lobby.roomId, friend.userId, {
+      type: 'chess:resign',
+    });
+    expect(resigned.room?.status).toBe('finished');
+    expect(resigned.room?.winnerSeatIndices).toEqual([0]);
+
+    const vote1 = manager.requestRematch(lobby.roomId, host.userId);
+    expect(vote1.room?.status).toBe('finished');
+    const vote2 = manager.requestRematch(lobby.roomId, friend.userId);
+    expect(vote2.room?.status).toBe('active');
+    // Seats swapped for fair rematch colors
+    expect(vote2.room?.seats[0].userId).toBe(friend.userId);
+  });
+});

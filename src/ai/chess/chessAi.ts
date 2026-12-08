@@ -1,0 +1,294 @@
+import { Chess, type Move, type PieceSymbol } from 'chess.js';
+import type { AiDifficulty } from '../../shared/types/domain';
+
+const PIECE_CENTIPAWNS: Record<PieceSymbol, number> = {
+  p: 100,
+  n: 320,
+  b: 330,
+  r: 500,
+  q: 900,
+  k: 20000,
+};
+
+// Piece-square tables from White's perspective (rank 8 at row 0, rank 1 at row 7)
+const PAWN_PST = [
+  [0, 0, 0, 0, 0, 0, 0, 0],
+  [50, 50, 50, 50, 50, 50, 50, 50],
+  [10, 10, 20, 30, 30, 20, 10, 10],
+  [5, 5, 10, 27, 27, 10, 5, 5],
+  [0, 0, 0, 24, 24, 0, 0, 0],
+  [5, -5, -10, 0, 0, -10, -5, 5],
+  [5, 10, 10, -22, -22, 10, 10, 5],
+  [0, 0, 0, 0, 0, 0, 0, 0],
+];
+
+const KNIGHT_PST = [
+  [-50, -40, -30, -30, -30, -30, -40, -50],
+  [-40, -20, 0, 0, 0, 0, -20, -40],
+  [-30, 0, 10, 15, 15, 10, 0, -30],
+  [-30, 5, 15, 20, 20, 15, 5, -30],
+  [-30, 0, 15, 20, 20, 15, 0, -30],
+  [-30, 5, 10, 15, 15, 10, 5, -30],
+  [-40, -20, 0, 5, 5, 0, -20, -40],
+  [-50, -40, -30, -30, -30, -30, -40, -50],
+];
+
+const BISHOP_PST = [
+  [-20, -10, -10, -10, -10, -10, -10, -20],
+  [-10, 0, 0, 0, 0, 0, 0, -10],
+  [-10, 0, 5, 10, 10, 5, 0, -10],
+  [-10, 5, 5, 10, 10, 5, 5, -10],
+  [-10, 0, 10, 10, 10, 10, 0, -10],
+  [-10, 10, 10, 10, 10, 10, 10, -10],
+  [-10, 5, 0, 0, 0, 0, 5, -10],
+  [-20, -10, -10, -10, -10, -10, -10, -20],
+];
+
+const ROOK_PST = [
+  [0, 0, 0, 0, 0, 0, 0, 0],
+  [5, 10, 10, 10, 10, 10, 10, 5],
+  [-5, 0, 0, 0, 0, 0, 0, -5],
+  [-5, 0, 0, 0, 0, 0, 0, -5],
+  [-5, 0, 0, 0, 0, 0, 0, -5],
+  [-5, 0, 0, 0, 0, 0, 0, -5],
+  [-5, 0, 0, 0, 0, 0, 0, -5],
+  [0, 0, 0, 5, 5, 0, 0, 0],
+];
+
+const QUEEN_PST = [
+  [-20, -10, -10, -5, -5, -10, -10, -20],
+  [-10, 0, 0, 0, 0, 0, 0, -10],
+  [-10, 0, 5, 5, 5, 5, 0, -10],
+  [-5, 0, 5, 5, 5, 5, 0, -5],
+  [0, 0, 5, 5, 5, 5, 0, -5],
+  [-10, 5, 5, 5, 5, 5, 0, -10],
+  [-10, 0, 5, 0, 0, 0, 0, -10],
+  [-20, -10, -10, -5, -5, -10, -10, -20],
+];
+
+const KING_MID_PST = [
+  [-30, -40, -40, -50, -50, -40, -40, -30],
+  [-30, -40, -40, -50, -50, -40, -40, -30],
+  [-30, -40, -40, -50, -50, -40, -40, -30],
+  [-30, -40, -40, -50, -50, -40, -40, -30],
+  [-20, -30, -30, -40, -40, -30, -30, -20],
+  [-10, -20, -20, -20, -20, -20, -20, -10],
+  [20, 20, 0, 0, 0, 0, 20, 20],
+  [20, 30, 10, 0, 0, 10, 30, 20],
+];
+
+function getPstBonus(type: PieceSymbol, row: number, col: number, color: 'w' | 'b'): number {
+  const r = color === 'w' ? row : 7 - row;
+  switch (type) {
+    case 'p':
+      return PAWN_PST[r][col];
+    case 'n':
+      return KNIGHT_PST[r][col];
+    case 'b':
+      return BISHOP_PST[r][col];
+    case 'r':
+      return ROOK_PST[r][col];
+    case 'q':
+      return QUEEN_PST[r][col];
+    case 'k':
+      return KING_MID_PST[r][col];
+  }
+}
+
+export function evaluateBoardPerspective(chess: Chess): number {
+  if (chess.isCheckmate()) {
+    return -999999;
+  }
+  if (chess.isDraw()) {
+    return 0;
+  }
+
+  const board = chess.board();
+  let whiteScore = 0;
+  let blackScore = 0;
+
+  for (let r = 0; r < 8; r++) {
+    for (let c = 0; c < 8; c++) {
+      const cell = board[r][c];
+      if (!cell) continue;
+      const val = PIECE_CENTIPAWNS[cell.type] + getPstBonus(cell.type, r, c, cell.color);
+      if (cell.color === 'w') {
+        whiteScore += val;
+      } else {
+        blackScore += val;
+      }
+    }
+  }
+
+  const diff = whiteScore - blackScore;
+  const perspective = chess.turn() === 'w' ? diff : -diff;
+  // Small check bonus
+  return perspective + (chess.inCheck() ? -25 : 0);
+}
+
+function scoreMoveOrder(move: Move): number {
+  if (move.san.includes('#')) {
+    return 1_000_000;
+  }
+  let score = 0;
+  if (move.captured) {
+    score += 10 * PIECE_CENTIPAWNS[move.captured] - PIECE_CENTIPAWNS[move.piece];
+  }
+  if (move.promotion) {
+    score += PIECE_CENTIPAWNS[move.promotion];
+  }
+  if (move.san.includes('+')) {
+    score += 45;
+  }
+  return score;
+}
+
+function orderMoves(moves: Move[]): Move[] {
+  return [...moves].sort((a, b) => scoreMoveOrder(b) - scoreMoveOrder(a));
+}
+
+function quiescence(
+  chess: Chess,
+  alpha: number,
+  beta: number,
+  qDepth: number,
+  deadlineMs: number,
+): number {
+  const standPat = evaluateBoardPerspective(chess);
+  if (qDepth <= 0 || Date.now() > deadlineMs || chess.isGameOver()) {
+    return standPat;
+  }
+  if (standPat >= beta) return beta;
+  let a = Math.max(alpha, standPat);
+
+  const captures = orderMoves(
+    chess.moves({ verbose: true }).filter((m) => m.isCapture() || m.isPromotion()),
+  );
+
+  for (const move of captures) {
+    chess.move(move);
+    const score = -quiescence(chess, -beta, -a, qDepth - 1, deadlineMs);
+    chess.undo();
+    if (score >= beta) return beta;
+    if (score > a) a = score;
+  }
+  return a;
+}
+
+function negamax(
+  chess: Chess,
+  depth: number,
+  alpha: number,
+  beta: number,
+  useQuiescence: boolean,
+  deadlineMs: number,
+): number {
+  if (chess.isCheckmate()) {
+    return -900000 - depth * 100;
+  }
+  if (chess.isDraw()) {
+    return 0;
+  }
+  if (depth <= 0 || Date.now() > deadlineMs) {
+    return useQuiescence
+      ? quiescence(chess, alpha, beta, 2, deadlineMs)
+      : evaluateBoardPerspective(chess);
+  }
+
+  const moves = orderMoves(chess.moves({ verbose: true }));
+  let best = -Infinity;
+  let a = alpha;
+
+  for (const move of moves) {
+    chess.move(move);
+    const score = -negamax(chess, depth - 1, -beta, -a, useQuiescence, deadlineMs);
+    chess.undo();
+    if (score > best) best = score;
+    if (score > a) a = score;
+    if (a >= beta) break;
+  }
+  return best;
+}
+
+export function chooseChessMove(
+  fen: string,
+  difficulty: AiDifficulty,
+  rng: () => number = Math.random,
+): Move {
+  const chess = new Chess(fen);
+  const legalMoves = orderMoves(chess.moves({ verbose: true }));
+
+  if (legalMoves.length === 0) {
+    throw new Error('No legal chess moves available.');
+  }
+  if (legalMoves.length === 1) {
+    return legalMoves[0];
+  }
+
+  if (difficulty === 'easy') {
+    const scored = legalMoves.map((move) => {
+      chess.move(move);
+      const val = -evaluateBoardPerspective(chess) + (rng() - 0.5) * 260;
+      chess.undo();
+      return { move, val };
+    });
+    scored.sort((a, b) => b.val - a.val);
+    const poolSize = Math.min(4, scored.length);
+    return scored[Math.floor(rng() * poolSize)].move;
+  }
+
+  // Immediate mate-in-1 detection for Medium/Hard/Expert
+  const immediateMate = legalMoves.find((m) => m.san.includes('#'));
+  if (immediateMate) {
+    return immediateMate;
+  }
+
+  const maxDepth =
+    difficulty === 'medium' ? 2 : difficulty === 'hard' ? 3 : 4;
+  const useQuiescence = difficulty === 'hard' || difficulty === 'expert';
+  const deadlineMs = Date.now() + (difficulty === 'expert' ? 420 : 280);
+
+  let overallBestMove = legalMoves[0];
+
+  // Iterative deepening ensures a fully evaluated fallback if deadline triggers
+  for (let depth = 1; depth <= maxDepth; depth++) {
+    let depthBestMove = overallBestMove;
+    let depthBestScore = -Infinity;
+    let alpha = -Infinity;
+    const beta = Infinity;
+    let aborted = false;
+
+    for (const move of legalMoves) {
+      if (depth > 1 && Date.now() > deadlineMs) {
+        aborted = true;
+        break;
+      }
+      chess.move(move);
+      const score = -negamax(
+        chess,
+        depth - 1,
+        -beta,
+        -alpha,
+        useQuiescence,
+        deadlineMs,
+      );
+      chess.undo();
+
+      if (score > depthBestScore) {
+        depthBestScore = score;
+        depthBestMove = move;
+      }
+      if (score > alpha) {
+        alpha = score;
+      }
+    }
+
+    if (!aborted) {
+      overallBestMove = depthBestMove;
+    } else {
+      break;
+    }
+  }
+
+  return overallBestMove;
+}

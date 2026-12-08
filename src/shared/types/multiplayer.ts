@@ -1,0 +1,117 @@
+import type { Square } from 'chess.js';
+import type { CarromFrameCoin, CarromShotParams } from '../../engines/carrom/carromPhysics';
+import type { CarromGameState } from '../../engines/carrom/carromRules';
+import type { ChessPromotionPiece, ChessSnapshot } from '../../engines/chess/chessEngine';
+import type { Connect4GameState } from '../../engines/connect4/connect4Engine';
+import type { LudoGameState } from '../../engines/ludo/ludoEngine';
+import type { AiDifficulty, AvatarKey, GameId, GameMode } from './domain';
+
+export interface OnlineSeatPlayer {
+  seatIndex: number;
+  userId: string;
+  displayName: string;
+  avatarKey: AvatarKey;
+  countryCode?: string;
+  isBot: boolean;
+  botLabel: 'BOT' | null;
+  ready: boolean;
+  connected: boolean;
+  disconnectedAt: number | null;
+}
+
+export type ServerRoomStatus = 'waiting' | 'active' | 'finished' | 'closed' | 'expired';
+
+export interface OnlineChessRoomState {
+  snapshot: ChessSnapshot;
+  resignedByColor: 'w' | 'b' | null;
+  winnerColor: 'w' | 'b' | 'draw' | null;
+  turnStartedAt: number;
+}
+
+export type ServerGameStateEnvelope =
+  | { gameId: 'ludo'; state: LudoGameState }
+  | { gameId: 'chess'; state: OnlineChessRoomState }
+  | {
+      gameId: 'carrom';
+      state: CarromGameState;
+      lastShotFrames: CarromFrameCoin[][] | null;
+    }
+  | { gameId: 'connect4'; state: Connect4GameState };
+
+export interface OnlineRoomSnapshot {
+  roomId: string;
+  roomCode: string | null;
+  gameId: GameId;
+  mode: Extract<GameMode, 'online_quick' | 'online_private'>;
+  matchFormat: string;
+  maxPlayers: number;
+  hostUserId: string;
+  status: ServerRoomStatus;
+  isBotMatch: boolean;
+  aiDifficulty?: AiDifficulty;
+  seq: number;
+  seats: OnlineSeatPlayer[];
+  gameEnvelope: ServerGameStateEnvelope | null;
+  rematchVotes: string[];
+  winnerSeatIndices: number[];
+  createdAt: number;
+  expiresAt: number;
+  startedAt: number | null;
+  endedAt: number | null;
+  lastError?: string;
+}
+
+export type OnlineGameAction =
+  | { type: 'ludo:roll' }
+  | { type: 'ludo:move'; pieceIndex: 0 | 1 | 2 | 3 }
+  | { type: 'chess:move'; from: Square; to: Square; promotion?: ChessPromotionPiece }
+  | { type: 'chess:resign' }
+  | { type: 'carrom:shot'; shot: CarromShotParams }
+  | { type: 'connect4:drop'; col: number };
+
+export interface MatchmakingTicketStatus {
+  ticketId: string;
+  status: 'waiting' | 'matched' | 'cancelled';
+  gameId: GameId;
+  matchFormat: string;
+  queuedAt: number;
+  queuedPlayersForGame: number;
+  roomId: string | null;
+  room: OnlineRoomSnapshot | null;
+}
+
+export interface MatchChatMessage {
+  id: string;
+  senderUserId: string;
+  senderName: string;
+  senderAvatarKey: AvatarKey;
+  text: string;
+  sentAt: number;
+}
+
+export type WsClientMessage =
+  | { type: 'auth'; token: string }
+  | { type: 'ping' }
+  | { type: 'room:subscribe'; roomId: string }
+  | { type: 'room:ready'; roomId: string; ready: boolean }
+  | { type: 'room:start'; roomId: string }
+  | { type: 'room:leave'; roomId: string }
+  | { type: 'room:rematch'; roomId: string }
+  | { type: 'room:chat'; roomId: string; text: string }
+  | { type: 'game:action'; roomId: string; action: OnlineGameAction };
+
+export type WsServerMessage =
+  | { type: 'auth:ok'; userId: string }
+  | { type: 'auth:error'; message: string }
+  | { type: 'pong'; ts: number }
+  | {
+      type: 'presence:update';
+      activeConnections: number;
+      queuedPlayers: number;
+      activeHumanRooms: number;
+    }
+  | { type: 'matchmaking:matched'; ticketId: string; room: OnlineRoomSnapshot }
+  | { type: 'room:state'; room: OnlineRoomSnapshot }
+  | { type: 'room:chat'; roomId: string; message: MatchChatMessage }
+  | { type: 'room:error'; roomId: string; code: string; message: string };
+

@@ -1,0 +1,328 @@
+import {
+  CONNECT4_COLS,
+  CONNECT4_ROWS,
+  cloneConnect4Board,
+  detectConnect4Win,
+  getDropRowForColumn,
+  getLegalColumns,
+  isConnect4BoardFull,
+  type Connect4Disc,
+} from '../../engines/connect4/connect4Engine';
+import type { AiDifficulty } from '../../shared/types/domain';
+
+const CENTER_FIRST_COLS: readonly number[] = [3, 2, 4, 1, 5, 0, 6];
+const WIN_SCORE = 100_000;
+
+function scoreWindow(
+  windowCells: readonly Connect4Disc[],
+  aiDisc: 1 | 2,
+  oppDisc: 1 | 2,
+): number {
+  let aiCount = 0;
+  let oppCount = 0;
+  let emptyCount = 0;
+
+  for (const cell of windowCells) {
+    if (cell === aiDisc) aiCount += 1;
+    else if (cell === oppDisc) oppCount += 1;
+    else emptyCount += 1;
+  }
+
+  if (aiCount === 4) return 10000;
+  if (oppCount === 4) return -10000;
+  if (aiCount === 3 && emptyCount === 1) return 14;
+  if (aiCount === 2 && emptyCount === 2) return 3;
+  if (oppCount === 3 && emptyCount === 1) return -18;
+  if (oppCount === 2 && emptyCount === 2) return -2;
+  return 0;
+}
+
+function evaluateBoardHeuristic(
+  board: readonly (readonly Connect4Disc[])[],
+  aiDisc: 1 | 2,
+): number {
+  const oppDisc: 1 | 2 = aiDisc === 1 ? 2 : 1;
+  let score = 0;
+
+  // Center column control bonus
+  const centerCol = Math.floor(CONNECT4_COLS / 2);
+  let centerAi = 0;
+  let centerOpp = 0;
+  for (let r = 0; r < CONNECT4_ROWS; r++) {
+    if (board[r][centerCol] === aiDisc) centerAi += 1;
+    else if (board[r][centerCol] === oppDisc) centerOpp += 1;
+  }
+  score += (centerAi - centerOpp) * 5;
+
+  // Horizontal windows
+  for (let r = 0; r < CONNECT4_ROWS; r++) {
+    for (let c = 0; c <= CONNECT4_COLS - 4; c++) {
+      score += scoreWindow(
+        [board[r][c], board[r][c + 1], board[r][c + 2], board[r][c + 3]],
+        aiDisc,
+        oppDisc,
+      );
+    }
+  }
+
+  // Vertical windows
+  for (let c = 0; c < CONNECT4_COLS; c++) {
+    for (let r = 0; r <= CONNECT4_ROWS - 4; r++) {
+      score += scoreWindow(
+        [board[r][c], board[r + 1][c], board[r + 2][c], board[r + 3][c]],
+        aiDisc,
+        oppDisc,
+      );
+    }
+  }
+
+  // Descending diagonal windows
+  for (let r = 0; r <= CONNECT4_ROWS - 4; r++) {
+    for (let c = 0; c <= CONNECT4_COLS - 4; c++) {
+      score += scoreWindow(
+        [
+          board[r][c],
+          board[r + 1][c + 1],
+          board[r + 2][c + 2],
+          board[r + 3][c + 3],
+        ],
+        aiDisc,
+        oppDisc,
+      );
+    }
+  }
+
+  // Ascending diagonal windows
+  for (let r = 3; r < CONNECT4_ROWS; r++) {
+    for (let c = 0; c <= CONNECT4_COLS - 4; c++) {
+      score += scoreWindow(
+        [
+          board[r][c],
+          board[r - 1][c + 1],
+          board[r - 2][c + 2],
+          board[r - 3][c + 3],
+        ],
+        aiDisc,
+        oppDisc,
+      );
+    }
+  }
+
+  return score;
+}
+
+function boardHashKey(
+  board: readonly (readonly Connect4Disc[])[],
+  maximizing: boolean,
+): string {
+  let key = maximizing ? '1:' : '0:';
+  for (let r = 0; r < CONNECT4_ROWS; r++) {
+    for (let c = 0; c < CONNECT4_COLS; c++) {
+      key += board[r][c];
+    }
+  }
+  return key;
+}
+
+interface SearchContext {
+  aiDisc: 1 | 2;
+  oppDisc: 1 | 2;
+  deadlineMs: number;
+  aborted: boolean;
+  tt: Map<string, { depth: number; score: number }>;
+}
+
+function orderedLegalCols(board: readonly (readonly Connect4Disc[])[]): number[] {
+  const cols: number[] = [];
+  for (const col of CENTER_FIRST_COLS) {
+    if (board[0][col] === 0) cols.push(col);
+  }
+  return cols;
+}
+
+function alphabeta(
+  board: Connect4Disc[][],
+  depth: number,
+  ply: number,
+  alpha: number,
+  beta: number,
+  maximizing: boolean,
+  ctx: SearchContext,
+): { col: number; score: number } {
+  if (Date.now() > ctx.deadlineMs) {
+    ctx.aborted = true;
+    return { col: -1, score: 0 };
+  }
+
+  const winInfo = detectConnect4Win(board);
+  if (winInfo) {
+    if (winInfo.winner === ctx.aiDisc) {
+      return { col: -1, score: WIN_SCORE - ply };
+    }
+    return { col: -1, score: -WIN_SCORE + ply };
+  }
+
+  if (isConnect4BoardFull(board)) {
+    return { col: -1, score: 0 };
+  }
+
+  if (depth <= 0) {
+    return { col: -1, score: evaluateBoardHeuristic(board, ctx.aiDisc) };
+  }
+
+  const hash = boardHashKey(board, maximizing);
+  const cached = ctx.tt.get(hash);
+  if (cached && cached.depth >= depth) {
+    return { col: -1, score: cached.score };
+  }
+
+  const legalCols = orderedLegalCols(board);
+  let bestCol = legalCols[0];
+
+  if (maximizing) {
+    let value = -Infinity;
+    for (const col of legalCols) {
+      const row = getDropRowForColumn(board, col);
+      board[row][col] = ctx.aiDisc;
+      const child = alphabeta(board, depth - 1, ply + 1, alpha, beta, false, ctx);
+      board[row][col] = 0;
+
+      if (ctx.aborted) return { col: bestCol, score: value };
+
+      if (child.score > value) {
+        value = child.score;
+        bestCol = col;
+      }
+      alpha = Math.max(alpha, value);
+      if (alpha >= beta) break;
+    }
+    ctx.tt.set(hash, { depth, score: value });
+    return { col: bestCol, score: value };
+  } else {
+    let value = Infinity;
+    for (const col of legalCols) {
+      const row = getDropRowForColumn(board, col);
+      board[row][col] = ctx.oppDisc;
+      const child = alphabeta(board, depth - 1, ply + 1, alpha, beta, true, ctx);
+      board[row][col] = 0;
+
+      if (ctx.aborted) return { col: bestCol, score: value };
+
+      if (child.score < value) {
+        value = child.score;
+        bestCol = col;
+      }
+      beta = Math.min(beta, value);
+      if (alpha >= beta) break;
+    }
+    ctx.tt.set(hash, { depth, score: value });
+    return { col: bestCol, score: value };
+  }
+}
+
+function findImmediateWinningCol(
+  board: Connect4Disc[][],
+  disc: 1 | 2,
+): number | null {
+  for (const col of CENTER_FIRST_COLS) {
+    const row = getDropRowForColumn(board, col);
+    if (row === -1) continue;
+    board[row][col] = disc;
+    const win = detectConnect4Win(board);
+    board[row][col] = 0;
+    if (win?.winner === disc) {
+      return col;
+    }
+  }
+  return null;
+}
+
+export function chooseConnect4Column(
+  boardInput: readonly (readonly Connect4Disc[])[],
+  aiDisc: 1 | 2,
+  difficulty: AiDifficulty,
+  rng: () => number = Math.random,
+): number {
+  const board = cloneConnect4Board(boardInput);
+  const legalCols = getLegalColumns(board);
+  if (legalCols.length === 0) {
+    throw new Error('No legal columns available in Connect 4.');
+  }
+  if (legalCols.length === 1) {
+    return legalCols[0];
+  }
+
+  const oppDisc: 1 | 2 = aiDisc === 1 ? 2 : 1;
+
+  // Immediate winning drop (Medium, Hard, Expert always take it; Easy takes 75% of time)
+  const immediateWin = findImmediateWinningCol(board, aiDisc);
+  if (immediateWin !== null && (difficulty !== 'easy' || rng() < 0.75)) {
+    return immediateWin;
+  }
+
+  // Easy: mostly playful/loose moves with occasional heuristic
+  if (difficulty === 'easy') {
+    if (rng() < 0.6) {
+      return legalCols[Math.floor(rng() * legalCols.length)];
+    }
+    const ctx: SearchContext = {
+      aiDisc,
+      oppDisc,
+      deadlineMs: Date.now() + 40,
+      aborted: false,
+      tt: new Map(),
+    };
+    return alphabeta(board, 1, 0, -Infinity, Infinity, true, ctx).col;
+  }
+
+  // Immediate block (Medium, Hard, Expert)
+  const immediateBlock = findImmediateWinningCol(board, oppDisc);
+  if (immediateBlock !== null) {
+    return immediateBlock;
+  }
+
+  if (difficulty === 'medium') {
+    const ctx: SearchContext = {
+      aiDisc,
+      oppDisc,
+      deadlineMs: Date.now() + 60,
+      aborted: false,
+      tt: new Map(),
+    };
+    return alphabeta(board, 3, 0, -Infinity, Infinity, true, ctx).col;
+  }
+
+  if (difficulty === 'hard') {
+    const ctx: SearchContext = {
+      aiDisc,
+      oppDisc,
+      deadlineMs: Date.now() + 120,
+      aborted: false,
+      tt: new Map(),
+    };
+    return alphabeta(board, 5, 0, -Infinity, Infinity, true, ctx).col;
+  }
+
+  // Expert: iterative deepening up to depth 8 within 180ms
+  const deadlineMs = Date.now() + 180;
+  let bestCol = orderedLegalCols(board)[0];
+  const tt = new Map<string, { depth: number; score: number }>();
+
+  for (let d = 2; d <= 8; d += 1) {
+    const ctx: SearchContext = {
+      aiDisc,
+      oppDisc,
+      deadlineMs,
+      aborted: false,
+      tt,
+    };
+    const res = alphabeta(board, d, 0, -Infinity, Infinity, true, ctx);
+    if (ctx.aborted) break;
+    if (res.col !== -1) {
+      bestCol = res.col;
+    }
+    if (res.score >= WIN_SCORE - 20) break;
+  }
+
+  return bestCol;
+}

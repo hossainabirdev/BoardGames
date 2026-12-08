@@ -1,0 +1,789 @@
+import { useEffect, useState, type FormEvent } from 'react';
+import {
+  Bot,
+  Check,
+  ChevronLeft,
+  ChevronRight,
+  Clock,
+  Cloud,
+  Edit3,
+  Flame,
+  Gamepad2,
+  History,
+  Percent,
+  Swords,
+  Trophy,
+  User,
+} from 'lucide-react';
+import { AVATAR_OPTIONS, Avatar } from '../../design-system/components/Avatar';
+import { Button } from '../../design-system/components/Button';
+import { CountryFlag } from '../../design-system/components/CountryFlag';
+import {
+  CraftGameEmblem,
+  CraftTrophyEmblem,
+} from '../../design-system/components/GameCraftIcons';
+import { SegmentedControl } from '../../design-system/components/SegmentedControl';
+import { EmptyState, LoadingState } from '../../design-system/components/StateViews';
+import {
+  localRepository,
+  type PaginatedMatchHistory,
+} from '../../offline/repositories/localRepository';
+import { soundService } from '../../services/audio/soundService';
+import { ACHIEVEMENT_CATALOG } from '../../shared/constants/achievements';
+import { COIN_ECONOMY, COUNTRY_OPTIONS } from '../../shared/constants/economy';
+import { GAME_CATALOG } from '../../shared/constants/games';
+import { GAME_VISUAL_THEMES } from '../../shared/constants/gameTheme';
+import type {
+  AvatarKey,
+  GameId,
+  GameStatsRecord,
+  MatchHistoryRecord,
+  OpponentCategory,
+  PlayerProfile,
+  UserAchievementState,
+  WalletSnapshot,
+} from '../../shared/types/domain';
+import { AchievementBadgeIcon } from '../achievements/AchievementBadgeIcon';
+
+interface ProfileScreenProps {
+  profile: PlayerProfile;
+  wallet: WalletSnapshot | null;
+  gameStats: GameStatsRecord[];
+  achievements: UserAchievementState[];
+  onOpenAchievements: () => void;
+  onOpenAuth: () => void;
+  onUpdateProfile: (
+    patch: Partial<Pick<PlayerProfile, 'username' | 'displayName' | 'avatarKey' | 'countryCode'>>,
+  ) => Promise<void>;
+}
+
+type CategoryFilter = 'all' | 'human_online' | 'ai_all' | 'pass_and_play';
+
+function formatDuration(seconds: number): string {
+  const s = Math.max(0, Math.round(seconds));
+  const mins = Math.floor(s / 60);
+  const rem = s % 60;
+  if (mins === 0) return `${rem}s`;
+  return `${mins}m ${rem}s`;
+}
+
+function formatModeLabel(match: MatchHistoryRecord): string {
+  if (match.mode === 'offline_ai') {
+    return match.aiDifficulty ? `vs AI (${match.aiDifficulty})` : 'vs AI';
+  }
+  if (match.mode === 'pass_and_play') return 'Pass & Play';
+  if (match.mode === 'online_private') return 'Private Room';
+  return 'Online Match';
+}
+
+function matchesCategory(
+  cat: OpponentCategory,
+  filter: CategoryFilter,
+): boolean {
+  if (filter === 'all') return true;
+  if (filter === 'ai_all') return cat === 'ai_offline' || cat === 'ai_fallback';
+  return cat === filter;
+}
+
+export function ProfileScreen({
+  profile,
+  wallet,
+  gameStats,
+  achievements,
+  onOpenAchievements,
+  onOpenAuth,
+  onUpdateProfile,
+}: ProfileScreenProps) {
+  const [editing, setEditing] = useState(false);
+  const [avatarStudioOpen, setAvatarStudioOpen] = useState(false);
+  const [savingAvatar, setSavingAvatar] = useState(false);
+  const [displayName, setDisplayName] = useState(profile.displayName);
+  const [username, setUsername] = useState(profile.username);
+  const [avatarKey, setAvatarKey] = useState<AvatarKey>(profile.avatarKey);
+  const [countryCode, setCountryCode] = useState<string>(profile.countryCode ?? 'GLOBAL');
+  const [saveError, setSaveError] = useState<string | null>(null);
+  const [saveSuccess, setSaveSuccess] = useState(false);
+
+  const [categoryFilter, setCategoryFilter] = useState<CategoryFilter>('all');
+  const [historyFilter, setHistoryFilter] = useState<GameId | 'all'>('all');
+  const [historyPage, setHistoryPage] = useState(1);
+  const [historyData, setHistoryData] = useState<PaginatedMatchHistory | null>(
+    null,
+  );
+  const [loadingHistory, setLoadingHistory] = useState(true);
+  const [failedThumb, setFailedThumb] = useState<Record<string, boolean>>({});
+
+  useEffect(() => {
+    setDisplayName(profile.displayName);
+    setUsername(profile.username);
+    setAvatarKey(profile.avatarKey);
+    setCountryCode(profile.countryCode ?? 'GLOBAL');
+  }, [profile]);
+
+  useEffect(() => {
+    let active = true;
+    setLoadingHistory(true);
+    void localRepository
+      .getMatchHistoryPage(historyPage, 6, historyFilter)
+      .then((res) => {
+        if (active) {
+          setHistoryData(res);
+          setLoadingHistory(false);
+        }
+      });
+    return () => {
+      active = false;
+    };
+  }, [historyPage, historyFilter, gameStats]);
+
+  const filteredStats = gameStats.filter((s) =>
+    matchesCategory(s.opponentCategory, categoryFilter),
+  );
+
+  const totalMatches = filteredStats.reduce((sum, s) => sum + s.matchesPlayed, 0);
+  const totalWins = filteredStats.reduce((sum, s) => sum + s.wins, 0);
+  const totalLosses = filteredStats.reduce((sum, s) => sum + s.losses, 0);
+  const totalDraws = filteredStats.reduce((sum, s) => sum + s.draws, 0);
+  const bestOverallStreak = filteredStats.reduce((m, s) => Math.max(m, s.bestStreak), 0);
+  const winRate =
+    totalMatches > 0 ? Math.round((totalWins / totalMatches) * 100) : 0;
+
+  const isNameChanged = displayName.trim() !== profile.displayName;
+  const isUsernameChanged = username.trim().toLowerCase() !== profile.username.toLowerCase();
+  const usernameLockedUntil = wallet?.nextUsernameChangeAt ?? null;
+  const isUsernameYearlyLocked = Boolean(usernameLockedUntil && usernameLockedUntil > Date.now());
+  const estimatedCost =
+    (isNameChanged ? COIN_ECONOMY.DISPLAY_NAME_CHANGE_COST : 0) +
+    (isUsernameChanged ? COIN_ECONOMY.USERNAME_CHANGE_COST : 0);
+
+  const handleSaveProfile = async (e: FormEvent) => {
+    e.preventDefault();
+    soundService.playClick();
+    setSaveError(null);
+    setSaveSuccess(false);
+    try {
+      await onUpdateProfile({ displayName, username, avatarKey, countryCode });
+      setEditing(false);
+      setSaveSuccess(true);
+      soundService.playChime();
+    } catch (err) {
+      setSaveError(
+        err instanceof Error ? err.message : 'Unable to save profile.',
+      );
+    }
+  };
+
+  const handleQuickAvatarSelect = async (nextKey: AvatarKey) => {
+    soundService.playClick();
+    setAvatarKey(nextKey);
+    if (nextKey === profile.avatarKey) return;
+    setSavingAvatar(true);
+    setSaveError(null);
+    setSaveSuccess(false);
+    try {
+      await onUpdateProfile({ avatarKey: nextKey });
+      setSaveSuccess(true);
+      soundService.playChime();
+    } catch (err) {
+      setSaveError(
+        err instanceof Error ? err.message : 'Unable to update avatar.',
+      );
+    } finally {
+      setSavingAvatar(false);
+    }
+  };
+
+  const currentAvatarMeta =
+    AVATAR_OPTIONS.find((a) => a.key === profile.avatarKey) ?? AVATAR_OPTIONS[0];
+
+  const unlockedItems = achievements
+    .filter((s) => s.unlockedAt !== null)
+    .sort((a, b) => (b.unlockedAt ?? 0) - (a.unlockedAt ?? 0))
+    .map((st) => ({
+      state: st,
+      def: ACHIEVEMENT_CATALOG.find((a) => a.id === st.achievementId),
+    }))
+    .filter((x) => x.def !== undefined);
+
+  return (
+    <div className="space-y-4">
+      {/* Compact Player Identity Card */}
+      <section className="p-3.5 sm:p-4 rounded-2xl bg-white dark:bg-[#11192a] border border-slate-200 dark:border-slate-800 game-card">
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
+          <div className="flex items-center gap-3 min-w-0">
+            <Avatar avatarKey={profile.avatarKey} size="md" />
+            <div className="min-w-0">
+              <div className="flex items-center gap-2 min-w-0">
+                <CountryFlag countryCode={profile.countryCode} size="sm" />
+                <h1 className="text-base sm:text-lg font-bold truncate">
+                  {profile.displayName}
+                </h1>
+              </div>
+              <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[11px] text-slate-500 dark:text-slate-400">
+                <span className="font-mono font-semibold text-slate-700 dark:text-slate-300">
+                  @{profile.username}
+                </span>
+                <span aria-hidden="true">·</span>
+                <span>{currentAvatarMeta.label}</span>
+                <span aria-hidden="true">·</span>
+                <CountryFlag countryCode={profile.countryCode} size="xs" showName />
+                <span aria-hidden="true">·</span>
+                <span>Joined {new Date(profile.createdAt).toLocaleDateString()}</span>
+              </div>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={() => {
+                soundService.playClick();
+                setAvatarStudioOpen((prev) => !prev);
+                setEditing(false);
+              }}
+            >
+              {avatarStudioOpen ? 'Close Avatars' : 'Avatar'}
+            </Button>
+
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={() => {
+                soundService.playClick();
+                setEditing((prev) => !prev);
+                setAvatarStudioOpen(false);
+                setSaveError(null);
+                setSaveSuccess(false);
+              }}
+            >
+              <Edit3 size={14} />
+              {editing ? 'Cancel' : 'Edit Info'}
+            </Button>
+
+            <Button
+              variant="primary"
+              size="sm"
+              onClick={() => {
+                soundService.playClick();
+                onOpenAuth();
+              }}
+            >
+              <Cloud size={14} />
+              {profile.accountType === 'local_guest' ? 'Sign In' : 'Synced'}
+            </Button>
+          </div>
+        </div>
+
+        {saveSuccess && (
+          <p className="mt-2.5 text-xs font-semibold text-emerald-600 dark:text-emerald-400 flex items-center gap-1.5">
+            <Check size={14} />
+            Profile updated cleanly.
+          </p>
+        )}
+
+        {avatarStudioOpen && (
+          <div className="mt-3.5 pt-3.5 border-t border-slate-200 dark:border-slate-800 space-y-2.5">
+            <div className="flex items-center justify-between gap-2">
+              <p className="text-xs font-bold text-slate-900 dark:text-slate-100">
+                Select Avatar (Free Instant Equip)
+              </p>
+              {savingAvatar && (
+                <span className="text-[11px] font-semibold text-blue-600 dark:text-blue-400">
+                  Saving...
+                </span>
+              )}
+            </div>
+
+            <div className="grid grid-cols-4 sm:grid-cols-8 gap-2">
+              {AVATAR_OPTIONS.map((opt) => {
+                const selected = profile.avatarKey === opt.key;
+                return (
+                  <button
+                    key={opt.key}
+                    type="button"
+                    disabled={savingAvatar}
+                    onClick={() => void handleQuickAvatarSelect(opt.key)}
+                    className={`p-2 rounded-xl border flex flex-col items-center gap-1 text-center cursor-pointer transition-all ${
+                      selected
+                        ? 'border-blue-500 bg-blue-500/10 ring-1 ring-blue-500/30'
+                        : 'border-slate-200 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-800/60'
+                    }`}
+                  >
+                    <Avatar avatarKey={opt.key} size="sm" />
+                    <span className="text-[10px] font-semibold text-slate-800 dark:text-slate-200 truncate max-w-full">
+                      {opt.label.split(' ')[0]}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        )}
+
+        {editing && (
+          <form
+            onSubmit={(e) => void handleSaveProfile(e)}
+            className="mt-3.5 pt-3.5 border-t border-slate-200 dark:border-slate-800 space-y-3"
+          >
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+              <div>
+                <div className="flex items-center justify-between mb-1">
+                  <label
+                    htmlFor="profile-display-name"
+                    className="text-xs font-semibold text-slate-700 dark:text-slate-300"
+                  >
+                    Display Name
+                  </label>
+                  <span className="text-[10px] font-semibold text-amber-600 dark:text-amber-400 tabular-nums">
+                    {COIN_ECONOMY.DISPLAY_NAME_CHANGE_COST} Coins
+                  </span>
+                </div>
+                <input
+                  id="profile-display-name"
+                  type="text"
+                  maxLength={28}
+                  value={displayName}
+                  onChange={(e) => setDisplayName(e.target.value)}
+                  className="w-full min-h-[38px] px-3 rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-xs focus:outline-none focus:ring-2 focus:ring-blue-500"
+                />
+              </div>
+
+              <div>
+                <div className="flex items-center justify-between mb-1">
+                  <label
+                    htmlFor="profile-username"
+                    className="text-xs font-semibold text-slate-700 dark:text-slate-300"
+                  >
+                    Username
+                  </label>
+                  <span className="text-[10px] font-semibold text-amber-600 dark:text-amber-400 tabular-nums">
+                    {COIN_ECONOMY.USERNAME_CHANGE_COST} Coins · 1/yr
+                  </span>
+                </div>
+                <input
+                  id="profile-username"
+                  type="text"
+                  maxLength={20}
+                  disabled={isUsernameYearlyLocked}
+                  value={username}
+                  onChange={(e) => setUsername(e.target.value)}
+                  className="w-full min-h-[38px] px-3 rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-xs font-mono focus:outline-none focus:ring-2 focus:ring-blue-500 disabled:opacity-60"
+                />
+                {isUsernameYearlyLocked && usernameLockedUntil && (
+                  <p className="mt-1 text-[10px] text-slate-500 dark:text-slate-400">
+                    Next change: {new Date(usernameLockedUntil).toLocaleDateString()}
+                  </p>
+                )}
+              </div>
+
+              <div>
+                <div className="flex items-center justify-between mb-1">
+                  <label
+                    htmlFor="profile-country"
+                    className="text-xs font-semibold text-slate-700 dark:text-slate-300"
+                  >
+                    Country Flag
+                  </label>
+                  <span className="text-[10px] font-semibold text-emerald-600 dark:text-emerald-400">
+                    Free
+                  </span>
+                </div>
+                <div className="flex items-center gap-2">
+                  <CountryFlag countryCode={countryCode} size="sm" />
+                  <select
+                    id="profile-country"
+                    value={countryCode}
+                    onChange={(e) => setCountryCode(e.target.value)}
+                    className="flex-1 min-h-[38px] px-2.5 rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-xs focus:outline-none focus:ring-2 focus:ring-blue-500"
+                  >
+                    {COUNTRY_OPTIONS.map((c) => (
+                      <option key={c.code} value={c.code}>
+                        {c.name} ({c.code})
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+            </div>
+
+            {saveError && <p className="text-xs text-rose-500 font-semibold">{saveError}</p>}
+
+            <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+              <p className="text-[11px] text-slate-500 dark:text-slate-400 tabular-nums">
+                {estimatedCost > 0
+                  ? `Fee: ${estimatedCost} Coins`
+                  : 'Country & Avatar changes are free'}
+              </p>
+              <Button type="submit" variant="primary" size="sm">
+                {estimatedCost > 0 ? `Save (${estimatedCost} Coins)` : 'Save Profile'}
+              </Button>
+            </div>
+          </form>
+        )}
+      </section>
+
+      {/* Compact Career Summary + 4-Game Stats */}
+      <section className="space-y-3">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+          <h2 className="text-base font-bold">Career Stats</h2>
+          <SegmentedControl
+            ariaLabel="Opponent category filter"
+            value={categoryFilter}
+            onChange={(val) => {
+              soundService.playClick();
+              setCategoryFilter(val);
+            }}
+            options={[
+              { value: 'all', label: 'All' },
+              { value: 'human_online', label: 'Online' },
+              { value: 'ai_all', label: 'AI' },
+              { value: 'pass_and_play', label: 'Local' },
+            ]}
+          />
+        </div>
+
+        {/* 5 Compact KPI Tiles */}
+        <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5">
+          {[
+            {
+              label: 'Matches',
+              value: totalMatches,
+              icon: Gamepad2,
+              iconClass: 'bg-blue-500/12 text-blue-600 dark:text-blue-400',
+            },
+            {
+              label: 'Wins',
+              value: totalWins,
+              icon: Trophy,
+              iconClass: 'bg-emerald-500/12 text-emerald-600 dark:text-emerald-400',
+            },
+            {
+              label: 'Losses',
+              value: totalLosses,
+              icon: Swords,
+              iconClass: 'bg-rose-500/12 text-rose-600 dark:text-rose-400',
+            },
+            {
+              label: 'Streak',
+              value: `${bestOverallStreak} (${totalDraws}D)`,
+              icon: Flame,
+              iconClass: 'bg-amber-500/12 text-amber-600 dark:text-amber-400',
+            },
+            {
+              label: 'Win Rate',
+              value: `${winRate}%`,
+              icon: Percent,
+              iconClass: 'bg-indigo-500/12 text-indigo-600 dark:text-indigo-400',
+            },
+          ].map((stat) => {
+            const Icon = stat.icon;
+            return (
+              <div
+                key={stat.label}
+                className="px-3 py-2.5 rounded-xl bg-white dark:bg-[#11192a] border border-slate-200/80 dark:border-slate-800/80 shadow-xs flex items-center gap-2.5"
+              >
+                <span
+                  className={`w-8 h-8 rounded-lg flex items-center justify-center shrink-0 ${stat.iconClass}`}
+                >
+                  <Icon size={15} />
+                </span>
+                <div className="min-w-0">
+                  <p className="text-[10px] font-medium text-slate-500 dark:text-slate-400 truncate">
+                    {stat.label}
+                  </p>
+                  <p className="text-sm font-extrabold tabular-nums truncate">
+                    {stat.value}
+                  </p>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+
+        {/* Sleek Per-Game Breakdown Grid */}
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+          {GAME_CATALOG.map((game) => {
+            const theme = GAME_VISUAL_THEMES[game.id];
+            const rows = filteredStats.filter((s) => s.gameId === game.id);
+            const played = rows.reduce((sum, r) => sum + r.matchesPlayed, 0);
+            const wins = rows.reduce((sum, r) => sum + r.wins, 0);
+            const bestStreak = rows.reduce((max, r) => Math.max(max, r.bestStreak), 0);
+            const currentStreak = rows.reduce((max, r) => Math.max(max, r.currentStreak), 0);
+            const gameWinRate = played > 0 ? Math.round((wins / played) * 100) : 0;
+
+            return (
+              <div
+                key={game.id}
+                className="rounded-xl overflow-hidden bg-white dark:bg-[#11192a] border border-slate-200/80 dark:border-slate-800/80 game-card flex flex-col"
+              >
+                <div className="relative h-12 w-full bg-slate-900 overflow-hidden">
+                  {!failedThumb[game.id] && (
+                    <img
+                      src={game.imageUrl}
+                      alt={game.name}
+                      referrerPolicy="no-referrer"
+                      onError={() =>
+                        setFailedThumb((prev) => ({ ...prev, [game.id]: true }))
+                      }
+                      className="w-full h-full object-cover opacity-75"
+                    />
+                  )}
+                  <div className="absolute inset-0 bg-gradient-to-r from-slate-950/90 via-slate-950/55 to-slate-950/75" />
+                  <div className="absolute inset-x-2.5 inset-y-0 flex items-center justify-between gap-1.5 text-white">
+                    <span className="inline-flex items-center gap-1.5 min-w-0">
+                      <CraftGameEmblem gameId={game.id} size={20} className="shrink-0" />
+                      <h3 className="text-xs font-bold truncate">{game.name}</h3>
+                    </span>
+                    <span className="text-[11px] font-mono font-bold tabular-nums shrink-0 text-amber-300">
+                      {gameWinRate}%
+                    </span>
+                  </div>
+                </div>
+
+                <div className="p-2.5 space-y-1.5 text-[11px] text-slate-600 dark:text-slate-400 tabular-nums">
+                  <div className="h-1 w-full rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
+                    <div
+                      className={`h-full rounded-full ${theme.barFill}`}
+                      style={{ width: `${gameWinRate}%` }}
+                    />
+                  </div>
+                  <div className="flex justify-between">
+                    <span>Played / Won</span>
+                    <span className="font-bold text-slate-900 dark:text-slate-100">
+                      {played} / {wins}
+                    </span>
+                  </div>
+                  <div className="flex justify-between">
+                    <span>Streak (Cur/Max)</span>
+                    <span className="font-bold text-slate-900 dark:text-slate-100">
+                      {currentStreak} / {bestStreak}
+                    </span>
+                  </div>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      </section>
+
+      {/* Two-Column PC Split: Trophy Showcase (5 cols) + Match History (7 cols) */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
+        {/* Compact Trophy Showcase */}
+        <section className="lg:col-span-5 p-4 rounded-2xl bg-white dark:bg-[#11192a] border border-slate-200 dark:border-slate-800 game-card space-y-3">
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2.5">
+              <CraftTrophyEmblem size={28} className="shrink-0" />
+              <div>
+                <h2 className="text-sm font-bold">Badge Showcase</h2>
+                <p className="text-[11px] text-slate-500 dark:text-slate-400 tabular-nums">
+                  {unlockedItems.length} / {ACHIEVEMENT_CATALOG.length} unlocked
+                </p>
+              </div>
+            </div>
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={() => {
+                soundService.playClick();
+                onOpenAchievements();
+              }}
+            >
+              All Badges
+            </Button>
+          </div>
+
+          {unlockedItems.length === 0 ? (
+            <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-900/60 border border-slate-200/80 dark:border-slate-800 flex items-center gap-3">
+              <AchievementBadgeIcon
+                achievementId="general_first_victory"
+                gameId={null}
+                unlocked={false}
+                size="sm"
+              />
+              <p className="text-xs text-slate-600 dark:text-slate-400">
+                Sign in or win a match to display animated trophies here.
+              </p>
+            </div>
+          ) : (
+            <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+              {unlockedItems.slice(0, 6).map(({ state, def }) => {
+                if (!def) return null;
+                const gameMeta = def.gameId
+                  ? GAME_CATALOG.find((g) => g.id === def.gameId)
+                  : null;
+                return (
+                  <div
+                    key={def.id}
+                    className="p-2.5 rounded-xl bg-slate-50/90 dark:bg-slate-900/70 border border-amber-400/45 dark:border-amber-500/30 flex flex-col items-center text-center gap-1.5"
+                  >
+                    <AchievementBadgeIcon
+                      achievementId={def.id}
+                      gameId={def.gameId}
+                      unlocked
+                      size="md"
+                    />
+                    <div className="min-w-0 w-full">
+                      <p className="text-[11px] font-bold text-slate-900 dark:text-slate-100 truncate">
+                        {def.title}
+                      </p>
+                      <p className="text-[10px] text-slate-500 dark:text-slate-400 truncate">
+                        {gameMeta ? gameMeta.name : 'General'}
+                        {state.unlockedAt
+                          ? ` · ${new Date(state.unlockedAt).toLocaleDateString()}`
+                          : ''}
+                      </p>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </section>
+
+        {/* Compact Paginated Match History */}
+        <section className="lg:col-span-7 p-4 rounded-2xl bg-white dark:bg-[#11192a] border border-slate-200 dark:border-slate-800 game-card space-y-3">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <h2 className="text-sm font-bold">Recent Matches</h2>
+              {historyData && historyData.totalCount > 0 && (
+                <span className="text-[11px] text-slate-500 dark:text-slate-400 tabular-nums">
+                  ({historyData.totalCount})
+                </span>
+              )}
+            </div>
+            <SegmentedControl
+              ariaLabel="Match history game filter"
+              value={historyFilter}
+              onChange={(val) => {
+                soundService.playClick();
+                setHistoryFilter(val);
+                setHistoryPage(1);
+              }}
+              options={[
+                { value: 'all', label: 'All' },
+                ...GAME_CATALOG.map((g) => ({ value: g.id, label: g.name })),
+              ]}
+            />
+          </div>
+
+          {loadingHistory ? (
+            <LoadingState message="Loading match history..." />
+          ) : !historyData || historyData.items.length === 0 ? (
+            <EmptyState
+              icon={<History size={20} />}
+              title="No Completed Matches Yet"
+              description="Finished Ludo, Chess, Carrom, and Connect 4 matches appear here."
+            />
+          ) : (
+            <div className="space-y-2">
+              {historyData.items.map((match) => {
+                const gameMeta = GAME_CATALOG.find((g) => g.id === match.gameId);
+                const outcomeBox =
+                  match.outcome === 'win'
+                    ? 'bg-emerald-500/12 text-emerald-600 dark:text-emerald-400'
+                    : match.outcome === 'loss'
+                      ? 'bg-rose-500/12 text-rose-600 dark:text-rose-400'
+                      : 'bg-amber-500/12 text-amber-600 dark:text-amber-400';
+
+                return (
+                  <div
+                    key={match.id}
+                    className="px-3 py-2.5 rounded-xl bg-slate-50/70 dark:bg-slate-900/50 border border-slate-200/80 dark:border-slate-800 flex items-center justify-between gap-2.5 text-xs"
+                  >
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <span
+                        className={`w-7 h-7 rounded-lg flex items-center justify-center shrink-0 font-bold text-[11px] uppercase ${outcomeBox}`}
+                      >
+                        {match.outcome === 'win' ? 'W' : match.outcome === 'loss' ? 'L' : 'D'}
+                      </span>
+
+                      <div className="min-w-0">
+                        <p className="font-bold text-slate-900 dark:text-slate-100 truncate">
+                          {gameMeta?.name ?? match.gameId} · {formatModeLabel(match)}
+                        </p>
+                        <p className="text-[11px] text-slate-500 dark:text-slate-400 flex items-center gap-1.5 truncate">
+                          {match.opponentIsBot ? (
+                            <Bot size={11} className="text-amber-500 shrink-0" />
+                          ) : (
+                            <User size={11} className="text-blue-500 shrink-0" />
+                          )}
+                          <span className="truncate">
+                            vs {match.opponentName.replace(/\s+Bot$/i, '')}
+                          </span>
+                          <span aria-hidden="true">·</span>
+                          <Clock size={11} className="shrink-0" />
+                          <span className="tabular-nums">
+                            {formatDuration(match.durationSeconds)}
+                          </span>
+                        </p>
+                      </div>
+                    </div>
+
+                    <div className="text-right tabular-nums shrink-0">
+                      <div className="flex items-center justify-end gap-1.5">
+                        {(match.coinsEarned > 0 || match.coinsSpent > 0) && (
+                          <span
+                            className={`text-[10px] font-mono font-bold ${
+                              match.coinsEarned - match.coinsSpent >= 0
+                                ? 'text-emerald-600 dark:text-emerald-400'
+                                : 'text-rose-600 dark:text-rose-400'
+                            }`}
+                          >
+                            {match.coinsEarned - match.coinsSpent >= 0
+                              ? `+${match.coinsEarned - match.coinsSpent}`
+                              : match.coinsEarned - match.coinsSpent}
+                          </span>
+                        )}
+                        <p className="font-bold uppercase text-[10px] tracking-wider text-slate-700 dark:text-slate-300">
+                          {match.outcome}
+                        </p>
+                      </div>
+                      <p className="text-[10px] text-slate-500 dark:text-slate-400">
+                        {new Date(match.endedAt).toLocaleDateString()}
+                      </p>
+                    </div>
+                  </div>
+                );
+              })}
+
+              {historyData.totalPages > 1 && (
+                <div className="pt-1 flex items-center justify-between gap-2">
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    disabled={historyData.page <= 1}
+                    onClick={() => {
+                      soundService.playClick();
+                      setHistoryPage((p) => Math.max(1, p - 1));
+                    }}
+                  >
+                    <ChevronLeft size={14} />
+                    Prev
+                  </Button>
+                  <span className="text-[11px] font-medium text-slate-500 tabular-nums">
+                    {historyData.page} / {historyData.totalPages}
+                  </span>
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    disabled={historyData.page >= historyData.totalPages}
+                    onClick={() => {
+                      soundService.playClick();
+                      setHistoryPage((p) =>
+                        Math.min(historyData.totalPages, p + 1),
+                      );
+                    }}
+                  >
+                    Next
+                    <ChevronRight size={14} />
+                  </Button>
+                </div>
+              )}
+            </div>
+          )}
+        </section>
+      </div>
+    </div>
+  );
+}

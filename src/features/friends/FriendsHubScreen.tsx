@@ -1,0 +1,572 @@
+import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { motion, useReducedMotion } from 'motion/react';
+import {
+  Check,
+  KeyRound,
+  Send,
+  Share2,
+  ShieldCheck,
+  Sparkles,
+  UserMinus,
+  UserPlus,
+  Users,
+} from 'lucide-react';
+import { Avatar } from '../../design-system/components/Avatar';
+import { Button } from '../../design-system/components/Button';
+import { CountryFlag } from '../../design-system/components/CountryFlag';
+import {
+  CraftFriendsEmblem,
+  CraftGameEmblem,
+} from '../../design-system/components/GameCraftIcons';
+import { localRepository } from '../../offline/repositories/localRepository';
+import { soundService } from '../../services/audio/soundService';
+import { backendAdapter } from '../../services/backend/backendAdapter';
+import { realtimeClient } from '../../services/backend/realtimeClient';
+import { hapticService } from '../../services/haptics/hapticService';
+import { GAME_CATALOG } from '../../shared/constants/games';
+import { buildShareUrl, getShareableBaseUrl } from '../../shared/utils/appUrl';
+import { GAME_VISUAL_THEMES } from '../../shared/constants/gameTheme';
+import type { FriendEntry, GameId, PlayerProfile } from '../../shared/types/domain';
+import type { OnlineRoomSnapshot } from '../../shared/types/multiplayer';
+
+interface FriendsHubScreenProps {
+  profile: PlayerProfile;
+  initialInviteCode?: string | null;
+  initialGameId?: GameId;
+  onEnterRoom: (room: OnlineRoomSnapshot) => void;
+}
+
+export function FriendsHubScreen({
+  profile,
+  initialInviteCode,
+  initialGameId,
+  onEnterRoom,
+}: FriendsHubScreenProps) {
+  const prefersReduced = useReducedMotion();
+  const [selectedGame, setSelectedGame] = useState<GameId>(initialGameId ?? 'ludo');
+  const [selectedFormat, setSelectedFormat] = useState<string>(
+    GAME_CATALOG.find((g) => g.id === (initialGameId ?? 'ludo'))?.formats[0]?.id ?? '2p',
+  );
+  const [joinCode, setJoinCode] = useState(initialInviteCode ?? '');
+  const [creating, setCreating] = useState(false);
+  const [joining, setJoining] = useState(false);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [noticeMsg, setNoticeMsg] = useState<string | null>(null);
+  const [copiedInvite, setCopiedInvite] = useState(false);
+  const [failedImages, setFailedImages] = useState<Record<string, boolean>>({});
+
+  // Per-user Friend List state (scoped to profile.playerId locally + userId on server)
+  const [friends, setFriends] = useState<FriendEntry[]>([]);
+  const [loadingFriends, setLoadingFriends] = useState(true);
+  const [friendQuery, setFriendQuery] = useState('');
+  const [addingFriend, setAddingFriend] = useState(false);
+  const [invitingFriendId, setInvitingFriendId] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (initialInviteCode) {
+      setJoinCode(initialInviteCode.toUpperCase());
+    }
+  }, [initialInviteCode]);
+
+  const hydrateFriends = useCallback(async () => {
+    setLoadingFriends(true);
+    const localFriends = await localRepository.getFriendsForUser(profile.playerId);
+    setFriends(localFriends);
+
+    const sessionRes = await backendAdapter.ensureOnlineSession(profile);
+    if (sessionRes.ok) {
+      const remote = await backendAdapter.getFriends();
+      if (remote.ok && remote.data) {
+        setFriends(remote.data);
+        await localRepository.saveFriendsForUser(profile.playerId, remote.data);
+      }
+    }
+    setLoadingFriends(false);
+  }, [profile]);
+
+  useEffect(() => {
+    void hydrateFriends();
+  }, [hydrateFriends]);
+
+  const gameMeta = GAME_CATALOG.find((g) => g.id === selectedGame) ?? GAME_CATALOG[0];
+  const selectedTheme = GAME_VISUAL_THEMES[selectedGame];
+
+  const handleSelectGame = (gameId: GameId) => {
+    soundService.playClick();
+    hapticService.tap();
+    setSelectedGame(gameId);
+    const meta = GAME_CATALOG.find((g) => g.id === gameId);
+    setSelectedFormat(meta?.formats[0]?.id ?? 'standard');
+  };
+
+  const handleCreateRoom = async () => {
+    soundService.playClick();
+    hapticService.tap();
+    setErrorMsg(null);
+    setNoticeMsg(null);
+    setCreating(true);
+
+    const sessionRes = await backendAdapter.ensureOnlineSession(profile);
+    if (!sessionRes.ok) {
+      setCreating(false);
+      setErrorMsg(sessionRes.error?.message ?? 'Unable to connect to room server.');
+      return;
+    }
+    realtimeClient.ensureConnected();
+
+    const res = await backendAdapter.createPrivateRoom({
+      gameId: selectedGame,
+      matchFormat: selectedFormat,
+    });
+    setCreating(false);
+
+    if (!res.ok || !res.data) {
+      setErrorMsg(res.error?.message ?? 'Could not create private room.');
+      return;
+    }
+
+    soundService.playChime();
+    hapticService.success();
+    onEnterRoom(res.data.room);
+  };
+
+  const handleJoinRoom = async (e: FormEvent) => {
+    e.preventDefault();
+    soundService.playClick();
+    hapticService.tap();
+    const cleaned = joinCode.trim().toUpperCase();
+    if (cleaned.length < 4) {
+      setErrorMsg('Enter a valid 6-character room code.');
+      return;
+    }
+
+    setErrorMsg(null);
+    setNoticeMsg(null);
+    setJoining(true);
+    const sessionRes = await backendAdapter.ensureOnlineSession(profile);
+    if (!sessionRes.ok) {
+      setJoining(false);
+      setErrorMsg(sessionRes.error?.message ?? 'Unable to connect to room server.');
+      return;
+    }
+    realtimeClient.ensureConnected();
+
+    const res = await backendAdapter.joinPrivateRoomByCode(cleaned);
+    setJoining(false);
+
+    if (!res.ok || !res.data) {
+      setErrorMsg(res.error?.message ?? 'Room not found or expired.');
+      return;
+    }
+
+    soundService.playChime();
+    hapticService.success();
+    onEnterRoom(res.data);
+  };
+
+  const handleShareGameUrl = async () => {
+    soundService.playClick();
+    const url = getShareableBaseUrl();
+    if (!url) return;
+    if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
+      try {
+        await navigator.share({
+          title: 'BoardVerse — Play Together',
+          text: `Join me on BoardVerse! Add me: @${profile.username}`,
+          url,
+        });
+        return;
+      } catch {
+        // Fallback to clipboard
+      }
+    }
+    try {
+      await navigator.clipboard.writeText(url);
+      setCopiedInvite(true);
+      window.setTimeout(() => setCopiedInvite(false), 2000);
+    } catch {
+      setNoticeMsg(`Share link: ${url}`);
+    }
+  };
+
+  const handleAddFriend = async (e: FormEvent) => {
+    e.preventDefault();
+    soundService.playClick();
+    const trimmed = friendQuery.trim();
+    if (!trimmed) return;
+
+    setErrorMsg(null);
+    setNoticeMsg(null);
+    setAddingFriend(true);
+
+    const sessionRes = await backendAdapter.ensureOnlineSession(profile);
+    if (!sessionRes.ok) {
+      setAddingFriend(false);
+      setErrorMsg('Connect online to add friends by @username or referral code.');
+      return;
+    }
+
+    const res = await backendAdapter.addFriend(trimmed);
+    setAddingFriend(false);
+
+    if (!res.ok || !res.data) {
+      setErrorMsg(res.error?.message ?? 'Could not find a player with that username or code.');
+      return;
+    }
+
+    const added = res.data;
+    const nextList = [added, ...friends.filter((f) => f.userId !== added.userId)];
+    setFriends(nextList);
+    await localRepository.saveFriendsForUser(profile.playerId, nextList);
+    setFriendQuery('');
+    soundService.playChime();
+    hapticService.success();
+    setNoticeMsg(`${added.displayName} (@${added.username}) added to your Friend List.`);
+  };
+
+  const handleRemoveFriend = async (friendId: string) => {
+    soundService.playClick();
+    const nextList = friends.filter((f) => f.userId !== friendId);
+    setFriends(nextList);
+    await localRepository.saveFriendsForUser(profile.playerId, nextList);
+    const res = await backendAdapter.removeFriend(friendId);
+    if (res.ok && res.data) {
+      setFriends(res.data);
+      await localRepository.saveFriendsForUser(profile.playerId, res.data);
+    }
+  };
+
+  const handleInviteFriendToRoom = async (friend: FriendEntry) => {
+    soundService.playClick();
+    hapticService.tap();
+    setErrorMsg(null);
+    setInvitingFriendId(friend.userId);
+
+    const sessionRes = await backendAdapter.ensureOnlineSession(profile);
+    if (!sessionRes.ok) {
+      setInvitingFriendId(null);
+      setErrorMsg('Connect online to host a private room invite.');
+      return;
+    }
+    realtimeClient.ensureConnected();
+
+    const res = await backendAdapter.createPrivateRoom({
+      gameId: selectedGame,
+      matchFormat: selectedFormat,
+    });
+    setInvitingFriendId(null);
+
+    if (!res.ok || !res.data) {
+      setErrorMsg(res.error?.message ?? 'Could not create private invite room.');
+      return;
+    }
+
+    const room = res.data.room;
+    const inviteCode = room.roomCode ?? '';
+    const inviteUrl = buildShareUrl({ room: inviteCode }) || inviteCode;
+
+    if (typeof navigator !== 'undefined' && navigator.clipboard) {
+      try {
+        await navigator.clipboard.writeText(inviteUrl);
+      } catch {
+        // Ignore clipboard denial
+      }
+    }
+
+    soundService.playChime();
+    hapticService.success();
+    setNoticeMsg(
+      `Room ${inviteCode} created & invite link copied for ${friend.displayName}. Entering lobby...`,
+    );
+    onEnterRoom(room);
+  };
+
+  return (
+    <div className="space-y-4">
+      {/* Compact Friends Header */}
+      <section className="p-3.5 sm:p-4 rounded-2xl bg-white dark:bg-[#11192a] border border-slate-200/90 dark:border-slate-800 game-card flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div className="flex items-center gap-3">
+          <CraftFriendsEmblem size={40} className="shrink-0 drop-shadow-xs" />
+          <div>
+            <h1 className="text-lg sm:text-xl font-bold tracking-tight">
+              Friends & Private Tables
+            </h1>
+            <p className="text-xs text-slate-600 dark:text-slate-400">
+              Free private tables (0 Coins) · Personal Friend List for{' '}
+              <span className="font-semibold text-slate-800 dark:text-slate-200">
+                @{profile.username}
+              </span>
+            </p>
+          </div>
+        </div>
+
+        <Button variant="secondary" size="sm" onClick={() => void handleShareGameUrl()}>
+          {copiedInvite ? <Check size={14} className="text-emerald-500" /> : <Share2 size={14} />}
+          {copiedInvite ? 'App Link Copied' : 'Share Handle'}
+        </Button>
+      </section>
+
+      {errorMsg && (
+        <div
+          role="alert"
+          className="p-3 rounded-xl bg-rose-500/10 border border-rose-500/30 text-xs font-medium text-rose-700 dark:text-rose-300"
+        >
+          {errorMsg}
+        </div>
+      )}
+
+      {noticeMsg && (
+        <div className="p-3 rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-xs font-semibold text-emerald-700 dark:text-emerald-300">
+          {noticeMsg}
+        </div>
+      )}
+
+      {/* Sleek Compact 4-Board Switcher */}
+      <section className="grid grid-cols-2 lg:grid-cols-4 gap-2.5">
+        {GAME_CATALOG.map((game) => {
+          const theme = GAME_VISUAL_THEMES[game.id];
+          const isSelected = selectedGame === game.id;
+          const imgFailed = Boolean(failedImages[game.id]);
+
+          return (
+            <button
+              key={game.id}
+              type="button"
+              onClick={() => handleSelectGame(game.id)}
+              className={`group text-left rounded-xl overflow-hidden bg-white dark:bg-[#11192a] border transition-all cursor-pointer active:scale-[0.985] ${
+                isSelected
+                  ? theme.selectedCard
+                  : `border-slate-200/90 dark:border-slate-800 ${theme.hoverBorder}`
+              }`}
+            >
+              <div className="relative h-16 w-full overflow-hidden bg-slate-900">
+                {!imgFailed ? (
+                  <img
+                    src={game.imageUrl}
+                    alt={game.name}
+                    referrerPolicy="no-referrer"
+                    onError={() =>
+                      setFailedImages((prev) => ({ ...prev, [game.id]: true }))
+                    }
+                    className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-105"
+                  />
+                ) : (
+                  <div className="w-full h-full bg-slate-800 flex items-center justify-center text-xs font-bold text-white">
+                    {game.name}
+                  </div>
+                )}
+                <div className="absolute inset-0 bg-gradient-to-t from-slate-950/85 via-slate-950/30 to-transparent" />
+                <div className="absolute inset-x-2.5 bottom-1.5 flex items-center justify-between gap-1 text-white">
+                  <span className="inline-flex items-center gap-1.5 min-w-0">
+                    <CraftGameEmblem gameId={game.id} size={20} className="shrink-0" />
+                    <span className="text-xs font-bold truncate">
+                      0{game.order}. {game.name}
+                    </span>
+                  </span>
+                  {isSelected && (
+                    <span className="w-4 h-4 rounded-full bg-emerald-500 text-white flex items-center justify-center shrink-0">
+                      <Check size={10} strokeWidth={3} />
+                    </span>
+                  )}
+                </div>
+              </div>
+            </button>
+          );
+        })}
+      </section>
+
+      {/* Compact Host & Join Room Cards Side-by-Side */}
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+        {/* Host Private Room Card */}
+        <motion.section
+          whileHover={prefersReduced ? undefined : { y: -1 }}
+          transition={{ duration: 0.14 }}
+          className="p-4 rounded-2xl bg-white dark:bg-[#11192a] border border-slate-200 dark:border-slate-800 game-card flex flex-col justify-between gap-3.5"
+        >
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2.5 min-w-0">
+              <CraftGameEmblem gameId={selectedGame} size={32} className="shrink-0" />
+              <div className="min-w-0">
+                <h2 className="text-sm font-bold text-slate-900 dark:text-slate-100 truncate">
+                  Host {gameMeta.name} Room
+                </h2>
+                <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                  Instant 6-char lobby code · Free
+                </p>
+              </div>
+            </div>
+            <span className="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-600 dark:text-emerald-400 shrink-0">
+              <ShieldCheck size={13} /> 0 Coins
+            </span>
+          </div>
+
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex flex-wrap gap-1.5">
+              {gameMeta.formats.map((f) => (
+                <button
+                  key={f.id}
+                  type="button"
+                  onClick={() => {
+                    soundService.playClick();
+                    setSelectedFormat(f.id);
+                  }}
+                  className={`min-h-[34px] px-3 rounded-lg border text-xs font-semibold cursor-pointer transition-all ${
+                    selectedFormat === f.id
+                      ? 'bg-slate-900 text-white border-slate-900 dark:bg-blue-600 dark:border-blue-600 shadow-2xs'
+                      : 'bg-slate-50 dark:bg-slate-900 border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
+                  }`}
+                >
+                  {f.label}
+                </button>
+              ))}
+            </div>
+
+            <button
+              type="button"
+              disabled={creating}
+              onClick={() => void handleCreateRoom()}
+              className={`min-h-[38px] px-4 rounded-xl inline-flex items-center justify-center gap-1.5 text-xs font-bold transition-all cursor-pointer active:scale-[0.98] disabled:opacity-50 whitespace-nowrap ${selectedTheme.accentButton}`}
+            >
+              <Sparkles size={14} />
+              <span>{creating ? 'Creating...' : 'Create Room'}</span>
+            </button>
+          </div>
+        </motion.section>
+
+        {/* Join via Code Card */}
+        <motion.section
+          whileHover={prefersReduced ? undefined : { y: -1 }}
+          transition={{ duration: 0.14 }}
+          className="p-4 rounded-2xl bg-white dark:bg-[#11192a] border border-slate-200 dark:border-slate-800 game-card flex flex-col justify-between gap-3.5"
+        >
+          <div className="flex items-center gap-2.5">
+            <div className="w-8 h-8 rounded-xl bg-gradient-to-br from-blue-500 to-indigo-600 text-white shadow-xs flex items-center justify-center shrink-0">
+              <KeyRound size={16} />
+            </div>
+            <div>
+              <h2 className="text-sm font-bold text-slate-900 dark:text-slate-100">
+                Join with Room Code
+              </h2>
+              <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                Enter your friend’s 6-character code to take a seat
+              </p>
+            </div>
+          </div>
+
+          <form onSubmit={(e) => void handleJoinRoom(e)} className="flex items-center gap-2">
+            <input
+              id="friend-room-code"
+              type="text"
+              maxLength={8}
+              value={joinCode}
+              onChange={(e) => setJoinCode(e.target.value.toUpperCase())}
+              placeholder="BV7K2P"
+              aria-label="6-character room code"
+              className="flex-1 min-w-0 min-h-[38px] px-3 rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-sm font-mono font-bold tracking-[0.2em] text-center uppercase text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-500"
+            />
+            <Button type="submit" variant="primary" size="sm" disabled={joining}>
+              <KeyRound size={14} />
+              {joining ? 'Joining...' : 'Join'}
+            </Button>
+          </form>
+        </motion.section>
+      </div>
+
+      {/* Per-User Friend List Card */}
+      <section className="p-4 sm:p-5 rounded-2xl bg-white dark:bg-[#11192a] border border-slate-200 dark:border-slate-800 game-card space-y-4">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="flex items-center gap-2.5">
+            <div className="w-9 h-9 rounded-xl bg-emerald-500/12 border border-emerald-500/25 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0">
+              <Users size={18} />
+            </div>
+            <div>
+              <h2 className="text-sm sm:text-base font-bold text-slate-900 dark:text-slate-100">
+                My Friend List ({friends.length})
+              </h2>
+              <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                Private roster saved for <span className="font-semibold">@{profile.username}</span> · Share your handle so friends can add you
+              </p>
+            </div>
+          </div>
+
+          <form onSubmit={(e) => void handleAddFriend(e)} className="flex items-center gap-2 sm:w-80">
+            <input
+              type="text"
+              value={friendQuery}
+              onChange={(e) => setFriendQuery(e.target.value)}
+              placeholder="@username or Invite Code"
+              aria-label="Add friend by username or code"
+              className="flex-1 min-w-0 min-h-[38px] px-3 rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-xs text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-500"
+            />
+            <Button type="submit" variant="primary" size="sm" disabled={addingFriend || !friendQuery.trim()}>
+              <UserPlus size={14} />
+              {addingFriend ? 'Adding...' : 'Add'}
+            </Button>
+          </form>
+        </div>
+
+        {loadingFriends ? (
+          <p className="text-xs text-slate-500 dark:text-slate-400 py-4 text-center">
+            Loading your friend roster...
+          </p>
+        ) : friends.length === 0 ? (
+          <div className="p-5 rounded-xl bg-slate-50 dark:bg-slate-900/60 border border-dashed border-slate-300 dark:border-slate-700 text-center space-y-1">
+            <p className="text-xs font-bold text-slate-800 dark:text-slate-200">
+              Your Friend List is empty
+            </p>
+            <p className="text-[11px] text-slate-500 dark:text-slate-400">
+              Enter a registered player’s <span className="font-mono">@username</span> or referral code above to add them for 1-tap room invites.
+            </p>
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+            {friends.map((friend) => (
+              <div
+                key={friend.userId}
+                className="p-3 rounded-xl bg-slate-50 dark:bg-slate-900/75 border border-slate-200/80 dark:border-slate-800 flex items-center justify-between gap-2.5"
+              >
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <Avatar avatarKey={friend.avatarKey} size="sm" />
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-1.5">
+                      <span className="text-xs font-bold text-slate-900 dark:text-slate-100 truncate">
+                        {friend.displayName}
+                      </span>
+                      <CountryFlag countryCode={friend.countryCode} size="xs" />
+                    </div>
+                    <p className="text-[11px] font-mono text-slate-500 dark:text-slate-400 truncate">
+                      @{friend.username}
+                    </p>
+                  </div>
+                </div>
+
+                <div className="flex items-center gap-1.5 shrink-0">
+                  <button
+                    type="button"
+                    disabled={invitingFriendId === friend.userId}
+                    onClick={() => void handleInviteFriendToRoom(friend)}
+                    className="min-h-[32px] px-2.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer transition-colors disabled:opacity-50"
+                  >
+                    <Send size={11} />
+                    <span>
+                      {invitingFriendId === friend.userId ? 'Hosting...' : `Invite (${gameMeta.name})`}
+                    </span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => void handleRemoveFriend(friend.userId)}
+                    title={`Remove ${friend.displayName}`}
+                    aria-label={`Remove ${friend.displayName}`}
+                    className="min-h-[32px] min-w-[32px] rounded-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-500 hover:text-rose-500 flex items-center justify-center cursor-pointer transition-colors"
+                  >
+                    <UserMinus size={13} />
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </section>
+    </div>
+  );
+}

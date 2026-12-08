@@ -1,0 +1,696 @@
+import { useId } from 'react';
+import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Crown, Star } from 'lucide-react';
+import {
+  getHexBoardSvgPoint,
+  getPieceBoardCoord,
+  isHexLudoFormat,
+  LUDO_HEX_COLORS,
+  LUDO_HEX_OUTER_TRACK,
+  LUDO_HEX_STAR_TRACK_INDICES,
+  LUDO_HEX_START_OFFSETS,
+  LUDO_HOME_COLUMNS,
+  LUDO_OUTER_TRACK,
+  LUDO_STAR_TRACK_INDICES,
+  type LudoColor,
+  type LudoGameState,
+} from '../../engines/ludo/ludoEngine';
+
+interface LudoBoardProps {
+  state: LudoGameState;
+  isHumanTurn: boolean;
+  onSelectPiece: (pieceIndex: 0 | 1 | 2 | 3) => void;
+}
+
+const COLOR_STYLES: Record<
+  LudoColor,
+  {
+    yardGradient: string;
+    hexFill: string;
+    padBg: string;
+    padBorder: string;
+    pawnTop: string;
+    pawnMid: string;
+    pawnDark: string;
+  }
+> = {
+  red: {
+    yardGradient: 'linear-gradient(135deg, #ef332f 0%, #c61a1b 100%)',
+    hexFill: '#df2323',
+    padBg: 'bg-rose-100/90',
+    padBorder: 'border-rose-600',
+    pawnTop: '#ff6b6b',
+    pawnMid: '#dc1c22',
+    pawnDark: '#880f14',
+  },
+  green: {
+    yardGradient: 'linear-gradient(135deg, #21b857 0%, #0f8239 100%)',
+    hexFill: '#139c44',
+    padBg: 'bg-emerald-100/90',
+    padBorder: 'border-emerald-700',
+    pawnTop: '#4ade80',
+    pawnMid: '#159944',
+    pawnDark: '#065725',
+  },
+  yellow: {
+    yardGradient: 'linear-gradient(135deg, #fbd128 0%, #df9d00 100%)',
+    hexFill: '#f4bc08',
+    padBg: 'bg-amber-100/90',
+    padBorder: 'border-amber-600',
+    pawnTop: '#fde047',
+    pawnMid: '#eab308',
+    pawnDark: '#a16207',
+  },
+  blue: {
+    yardGradient: 'linear-gradient(135deg, #2f87eb 0%, #1556b8 100%)',
+    hexFill: '#1a6bd9',
+    padBg: 'bg-blue-100/90',
+    padBorder: 'border-blue-700',
+    pawnTop: '#60a5fa',
+    pawnMid: '#1d6ce0',
+    pawnDark: '#123a85',
+  },
+  purple: {
+    yardGradient: 'linear-gradient(135deg, #a855f7 0%, #6b21a8 100%)',
+    hexFill: '#9333ea',
+    padBg: 'bg-purple-100/90',
+    padBorder: 'border-purple-700',
+    pawnTop: '#d8b4fe',
+    pawnMid: '#9333ea',
+    pawnDark: '#581c87',
+  },
+  orange: {
+    yardGradient: 'linear-gradient(135deg, #fb923c 0%, #c2410c 100%)',
+    hexFill: '#ea580c',
+    padBg: 'bg-orange-100/90',
+    padBorder: 'border-orange-700',
+    pawnTop: '#fdba74',
+    pawnMid: '#ea580c',
+    pawnDark: '#7c2d12',
+  },
+};
+
+function getStaticCellMeta(row: number, col: number): {
+  bgClass: string;
+  isStar: boolean;
+  startColor: LudoColor | null;
+  entryArrow: LudoColor | null;
+} {
+  if (LUDO_HOME_COLUMNS.red.some((c) => c.row === row && c.col === col)) {
+    return { bgClass: 'bg-[#df2323]', isStar: false, startColor: null, entryArrow: null };
+  }
+  if (LUDO_HOME_COLUMNS.green.some((c) => c.row === row && c.col === col)) {
+    return { bgClass: 'bg-[#139c44]', isStar: false, startColor: null, entryArrow: null };
+  }
+  if (LUDO_HOME_COLUMNS.yellow.some((c) => c.row === row && c.col === col)) {
+    return { bgClass: 'bg-[#f4bc08]', isStar: false, startColor: null, entryArrow: null };
+  }
+  if (LUDO_HOME_COLUMNS.blue.some((c) => c.row === row && c.col === col)) {
+    return { bgClass: 'bg-[#1a6bd9]', isStar: false, startColor: null, entryArrow: null };
+  }
+
+  if (row === 6 && col === 1) return { bgClass: 'bg-[#df2323] text-white', isStar: false, startColor: 'red', entryArrow: null };
+  if (row === 1 && col === 8) return { bgClass: 'bg-[#139c44] text-white', isStar: false, startColor: 'green', entryArrow: null };
+  if (row === 8 && col === 13) return { bgClass: 'bg-[#f4bc08] text-slate-900', isStar: false, startColor: 'yellow', entryArrow: null };
+  if (row === 13 && col === 6) return { bgClass: 'bg-[#1a6bd9] text-white', isStar: false, startColor: 'blue', entryArrow: null };
+
+  if (row === 7 && col === 0) return { bgClass: 'bg-[#f5ebd2] text-[#cf1b1e]', isStar: false, startColor: null, entryArrow: 'red' };
+  if (row === 0 && col === 7) return { bgClass: 'bg-[#f5ebd2] text-[#0e8c3c]', isStar: false, startColor: null, entryArrow: 'green' };
+  if (row === 7 && col === 14) return { bgClass: 'bg-[#f5ebd2] text-[#c78b00]', isStar: false, startColor: null, entryArrow: 'yellow' };
+  if (row === 14 && col === 7) return { bgClass: 'bg-[#f5ebd2] text-[#175bc4]', isStar: false, startColor: null, entryArrow: 'blue' };
+
+  const trackIdx = LUDO_OUTER_TRACK.findIndex((c) => c.row === row && c.col === col);
+  const isStar = trackIdx !== -1 && LUDO_STAR_TRACK_INDICES.has(trackIdx);
+
+  return {
+    bgClass: isStar ? 'bg-[#efe1c0]' : 'bg-[#fbf4e4]',
+    isStar,
+    startColor: null,
+    entryArrow: null,
+  };
+}
+
+function Ludo3DPawnSvg({
+  color,
+  isMovable,
+}: {
+  color: LudoColor;
+  isMovable: boolean;
+}) {
+  const uid = useId().replace(/:/g, '');
+  const s = COLOR_STYLES[color];
+
+  return (
+    <svg
+      viewBox="0 0 40 50"
+      className="w-full h-full overflow-visible drop-shadow-[0_4px_4px_rgba(0,0,0,0.48)]"
+      aria-hidden="true"
+    >
+      <defs>
+        <linearGradient id={`${uid}-cone`} x1="15%" y1="15%" x2="85%" y2="90%">
+          <stop offset="0%" stopColor={s.pawnTop} />
+          <stop offset="50%" stopColor={s.pawnMid} />
+          <stop offset="100%" stopColor={s.pawnDark} />
+        </linearGradient>
+        <radialGradient id={`${uid}-head`} cx="35%" cy="30%" r="65%">
+          <stop offset="0%" stopColor="#ffffff" stopOpacity="0.9" />
+          <stop offset="35%" stopColor={s.pawnTop} />
+          <stop offset="100%" stopColor={s.pawnDark} />
+        </radialGradient>
+      </defs>
+
+      {isMovable && (
+        <circle
+          cx="20"
+          cy="38"
+          r="16"
+          fill="none"
+          stroke="#ffffff"
+          strokeWidth="3"
+          className="animate-ping opacity-85"
+        />
+      )}
+
+      <ellipse cx="20" cy="44.5" rx="13" ry="4.2" fill="rgba(15,10,5,0.38)" />
+      <ellipse
+        cx="20"
+        cy="41.5"
+        rx="12.5"
+        ry="4.8"
+        fill={s.pawnDark}
+        stroke="#fff7e6"
+        strokeWidth="1.6"
+      />
+      <path
+        d="M11 40.5 C12.5 29 15 21 16.5 17.5 L23.5 17.5 C25 21 27.5 29 29 40.5 C25.5 43.2 14.5 43.2 11 40.5 Z"
+        fill={`url(#${uid}-cone)`}
+        stroke="#fff7e6"
+        strokeWidth="1.4"
+        strokeLinejoin="round"
+      />
+      <path
+        d="M14.5 38 C15.4 30 16.8 23.5 17.8 20.5"
+        stroke="rgba(255,255,255,0.52)"
+        strokeWidth="2.1"
+        strokeLinecap="round"
+        fill="none"
+      />
+      <ellipse
+        cx="20"
+        cy="17.8"
+        rx="5.6"
+        ry="2.2"
+        fill="#fff8eb"
+        stroke={s.pawnDark}
+        strokeWidth="1"
+      />
+      <circle
+        cx="20"
+        cy="11.5"
+        r="6.8"
+        fill={`url(#${uid}-head)`}
+        stroke="#fff7e6"
+        strokeWidth="1.4"
+      />
+    </svg>
+  );
+}
+
+function projectHexBoardPoint(arm: number, lane: number, ring: number) {
+  const ringRadii = [104, 146, 188, 230, 272] as const;
+  const angleDeg = -150 + arm * 60;
+  const rad = (angleDeg * Math.PI) / 180;
+  const ux = Math.cos(rad);
+  const uy = Math.sin(rad);
+  const px = -uy;
+  const py = ux;
+  const r = ringRadii[ring] ?? 104;
+  return {
+    x: 340 + ux * r + px * (lane * 26),
+    y: 340 + uy * r + py * (lane * 26),
+    angleDeg,
+  };
+}
+
+function LudoHexBoard({
+  state,
+  isHumanTurn,
+  onSelectPiece,
+}: LudoBoardProps) {
+  const activePlayer = state.players[state.currentTurnIndex];
+
+  const positionedPieces = state.players.flatMap((player) =>
+    player.pieces.map((piece) => {
+      const pt = getHexBoardSvgPoint(player.color, piece.index, piece.progress);
+      const key = `${pt.x.toFixed(1)},${pt.y.toFixed(1)}`;
+      return { player, piece, pt, key };
+    }),
+  );
+
+  const groupedByKey = new Map<string, typeof positionedPieces>();
+  for (const item of positionedPieces) {
+    const arr = groupedByKey.get(item.key) ?? [];
+    arr.push(item);
+    groupedByKey.set(item.key, arr);
+  }
+
+  // Center Hexagon vertices at radius 76 around (340, 340)
+  const centerVerts = LUDO_HEX_COLORS.map((_, i) => {
+    const angle = ((-180 + i * 60) * Math.PI) / 180;
+    return {
+      x: 340 + Math.cos(angle) * 76,
+      y: 340 + Math.sin(angle) * 76,
+    };
+  });
+
+  return (
+    <div className="relative w-full h-full aspect-square rounded-2xl p-2 sm:p-2.5 bg-gradient-to-br from-[#6a3b1a] via-[#45240d] to-[#2b1406] shadow-[0_18px_40px_rgba(15,23,42,0.45)] select-none border border-[#a96b34]/60">
+      <div className="relative w-full h-full rounded-xl p-[2px] bg-gradient-to-br from-[#eac578] via-[#b88635] to-[#7c4d0c]">
+        <div className="relative w-full h-full rounded-[10px] overflow-hidden border border-[#5a3514] bg-[#fbf4e4]">
+          <svg
+            viewBox="0 0 680 680"
+            className="w-full h-full block"
+            role="img"
+            aria-label="6-player Hexagonal Ludo Board"
+          >
+            {/* Subtle wooden/parchment outer ring */}
+            <circle
+              cx="340"
+              cy="340"
+              r="322"
+              fill="#f5ead1"
+              stroke="#cbb894"
+              strokeWidth="2"
+            />
+
+            {/* 6 Arm Panels & Base Yards */}
+            {LUDO_HEX_COLORS.map((color, armIdx) => {
+              const s = COLOR_STYLES[color];
+              const isPresent = state.players.some((p) => p.color === color);
+              const isTurn =
+                activePlayer.color === color && state.phase !== 'finished';
+
+              const armDeg = -150 + armIdx * 60;
+              const sectorDeg = armDeg + 30;
+              const sectorRad = (sectorDeg * Math.PI) / 180;
+              const yardCx = 340 + Math.cos(sectorRad) * 246;
+              const yardCy = 340 + Math.sin(sectorRad) * 246;
+
+              return (
+                <g key={color} opacity={isPresent ? 1 : 0.42}>
+                  {/* Arm Corridor Backing */}
+                  <g transform={`rotate(${armDeg + 90} 340 340)`}>
+                    <rect
+                      x="298"
+                      y="46"
+                      width="84"
+                      height="210"
+                      rx="14"
+                      fill="#efe3c6"
+                      stroke="#b89f72"
+                      strokeWidth="1.8"
+                    />
+                  </g>
+
+                  {/* Circular Jewel Base Yard */}
+                  <circle
+                    cx={yardCx}
+                    cy={yardCy}
+                    r="47"
+                    fill={s.hexFill}
+                    stroke={isTurn ? '#ffffff' : '#5a3514'}
+                    strokeWidth={isTurn ? 4.5 : 2}
+                  />
+                  <rect
+                    x={yardCx - 30}
+                    y={yardCy - 30}
+                    width="60"
+                    height="60"
+                    rx="14"
+                    fill="#fbf4e4"
+                    stroke="#cbb894"
+                    strokeWidth="1.5"
+                  />
+                  {[
+                    { dx: -16, dy: -16 },
+                    { dx: 16, dy: -16 },
+                    { dx: -16, dy: 16 },
+                    { dx: 16, dy: 16 },
+                  ].map((off, idx) => (
+                    <circle
+                      key={idx}
+                      cx={yardCx + off.dx}
+                      cy={yardCy + off.dy}
+                      r="9.5"
+                      fill="#fff8eb"
+                      stroke={s.hexFill}
+                      strokeWidth="2.4"
+                    />
+                  ))}
+                </g>
+              );
+            })}
+
+            {/* 54 Outer Loop Cells */}
+            {LUDO_HEX_OUTER_TRACK.map((cell, trackIdx) => {
+              const pt = projectHexBoardPoint(cell.arm, cell.lane, cell.ring);
+              const startEntry = LUDO_HEX_COLORS.find(
+                (c) => LUDO_HEX_START_OFFSETS[c] === trackIdx,
+              );
+              const isStar = LUDO_HEX_STAR_TRACK_INDICES.has(trackIdx);
+              const fill = startEntry
+                ? COLOR_STYLES[startEntry].hexFill
+                : isStar
+                  ? '#efe1c0'
+                  : '#fbf4e4';
+
+              return (
+                <g
+                  key={`hex-outer-${trackIdx}`}
+                  transform={`translate(${pt.x} ${pt.y}) rotate(${pt.angleDeg + 90})`}
+                >
+                  <rect
+                    x="-11.5"
+                    y="-17"
+                    width="23"
+                    height="34"
+                    rx="4"
+                    fill={fill}
+                    stroke="#b89f72"
+                    strokeWidth="1.2"
+                  />
+                  {(startEntry || isStar) && (
+                    <polygon
+                      points="0,-6 1.8,-1.8 6.2,-1.8 2.6,0.9 4,5.2 0,2.6 -4,5.2 -2.6,0.9 -6.2,-1.8 -1.8,-1.8"
+                      fill={startEntry ? '#ffffff' : '#b78942'}
+                    />
+                  )}
+                </g>
+              );
+            })}
+
+            {/* 6 Home Stretch Lanes (4 colored cells each) */}
+            {LUDO_HEX_COLORS.map((color, armIdx) => {
+              const s = COLOR_STYLES[color];
+              return ([0, 1, 2, 3] as const).map((ring) => {
+                const pt = projectHexBoardPoint(armIdx, 0, ring);
+                return (
+                  <g
+                    key={`home-${color}-${ring}`}
+                    transform={`translate(${pt.x} ${pt.y}) rotate(${pt.angleDeg + 90})`}
+                  >
+                    <rect
+                      x="-11.5"
+                      y="-17"
+                      width="23"
+                      height="34"
+                      rx="4"
+                      fill={s.hexFill}
+                      stroke="#fff7e6"
+                      strokeWidth="1.2"
+                    />
+                  </g>
+                );
+              });
+            })}
+
+            {/* Center 6-Slice Home Palace */}
+            {LUDO_HEX_COLORS.map((color, idx) => {
+              const v1 = centerVerts[idx];
+              const v2 = centerVerts[(idx + 1) % 6];
+              return (
+                <polygon
+                  key={`goal-slice-${color}`}
+                  points={`340,340 ${v1.x},${v1.y} ${v2.x},${v2.y}`}
+                  fill={COLOR_STYLES[color].hexFill}
+                  stroke="#fff7e6"
+                  strokeWidth="2"
+                />
+              );
+            })}
+            <circle
+              cx="340"
+              cy="340"
+              r="22"
+              fill="#fde68a"
+              stroke="#b45309"
+              strokeWidth="2.5"
+            />
+          </svg>
+
+          {/* Center Crown Crest */}
+          <div className="absolute inset-0 pointer-events-none flex items-center justify-center">
+            <Crown className="w-5 h-5 text-amber-800 fill-amber-500" strokeWidth={2.2} />
+          </div>
+
+          {/* Glossy 3D Pawns Layer */}
+          <div className="absolute inset-0 pointer-events-none">
+            {positionedPieces.map(({ player, piece, pt, key }) => {
+              const stack = groupedByKey.get(key) ?? [];
+              const stackIndex = stack.findIndex(
+                (item) =>
+                  item.player.seatIndex === player.seatIndex &&
+                  item.piece.index === piece.index,
+              );
+              const stackCount = stack.length;
+
+              let offsetX = 0;
+              let offsetY = 0;
+              if (stackCount > 1) {
+                const angle = (stackIndex / stackCount) * Math.PI * 2;
+                offsetX = Math.cos(angle) * 1.1;
+                offsetY = Math.sin(angle) * 1.1;
+              }
+
+              const isMovable =
+                isHumanTurn &&
+                state.phase === 'awaiting_move' &&
+                player.seatIndex === activePlayer.seatIndex &&
+                state.legalPieceIndices.includes(piece.index);
+
+              const topPct = (pt.y / 680) * 100 + offsetY;
+              const leftPct = (pt.x / 680) * 100 + offsetX;
+
+              return (
+                <button
+                  key={`${player.seatIndex}-${piece.index}`}
+                  type="button"
+                  disabled={!isMovable}
+                  onClick={() => isMovable && onSelectPiece(piece.index)}
+                  aria-label={`${player.name} pawn ${piece.index + 1}${isMovable ? ' (legal move)' : ''}`}
+                  style={{
+                    top: `${topPct}%`,
+                    left: `${leftPct}%`,
+                    transform: `translate(-50%, -62%) scale(${
+                      isMovable ? 1.24 : stackCount > 1 ? 0.78 : 0.98
+                    })`,
+                    zIndex: isMovable ? 35 : 12 + Math.round(pt.y / 40),
+                  }}
+                  className={`absolute pointer-events-auto w-[5.5%] h-[7%] min-w-[17px] min-h-[22px] transition-all duration-200 flex items-center justify-center ${
+                    isMovable ? 'cursor-pointer animate-bounce' : 'cursor-default'
+                  }`}
+                >
+                  <Ludo3DPawnSvg color={player.color} isMovable={isMovable} />
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+export function LudoBoard({
+  state,
+  isHumanTurn,
+  onSelectPiece,
+}: LudoBoardProps) {
+  if (isHexLudoFormat(state.format)) {
+    return (
+      <LudoHexBoard
+        state={state}
+        isHumanTurn={isHumanTurn}
+        onSelectPiece={onSelectPiece}
+      />
+    );
+  }
+
+  const activePlayer = state.players[state.currentTurnIndex];
+
+  const positionedPieces = state.players.flatMap((player) =>
+    player.pieces.map((piece) => {
+      const coord = getPieceBoardCoord(player.color, piece.index, piece.progress);
+      const key = `${coord.row.toFixed(2)},${coord.col.toFixed(2)}`;
+      return { player, piece, coord, key };
+    }),
+  );
+
+  const groupedByKey = new Map<string, typeof positionedPieces>();
+  for (const item of positionedPieces) {
+    const arr = groupedByKey.get(item.key) ?? [];
+    arr.push(item);
+    groupedByKey.set(item.key, arr);
+  }
+
+  return (
+    <div className="relative w-full h-full aspect-square rounded-2xl p-2 sm:p-2.5 bg-gradient-to-br from-[#6a3b1a] via-[#45240d] to-[#2b1406] shadow-[0_18px_40px_rgba(15,23,42,0.45)] select-none border border-[#a96b34]/60">
+      <div className="relative w-full h-full rounded-xl p-[2px] bg-gradient-to-br from-[#eac578] via-[#b88635] to-[#7c4d0c]">
+        <div className="relative w-full h-full rounded-[10px] overflow-hidden border border-[#5a3514] bg-[#fbf4e4]">
+          {/* 15x15 Warm Parchment Ludo Grid */}
+          <div className="grid grid-cols-[repeat(15,minmax(0,1fr))] grid-rows-[repeat(15,minmax(0,1fr))] w-full h-full">
+            {Array.from({ length: 15 * 15 }).map((_, idx) => {
+              const row = Math.floor(idx / 15);
+              const col = idx % 15;
+
+              const inTopLeftYard = row < 6 && col < 6;
+              const inTopRightYard = row < 6 && col > 8;
+              const inBottomRightYard = row > 8 && col > 8;
+              const inBottomLeftYard = row > 8 && col < 6;
+              const inCenterGoal = row >= 6 && row <= 8 && col >= 6 && col <= 8;
+
+              if (
+                inTopLeftYard ||
+                inTopRightYard ||
+                inBottomRightYard ||
+                inBottomLeftYard ||
+                inCenterGoal
+              ) {
+                return <div key={idx} className="pointer-events-none" aria-hidden="true" />;
+              }
+
+              const cell = getStaticCellMeta(row, col);
+              return (
+                <div
+                  key={idx}
+                  className={`border-[0.65px] border-[#cbb894] flex items-center justify-center ${cell.bgClass}`}
+                >
+                  {cell.isStar && (
+                    <Star
+                      size={12}
+                      className="text-[#8a6a38] fill-[#d8b878]/55"
+                      strokeWidth={2.2}
+                    />
+                  )}
+                  {cell.startColor && (
+                    <Star size={12} className="fill-current opacity-95" strokeWidth={2} />
+                  )}
+                  {cell.entryArrow === 'red' && <ArrowRight size={13} strokeWidth={2.8} />}
+                  {cell.entryArrow === 'green' && <ArrowDown size={13} strokeWidth={2.8} />}
+                  {cell.entryArrow === 'yellow' && <ArrowLeft size={13} strokeWidth={2.8} />}
+                  {cell.entryArrow === 'blue' && <ArrowUp size={13} strokeWidth={2.8} />}
+                </div>
+              );
+            })}
+          </div>
+
+          {/* Four Jewel-Enamel 6x6 Base Yards */}
+          {(
+            [
+              { color: 'red' as LudoColor, pos: 'top-0 left-0', active: state.players.some((p) => p.color === 'red') },
+              { color: 'green' as LudoColor, pos: 'top-0 right-0', active: state.players.some((p) => p.color === 'green') },
+              { color: 'yellow' as LudoColor, pos: 'bottom-0 right-0', active: state.players.some((p) => p.color === 'yellow') },
+              { color: 'blue' as LudoColor, pos: 'bottom-0 left-0', active: state.players.some((p) => p.color === 'blue') },
+            ]
+          ).map((yard) => {
+            const style = COLOR_STYLES[yard.color];
+            const isTurnYard = activePlayer.color === yard.color && state.phase !== 'finished';
+            return (
+              <div
+                key={yard.color}
+                style={{ background: style.yardGradient }}
+                className={`absolute ${yard.pos} w-[40%] h-[40%] p-[5.6%] border border-black/20 transition-opacity ${
+                  yard.active ? 'opacity-100' : 'opacity-45'
+                }`}
+              >
+                <div
+                  className={`w-full h-full rounded-[18%] bg-[#fbf4e4] shadow-[inset_0_2px_6px_rgba(0,0,0,0.18)] grid grid-cols-2 grid-rows-2 place-items-center p-2 sm:p-3 gap-1.5 sm:gap-2.5 border-2 ${
+                    isTurnYard
+                      ? 'border-white ring-4 ring-white/60'
+                      : 'border-[#c5b089]'
+                  }`}
+                >
+                  {[0, 1, 2, 3].map((slot) => (
+                    <div
+                      key={slot}
+                      className={`w-[72%] aspect-square rounded-full border-[2.5px] ${style.padBorder} ${style.padBg} shadow-inner`}
+                    />
+                  ))}
+                </div>
+              </div>
+            );
+          })}
+
+          {/* Center 3x3 Home Palace with Gold Crown */}
+          <div className="absolute top-[40%] left-[40%] w-[20%] h-[20%] border border-[#6e491c] shadow-inner">
+            <svg viewBox="0 0 100 100" className="w-full h-full block">
+              <polygon points="0,0 50,50 0,100" fill="#df2323" />
+              <polygon points="0,0 100,0 50,50" fill="#139c44" />
+              <polygon points="100,0 100,100 50,50" fill="#f4bc08" />
+              <polygon points="0,100 100,100 50,50" fill="#1a6bd9" />
+              <line x1="0" y1="0" x2="100" y2="100" stroke="#fff7e6" strokeWidth="2.4" />
+              <line x1="100" y1="0" x2="0" y2="100" stroke="#fff7e6" strokeWidth="2.4" />
+            </svg>
+            <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
+              <div className="w-[36%] h-[36%] rounded-full bg-gradient-to-b from-amber-100 to-amber-300 border-2 border-amber-600 shadow-lg flex items-center justify-center text-amber-700">
+                <Crown className="w-[62%] h-[62%] fill-amber-500" strokeWidth={2.2} />
+              </div>
+            </div>
+          </div>
+
+          {/* Glossy 3D Sculpted Pawns Layer */}
+          <div className="absolute inset-0 pointer-events-none">
+            {positionedPieces.map(({ player, piece, coord, key }) => {
+              const stack = groupedByKey.get(key) ?? [];
+              const stackIndex = stack.findIndex(
+                (item) =>
+                  item.player.seatIndex === player.seatIndex &&
+                  item.piece.index === piece.index,
+              );
+              const stackCount = stack.length;
+
+              let offsetX = 0;
+              let offsetY = 0;
+              if (stackCount > 1) {
+                const angle = (stackIndex / stackCount) * Math.PI * 2;
+                offsetX = Math.cos(angle) * 1.15;
+                offsetY = Math.sin(angle) * 1.15;
+              }
+
+              const isMovable =
+                isHumanTurn &&
+                state.phase === 'awaiting_move' &&
+                player.seatIndex === activePlayer.seatIndex &&
+                state.legalPieceIndices.includes(piece.index);
+
+              const topPct = ((coord.row + 0.42) / 15) * 100 + offsetY;
+              const leftPct = ((coord.col + 0.5) / 15) * 100 + offsetX;
+
+              return (
+                <button
+                  key={`${player.seatIndex}-${piece.index}`}
+                  type="button"
+                  disabled={!isMovable}
+                  onClick={() => isMovable && onSelectPiece(piece.index)}
+                  aria-label={`${player.name} pawn ${piece.index + 1}${isMovable ? ' (legal move)' : ''}`}
+                  style={{
+                    top: `${topPct}%`,
+                    left: `${leftPct}%`,
+                    transform: `translate(-50%, -62%) scale(${
+                      isMovable ? 1.24 : stackCount > 1 ? 0.78 : 1.02
+                    })`,
+                    zIndex: isMovable ? 35 : 12 + Math.round(coord.row),
+                  }}
+                  className={`absolute pointer-events-auto w-[6.6%] h-[8.2%] min-w-[20px] min-h-[25px] transition-all duration-200 flex items-center justify-center ${
+                    isMovable ? 'cursor-pointer animate-bounce' : 'cursor-default'
+                  }`}
+                >
+                  <Ludo3DPawnSvg color={player.color} isMovable={isMovable} />
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}

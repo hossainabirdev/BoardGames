@@ -1,0 +1,458 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { ArrowLeft, Pause, RotateCcw } from 'lucide-react';
+import { chooseLudoMove } from '../../ai/ludo/ludoAi';
+import { Button } from '../../design-system/components/Button';
+import { GamePauseModal } from '../../design-system/components/GamePauseModal';
+import { MatchChatBox } from '../../design-system/components/MatchChatBox';
+import { MatchPlayersBar } from '../../design-system/components/MatchPlayersBar';
+import { WinCelebration } from '../../design-system/components/WinCelebration';
+import {
+  applyLudoMove,
+  applyLudoRoll,
+  createInitialLudoState,
+  getGoalProgress,
+  rollLudoDiceValue,
+  type LudoFormat,
+  type LudoGameState,
+  type LudoPlayerSetup,
+} from '../../engines/ludo/ludoEngine';
+import { soundService } from '../../services/audio/soundService';
+import { hapticService } from '../../services/haptics/hapticService';
+import { ACHIEVEMENT_CATALOG } from '../../shared/constants/achievements';
+import { pickRandomBotIdentity } from '../../shared/constants/bots';
+import type {
+  AiDifficulty,
+  AvatarKey,
+  BotIdentity,
+  PlayerProfile,
+} from '../../shared/types/domain';
+import type { RecordMatchInput, RecordMatchResult } from '../../offline/repositories/localRepository';
+import { LudoBoard } from './LudoBoard';
+import { LudoDice } from './LudoDice';
+
+export interface LudoMatchConfig {
+  mode: 'offline_ai' | 'pass_and_play';
+  format: LudoFormat;
+  aiDifficulty: AiDifficulty;
+  passAndPlayNames?: string[];
+  botOpponent?: BotIdentity;
+}
+
+interface LudoGameScreenProps {
+  config: LudoMatchConfig;
+  profile: PlayerProfile;
+  onRecordMatch: (input: RecordMatchInput) => Promise<RecordMatchResult>;
+  onExit: () => void;
+}
+
+function buildPlayersSetup(
+  config: LudoMatchConfig,
+  profile: PlayerProfile,
+): LudoPlayerSetup[] {
+  const count =
+    config.format === '2p'
+      ? 2
+      : config.format === '3p'
+        ? 3
+        : config.format === '4p'
+          ? 4
+          : config.format === '5p'
+            ? 5
+            : 6;
+  if (config.mode === 'pass_and_play') {
+    return Array.from({ length: count }).map((_, idx) => ({
+      name:
+        config.passAndPlayNames?.[idx]?.trim() ||
+        (idx === 0 ? profile.displayName : `Player ${idx + 1}`),
+      isBot: false,
+    }));
+  }
+
+  const usedBotIds: string[] = [];
+  return Array.from({ length: count }).map((_, idx) => {
+    if (idx === 0) {
+      return { name: profile.displayName, isBot: false };
+    }
+    const bot =
+      idx === 1 && config.botOpponent
+        ? config.botOpponent
+        : pickRandomBotIdentity(usedBotIds);
+    usedBotIds.push(bot.id);
+    return {
+      name: bot.displayName,
+      isBot: true,
+      botIdentity: bot,
+      aiDifficulty: config.aiDifficulty,
+    };
+  });
+}
+
+export function LudoGameScreen({
+  config,
+  profile,
+  onRecordMatch,
+  onExit,
+}: LudoGameScreenProps) {
+  const [gameState, setGameState] = useState<LudoGameState>(() =>
+    createInitialLudoState(config.format, buildPlayersSetup(config, profile)),
+  );
+  const [rolling, setRolling] = useState(false);
+  const [isPaused, setIsPaused] = useState(false);
+  const [newlyUnlockedIds, setNewlyUnlockedIds] = useState<string[]>([]);
+  const recordedMatchRef = useRef(false);
+  const trailedRef = useRef(false);
+
+  const activePlayer = gameState.players[gameState.currentTurnIndex];
+  const isHumanTurn =
+    gameState.phase !== 'finished' && !isPaused && !activePlayer.isBot;
+
+  const executeRoll = useCallback(() => {
+    setRolling(true);
+    soundService.playDiceRoll();
+    hapticService.tap();
+
+    const timer = window.setTimeout(() => {
+      setRolling(false);
+      setGameState((prev) => {
+        if (prev.phase !== 'awaiting_roll') return prev;
+        const value = rollLudoDiceValue();
+        const { nextState } = applyLudoRoll(prev, value);
+        return nextState;
+      });
+    }, 440);
+
+    return () => window.clearTimeout(timer);
+  }, []);
+
+  const executeMove = useCallback((pieceIndex: 0 | 1 | 2 | 3) => {
+    setGameState((prev) => {
+      if (prev.phase !== 'awaiting_move') return prev;
+      const { nextState, outcome } = applyLudoMove(prev, pieceIndex);
+      if (outcome.capturedPieces.length > 0) {
+        soundService.playCapture();
+        hapticService.success();
+      } else if (outcome.reachedGoal) {
+        soundService.playHomeGoal();
+        hapticService.success();
+      } else {
+        soundService.playTokenMove();
+      }
+      return nextState;
+    });
+  }, []);
+
+  useEffect(() => {
+    if (gameState.phase === 'finished' || isPaused) return;
+    if (!activePlayer.isBot || rolling) return;
+
+    if (gameState.phase === 'awaiting_roll') {
+      const timer = window.setTimeout(() => {
+        executeRoll();
+      }, 450);
+      return () => window.clearTimeout(timer);
+    }
+
+    if (gameState.phase === 'awaiting_move') {
+      const difficulty = activePlayer.aiDifficulty ?? config.aiDifficulty;
+      const timer = window.setTimeout(() => {
+        const chosenPiece = chooseLudoMove(gameState, difficulty);
+        executeMove(chosenPiece);
+      }, 520);
+      return () => window.clearTimeout(timer);
+    }
+  }, [
+    activePlayer,
+    config.aiDifficulty,
+    executeMove,
+    executeRoll,
+    gameState,
+    isPaused,
+    rolling,
+  ]);
+
+  useEffect(() => {
+    if (gameState.phase !== 'finished') {
+      const seat0Total = gameState.players[0].pieces.reduce(
+        (sum, pc) => sum + Math.max(0, pc.progress),
+        0,
+      );
+      const maxOppTotal = Math.max(
+        ...gameState.players
+          .slice(1)
+          .map((p) => p.pieces.reduce((s, pc) => s + Math.max(0, pc.progress), 0)),
+      );
+      if (maxOppTotal - seat0Total >= 20) {
+        trailedRef.current = true;
+      }
+    }
+  }, [gameState.phase, gameState.players]);
+
+  useEffect(() => {
+    if (gameState.phase !== 'finished' || recordedMatchRef.current) return;
+    recordedMatchRef.current = true;
+
+    const seatZero = gameState.players[0];
+    const didSeatZeroWin = gameState.winnerSeatIndex === 0;
+    const primaryOpponent =
+      gameState.players.find((p) => p.seatIndex !== 0) ?? gameState.players[1];
+
+    if (didSeatZeroWin) {
+      soundService.playVictory();
+      hapticService.success();
+    } else {
+      soundService.playDefeat();
+    }
+
+    const durationSeconds = Math.max(
+      1,
+      Math.round((Date.now() - gameState.startedAt) / 1000),
+    );
+
+    void onRecordMatch({
+      gameId: 'ludo',
+      mode: config.mode,
+      matchFormat: config.format,
+      opponentName:
+        gameState.players.length > 2
+          ? `${primaryOpponent.name.replace(/\s+Bot$/i, '')} + ${gameState.players.length - 2} others`
+          : primaryOpponent.name.replace(/\s+Bot$/i, ''),
+      opponentIsBot: config.mode === 'offline_ai',
+      aiDifficulty: config.mode === 'offline_ai' ? config.aiDifficulty : undefined,
+      outcome: didSeatZeroWin ? 'win' : 'loss',
+      durationSeconds,
+      ludoCapturesMade: seatZero.capturesMade,
+      ludoTimesCaptured: seatZero.timesCaptured,
+      wasComebackWin: didSeatZeroWin && trailedRef.current,
+    }).then((res) => {
+      setNewlyUnlockedIds(res.newlyUnlockedAchievementIds);
+    });
+  }, [config, gameState, onRecordMatch]);
+
+  const handleRematch = () => {
+    soundService.playClick();
+    recordedMatchRef.current = false;
+    trailedRef.current = false;
+    setIsPaused(false);
+    setNewlyUnlockedIds([]);
+    setRolling(false);
+    setGameState(
+      createInitialLudoState(config.format, buildPlayersSetup(config, profile)),
+    );
+  };
+
+  const winner =
+    gameState.winnerSeatIndex !== null
+      ? gameState.players[gameState.winnerSeatIndex]
+      : null;
+
+  return (
+    <div className="fixed inset-0 z-50 h-[100dvh] w-full flex flex-col bg-[#f5f7fb] dark:bg-[#080e1a] text-slate-900 dark:text-slate-100 overflow-hidden pt-safe pb-safe">
+      {/* Compact Fullscreen Top Bar */}
+      <header className="h-12 shrink-0 px-3 sm:px-6 border-b border-slate-200/80 dark:border-slate-800/80 bg-white/95 dark:bg-[#0d1424]/95 flex items-center justify-between gap-3">
+        <button
+          type="button"
+          onClick={onExit}
+          className="min-h-[40px] px-2.5 -ml-1 inline-flex items-center gap-1.5 rounded-xl text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+        >
+          <ArrowLeft size={16} />
+          <span>Exit</span>
+        </button>
+
+        <div className="text-center min-w-0">
+          <p className="text-sm font-bold truncate">
+            Ludo · {config.format.toUpperCase()}
+          </p>
+          <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
+            {config.mode === 'offline_ai' ? `vs AI (${config.aiDifficulty})` : 'Pass & Play'} · Turn {gameState.turnCount}
+          </p>
+        </div>
+
+        <div className="flex items-center gap-1 shrink-0">
+          <button
+            type="button"
+            onClick={() => {
+              soundService.playClick();
+              setIsPaused(true);
+            }}
+            disabled={gameState.phase === 'finished'}
+            aria-label="Pause Ludo match"
+            className="min-h-[40px] min-w-[40px] inline-flex items-center justify-center rounded-xl text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-35 cursor-pointer"
+          >
+            <Pause size={16} />
+          </button>
+          <button
+            type="button"
+            onClick={handleRematch}
+            aria-label="Restart Ludo match"
+            className="min-h-[40px] min-w-[40px] inline-flex items-center justify-center rounded-xl text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+          >
+            <RotateCcw size={16} />
+          </button>
+        </div>
+      </header>
+
+      {/* Stable Symmetric Player VS Nameplates */}
+      <div className="shrink-0 py-2 bg-white/70 dark:bg-[#0d1424]/70 border-b border-slate-200/70 dark:border-slate-800/70">
+        <MatchPlayersBar
+          players={gameState.players.map((p) => {
+            const goalProgress = getGoalProgress(gameState.format);
+            const homeCount = p.pieces.filter((pc) => pc.progress === goalProgress).length;
+            const isTurn = gameState.phase !== 'finished' && p.seatIndex === gameState.currentTurnIndex;
+            const avatarKey: AvatarKey =
+              p.botIdentity?.avatarKey ?? (p.seatIndex === 0 ? profile.avatarKey : 'sapphire_rook');
+            const colorHex =
+              p.color === 'red'
+                ? '#e11d48'
+                : p.color === 'green'
+                  ? '#16a34a'
+                  : p.color === 'yellow'
+                    ? '#eab308'
+                    : p.color === 'purple'
+                      ? '#9333ea'
+                      : p.color === 'orange'
+                        ? '#ea580c'
+                        : '#2563eb';
+            return {
+              id: p.seatIndex,
+              name: p.name,
+              avatarKey,
+              countryCode: p.seatIndex === 0 && !p.isBot ? profile.countryCode : undefined,
+              isBot: p.isBot,
+              isActiveTurn: isTurn,
+              accentHex: colorHex,
+              subtitle: isTurn ? `Active · Home ${homeCount}/4` : `Home ${homeCount}/4`,
+            };
+          })}
+        />
+      </div>
+
+      {/* Auto-Fit Square Board Container */}
+      <div className="flex-1 min-h-0 flex items-center justify-center p-2 sm:p-4">
+        <div className="w-[min(94vw,54dvh)] sm:w-[min(86vw,60dvh)] lg:w-[min(68vw,66dvh)] aspect-square">
+          <LudoBoard
+            state={gameState}
+            isHumanTurn={isHumanTurn}
+            onSelectPiece={executeMove}
+          />
+        </div>
+      </div>
+
+      {/* Bottom Thumb-Zone Dice & Turn Dock */}
+      <div className="shrink-0 px-4 py-2.5 bg-white/95 dark:bg-[#0d1424]/95 border-t border-slate-200/80 dark:border-slate-800/80 flex items-center justify-between gap-4 max-w-2xl w-full mx-auto sm:rounded-t-2xl">
+        <div className="min-w-0 flex-1">
+          <p className="text-xs font-bold text-slate-900 dark:text-slate-100 truncate">
+            {activePlayer.name.replace(/\s+Bot$/i, '')}
+          </p>
+          <p className="text-xs text-slate-600 dark:text-slate-400 line-clamp-2">
+            {gameState.lastActionSummary}
+          </p>
+        </div>
+
+        <div className="shrink-0 flex items-center gap-3">
+          <span className="hidden sm:inline text-xs font-medium text-slate-500 dark:text-slate-400">
+            {isHumanTurn && gameState.phase === 'awaiting_roll'
+              ? 'Tap Dice'
+              : gameState.phase === 'awaiting_move'
+                ? 'Tap Pawn'
+                : 'Thinking...'}
+          </span>
+          <LudoDice
+            value={gameState.diceValue}
+            rolling={rolling}
+            canRoll={isHumanTurn && gameState.phase === 'awaiting_roll'}
+            activeColor={activePlayer.color}
+            onRoll={executeRoll}
+          />
+        </div>
+      </div>
+
+      {/* Match Result Overlay */}
+      {gameState.phase === 'finished' && winner && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="ludo-result-title"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/70 backdrop-blur-sm p-4"
+        >
+          <div className="max-w-sm w-full rounded-2xl bg-white dark:bg-[#11192a] border border-slate-200 dark:border-slate-800 p-6 text-center shadow-2xl space-y-5">
+            <WinCelebration
+              isVictory={gameState.winnerSeatIndex === 0 || config.mode === 'pass_and_play'}
+              subtitleBadge={
+                gameState.winnerSeatIndex === 0 && config.mode === 'offline_ai'
+                  ? 'Victory Celebration'
+                  : undefined
+              }
+            />
+
+            <div>
+              <h2 id="ludo-result-title" className="text-2xl font-bold">
+                {winner.name.replace(/\s+Bot$/i, '')} Wins!
+              </h2>
+              <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">
+                All 4 pawns safely reached the Center Goal.
+              </p>
+            </div>
+
+            <div className="grid grid-cols-2 gap-3 text-left p-3 rounded-xl bg-slate-100 dark:bg-slate-900/70 text-xs tabular-nums">
+              <div>
+                <p className="text-slate-500">Turns</p>
+                <p className="font-bold text-sm">{gameState.turnCount}</p>
+              </div>
+              <div>
+                <p className="text-slate-500">Captures</p>
+                <p className="font-bold text-sm">{winner.capturesMade}</p>
+              </div>
+            </div>
+
+            {newlyUnlockedIds.length > 0 && (
+              <div className="p-3 rounded-xl bg-amber-500/10 border border-amber-500/30 text-xs text-amber-700 dark:text-amber-300 text-left">
+                <p className="font-semibold">
+                  Achievement{newlyUnlockedIds.length > 1 ? 's' : ''} Unlocked:
+                </p>
+                <ul className="mt-1 list-disc list-inside">
+                  {newlyUnlockedIds.map((id) => (
+                    <li key={id}>
+                      {ACHIEVEMENT_CATALOG.find((a) => a.id === id)?.title ?? id}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+              <Button variant="secondary" fullWidth onClick={onExit}>
+                Lobby
+              </Button>
+              <Button variant="primary" fullWidth onClick={handleRematch}>
+                Rematch
+              </Button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      <GamePauseModal
+        isOpen={isPaused && gameState.phase !== 'finished'}
+        gameId="ludo"
+        matchSubtitle={`Ludo · ${config.format.toUpperCase()} · ${config.mode === 'offline_ai' ? `vs AI (${config.aiDifficulty})` : 'Pass & Play'}`}
+        onResume={() => setIsPaused(false)}
+        onRestart={handleRematch}
+        onExit={onExit}
+      />
+
+      {gameState.phase !== 'finished' && !isPaused && (
+        <MatchChatBox
+          resetKey={gameState.startedAt}
+          currentUserId={profile.playerId}
+          currentUserName={
+            config.mode === 'pass_and_play'
+              ? activePlayer.name
+              : profile.displayName
+          }
+          currentAvatarKey={profile.avatarKey}
+          positionClass="bottom-[88px] right-3 sm:bottom-5 sm:right-5"
+        />
+      )}
+    </div>
+  );
+}

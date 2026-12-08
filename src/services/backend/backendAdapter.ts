@@ -1,0 +1,821 @@
+import type {
+  AdFreePlanId,
+  AiDifficulty,
+  AvatarKey,
+  FriendEntry,
+  GameId,
+  LeaderboardResponse,
+  OnlineAvailabilityStatus,
+  PlayerProfile,
+  SyncQueueItem,
+  WalletSnapshot,
+} from '../../shared/types/domain';
+import type {
+  MatchmakingTicketStatus,
+  OnlineGameAction,
+  OnlineRoomSnapshot,
+} from '../../shared/types/multiplayer';
+import type {
+  ApiResponse,
+  CreatePrivateRoomRequest,
+  JoinMatchmakingRequest,
+  PrivateRoomSummary,
+} from '../../../workers/shared-contracts';
+import { socialAuthProvider } from '../auth/socialAuthProvider';
+
+export interface BackendSessionUser {
+  userId: string;
+  email: string | null;
+  username: string;
+  displayName: string;
+  avatarKey: AvatarKey;
+  countryCode: string;
+  isGuest: boolean;
+  exp: number;
+}
+
+const OFFLINE_WALLET_FALLBACK: WalletSnapshot = {
+  isConnectedToAuthority: false,
+  authoritativeBalance: null,
+  totalEarned: null,
+  totalSpent: null,
+  dailyAdClaimsUsed: 0,
+  dailyAdClaimsLimit: 5,
+  lastDailyClaimAt: null,
+  canClaimDaily: false,
+  nextDailyClaimAt: null,
+  adFreeUntil: null,
+  trialClaimed: false,
+  referralCode: null,
+  referralCount: 0,
+  lastUsernameChangedAt: null,
+  nextUsernameChangeAt: null,
+  transactions: [],
+};
+
+export interface IBackendAdapter {
+  readonly isConnected: boolean;
+  readonly environmentLabel: string;
+  getSessionToken(): string | null;
+  getSessionUser(): BackendSessionUser | null;
+  getCachedWallet(): WalletSnapshot | null;
+  onSessionChange(listener: (user: BackendSessionUser | null, token: string | null) => void): () => void;
+  onWalletChange(listener: (wallet: WalletSnapshot | null) => void): () => void;
+  ensureOnlineSession(
+    profile: PlayerProfile,
+  ): Promise<ApiResponse<{ token: string; user: BackendSessionUser; wallet?: WalletSnapshot }>>;
+  registerAccount(input: {
+    email: string;
+    password: string;
+    displayName?: string;
+    username?: string;
+    avatarKey?: AvatarKey;
+    countryCode?: string;
+  }): Promise<ApiResponse<{ token: string; user: BackendSessionUser; wallet?: WalletSnapshot }>>;
+  loginAccount(input: {
+    email: string;
+    password: string;
+  }): Promise<ApiResponse<{ token: string; user: BackendSessionUser; wallet?: WalletSnapshot }>>;
+  loginWithGoogleToken(input: {
+    idToken: string;
+    avatarKey?: AvatarKey;
+    countryCode?: string;
+  }): Promise<
+    ApiResponse<{
+      token: string;
+      user: BackendSessionUser;
+      wallet?: WalletSnapshot;
+      isNewAccount?: boolean;
+    }>
+  >;
+  logoutAccount(): Promise<void>;
+  requestPasswordReset(email: string): Promise<
+    ApiResponse<{
+      email: string;
+      deliveryMode: 'email' | 'local_preview';
+      expiresInMinutes: number;
+      previewCode?: string;
+    }>
+  >;
+  confirmPasswordReset(input: {
+    email: string;
+    resetCode: string;
+    newPassword: string;
+  }): Promise<ApiResponse<{ token: string; user: BackendSessionUser; wallet?: WalletSnapshot }>>;
+  getOnlineAvailability(gameId?: GameId): Promise<OnlineAvailabilityStatus>;
+  getLeaderboard(gameId?: GameId | 'all'): Promise<ApiResponse<LeaderboardResponse>>;
+  getAuthoritativeWallet(): Promise<WalletSnapshot>;
+  claimDailyReward(): Promise<ApiResponse<WalletSnapshot>>;
+  claimRewardedAd(adSessionId: string): Promise<ApiResponse<WalletSnapshot>>;
+  claimAiBotWin(matchId: string, gameId: GameId): Promise<ApiResponse<WalletSnapshot>>;
+  purchaseAdFreePlan(planId: AdFreePlanId): Promise<ApiResponse<WalletSnapshot>>;
+  redeemReferralCode(
+    referralCode: string,
+  ): Promise<ApiResponse<{ wallet: WalletSnapshot; referrerRewarded: boolean }>>;
+  updateServerProfileWithCoins(patch: {
+    displayName?: string;
+    username?: string;
+    avatarKey?: AvatarKey;
+    countryCode?: string;
+  }): Promise<ApiResponse<{ token: string; user: BackendSessionUser; wallet: WalletSnapshot }>>;
+  joinMatchmaking(req: JoinMatchmakingRequest): Promise<ApiResponse<{ ticketId: string; status: MatchmakingTicketStatus }>>;
+  getMatchmakingStatus(ticketId: string): Promise<ApiResponse<MatchmakingTicketStatus>>;
+  leaveMatchmaking(ticketId?: string): Promise<ApiResponse<null>>;
+  acceptBotFallback(ticketId: string, aiDifficulty?: AiDifficulty): Promise<ApiResponse<OnlineRoomSnapshot>>;
+  createPrivateRoom(req: CreatePrivateRoomRequest): Promise<ApiResponse<PrivateRoomSummary & { room: OnlineRoomSnapshot }>>;
+  joinPrivateRoomByCode(roomCode: string): Promise<ApiResponse<OnlineRoomSnapshot>>;
+  getRoomSnapshot(roomId: string): Promise<ApiResponse<OnlineRoomSnapshot>>;
+  setRoomReady(roomId: string, ready: boolean): Promise<ApiResponse<OnlineRoomSnapshot>>;
+  startPrivateRoom(roomId: string): Promise<ApiResponse<OnlineRoomSnapshot>>;
+  leaveRoom(roomId: string): Promise<ApiResponse<OnlineRoomSnapshot>>;
+  requestRematch(roomId: string): Promise<ApiResponse<OnlineRoomSnapshot>>;
+  performRoomAction(roomId: string, action: OnlineGameAction): Promise<ApiResponse<OnlineRoomSnapshot>>;
+  getFriends(): Promise<ApiResponse<FriendEntry[]>>;
+  addFriend(query: string): Promise<ApiResponse<FriendEntry>>;
+  removeFriend(friendId: string): Promise<ApiResponse<FriendEntry[]>>;
+  syncOfflineEvents(events: SyncQueueItem[]): Promise<ApiResponse<{ acceptedIds: string[] }>>;
+  deleteCloudAccount(): Promise<ApiResponse<null>>;
+}
+
+class HttpBackendAdapter implements IBackendAdapter {
+  private sessionToken: string | null = null;
+  private currentUser: BackendSessionUser | null = null;
+  private cachedWallet: WalletSnapshot | null = null;
+  private reachabilityConfirmed = typeof window !== 'undefined';
+  private listeners = new Set<(user: BackendSessionUser | null, token: string | null) => void>();
+  private walletListeners = new Set<(wallet: WalletSnapshot | null) => void>();
+
+  get isConnected(): boolean {
+    return this.reachabilityConfirmed;
+  }
+
+  get environmentLabel(): string {
+    if (!this.reachabilityConfirmed) {
+      return 'Offline Local Mode (Server Unreachable)';
+    }
+    return this.currentUser && !this.currentUser.isGuest
+      ? `Cloud Connected (${this.currentUser.email ?? this.currentUser.username})`
+      : 'Live Server Connected (Online Multiplayer Active)';
+  }
+
+  getSessionToken(): string | null {
+    return this.sessionToken;
+  }
+
+  getSessionUser(): BackendSessionUser | null {
+    return this.currentUser;
+  }
+
+  getCachedWallet(): WalletSnapshot | null {
+    return this.cachedWallet;
+  }
+
+  onSessionChange(
+    listener: (user: BackendSessionUser | null, token: string | null) => void,
+  ): () => void {
+    this.listeners.add(listener);
+    return () => {
+      this.listeners.delete(listener);
+    };
+  }
+
+  onWalletChange(listener: (wallet: WalletSnapshot | null) => void): () => void {
+    this.walletListeners.add(listener);
+    return () => {
+      this.walletListeners.delete(listener);
+    };
+  }
+
+  private setSession(user: BackendSessionUser | null, token: string | null): void {
+    this.currentUser = user;
+    this.sessionToken = token;
+    for (const listener of this.listeners) {
+      listener(user, token);
+    }
+  }
+
+  private setWallet(wallet: WalletSnapshot | null): void {
+    this.cachedWallet = wallet;
+    for (const listener of this.walletListeners) {
+      listener(wallet);
+    }
+  }
+
+  private async requestJson<T>(
+    url: string,
+    options: RequestInit = {},
+    withAuth = true,
+  ): Promise<ApiResponse<T>> {
+    try {
+      const headers = new Headers(options.headers);
+      if (!headers.has('X-Requested-With')) {
+        headers.set('X-Requested-With', 'BoardVerse');
+      }
+      if (options.body && !headers.has('Content-Type')) {
+        headers.set('Content-Type', 'application/json');
+      }
+      if (withAuth && this.sessionToken) {
+        headers.set('Authorization', `Bearer ${this.sessionToken}`);
+      }
+
+      const res = await fetch(url, {
+        ...options,
+        headers,
+        credentials: 'same-origin',
+      });
+      this.reachabilityConfirmed = true;
+      const body = (await res.json()) as ApiResponse<T>;
+      return body;
+    } catch {
+      this.reachabilityConfirmed = false;
+      return {
+        ok: false,
+        error: {
+          code: 'NETWORK_UNREACHABLE',
+          message: 'Unable to reach BoardVerse multiplayer server. Offline AI & Pass-and-Play remain ready.',
+        },
+      };
+    }
+  }
+
+  async ensureOnlineSession(
+    profile: PlayerProfile,
+  ): Promise<ApiResponse<{ token: string; user: BackendSessionUser; wallet?: WalletSnapshot }>> {
+    if (this.sessionToken && this.currentUser && this.currentUser.exp > Date.now() + 60_000) {
+      if (!this.cachedWallet) {
+        await this.getAuthoritativeWallet();
+      }
+      return {
+        ok: true,
+        data: {
+          token: this.sessionToken,
+          user: this.currentUser,
+          wallet: this.cachedWallet ?? undefined,
+        },
+      };
+    }
+
+    // 1. Try restoring an existing HttpOnly cookie session first
+    const meRes = await this.requestJson<{
+      token: string;
+      user: BackendSessionUser;
+      wallet?: WalletSnapshot;
+    }>('/api/auth/me', { method: 'GET' }, false);
+
+    if (meRes.ok && meRes.data?.user && meRes.data.token) {
+      const isMatchingUser =
+        !meRes.data.user.isGuest || meRes.data.user.userId === profile.playerId;
+      if (isMatchingUser) {
+        this.setSession(meRes.data.user, meRes.data.token);
+        if (meRes.data.wallet) {
+          this.setWallet(meRes.data.wallet);
+        }
+        return meRes;
+      }
+    }
+
+    // 2. If signed in via Google Firebase Auth, silently exchange fresh ID token
+    if (profile.accountType === 'cloud_authenticated' && socialAuthProvider.isConfigured()) {
+      const googleIdToken = await socialAuthProvider.getActiveGoogleIdToken();
+      if (googleIdToken) {
+        const googleRes = await this.loginWithGoogleToken({
+          idToken: googleIdToken,
+          avatarKey: profile.avatarKey,
+          countryCode: profile.countryCode,
+        });
+        if (googleRes.ok && googleRes.data) {
+          return googleRes;
+        }
+      }
+    }
+
+    const res = await this.requestJson<{
+      token: string;
+      user: BackendSessionUser;
+      wallet?: WalletSnapshot;
+    }>(
+      '/api/auth/guest',
+      {
+        method: 'POST',
+        body: JSON.stringify({
+          playerId: profile.playerId,
+          displayName: profile.displayName,
+          username: profile.username,
+          avatarKey: profile.avatarKey,
+          countryCode: profile.countryCode ?? 'GLOBAL',
+        }),
+      },
+      false,
+    );
+
+    if (res.ok && res.data) {
+      this.setSession(res.data.user, res.data.token);
+      if (res.data.wallet) {
+        this.setWallet(res.data.wallet);
+      }
+    }
+    return res;
+  }
+
+  async registerAccount(input: {
+    email: string;
+    password: string;
+    displayName?: string;
+    username?: string;
+    avatarKey?: AvatarKey;
+    countryCode?: string;
+  }): Promise<ApiResponse<{ token: string; user: BackendSessionUser; wallet?: WalletSnapshot }>> {
+    const res = await this.requestJson<{
+      token: string;
+      user: BackendSessionUser;
+      wallet?: WalletSnapshot;
+    }>(
+      '/api/auth/register',
+      {
+        method: 'POST',
+        body: JSON.stringify(input),
+      },
+      false,
+    );
+    if (res.ok && res.data) {
+      this.setSession(res.data.user, res.data.token);
+      if (res.data.wallet) {
+        this.setWallet(res.data.wallet);
+      }
+    }
+    return res;
+  }
+
+  async loginAccount(input: {
+    email: string;
+    password: string;
+  }): Promise<ApiResponse<{ token: string; user: BackendSessionUser; wallet?: WalletSnapshot }>> {
+    const res = await this.requestJson<{
+      token: string;
+      user: BackendSessionUser;
+      wallet?: WalletSnapshot;
+    }>(
+      '/api/auth/login',
+      {
+        method: 'POST',
+        body: JSON.stringify(input),
+      },
+      false,
+    );
+    if (res.ok && res.data) {
+      this.setSession(res.data.user, res.data.token);
+      if (res.data.wallet) {
+        this.setWallet(res.data.wallet);
+      }
+    }
+    return res;
+  }
+
+  async loginWithGoogleToken(input: {
+    idToken: string;
+    avatarKey?: AvatarKey;
+    countryCode?: string;
+  }): Promise<
+    ApiResponse<{
+      token: string;
+      user: BackendSessionUser;
+      wallet?: WalletSnapshot;
+      isNewAccount?: boolean;
+    }>
+  > {
+    const res = await this.requestJson<{
+      token: string;
+      user: BackendSessionUser;
+      wallet?: WalletSnapshot;
+      isNewAccount?: boolean;
+    }>(
+      '/api/auth/google',
+      {
+        method: 'POST',
+        body: JSON.stringify(input),
+      },
+      false,
+    );
+    if (res.ok && res.data) {
+      this.setSession(res.data.user, res.data.token);
+      if (res.data.wallet) {
+        this.setWallet(res.data.wallet);
+      }
+    }
+    return res;
+  }
+
+  async logoutAccount(): Promise<void> {
+    await this.requestJson('/api/auth/logout', { method: 'POST' }, true);
+    this.setSession(null, null);
+    this.setWallet(null);
+  }
+
+  async requestPasswordReset(email: string): Promise<
+    ApiResponse<{
+      email: string;
+      deliveryMode: 'email' | 'local_preview';
+      expiresInMinutes: number;
+      previewCode?: string;
+    }>
+  > {
+    return this.requestJson(
+      '/api/auth/forgot-password',
+      {
+        method: 'POST',
+        body: JSON.stringify({ email }),
+      },
+      false,
+    );
+  }
+
+  async confirmPasswordReset(input: {
+    email: string;
+    resetCode: string;
+    newPassword: string;
+  }): Promise<ApiResponse<{ token: string; user: BackendSessionUser; wallet?: WalletSnapshot }>> {
+    const res = await this.requestJson<{
+      token: string;
+      user: BackendSessionUser;
+      wallet?: WalletSnapshot;
+    }>(
+      '/api/auth/reset-password',
+      {
+        method: 'POST',
+        body: JSON.stringify(input),
+      },
+      false,
+    );
+    if (res.ok && res.data) {
+      this.setSession(res.data.user, res.data.token);
+      if (res.data.wallet) {
+        this.setWallet(res.data.wallet);
+      }
+    }
+    return res;
+  }
+
+  async getOnlineAvailability(gameId?: GameId): Promise<OnlineAvailabilityStatus> {
+    const query = gameId ? `?gameId=${encodeURIComponent(gameId)}` : '';
+    const res = await this.requestJson<OnlineAvailabilityStatus>(
+      `/api/online/availability${query}`,
+      { method: 'GET' },
+      false,
+    );
+    if (res.ok && res.data) {
+      return res.data;
+    }
+    return {
+      isBackendConnected: false,
+      activeOnlinePlayers: null,
+      statusText: 'Server unavailable — offline modes active',
+    };
+  }
+
+  async getLeaderboard(gameId: GameId | 'all' = 'all'): Promise<ApiResponse<LeaderboardResponse>> {
+    const query = `?gameId=${encodeURIComponent(gameId)}`;
+    return this.requestJson<LeaderboardResponse>(
+      `/api/leaderboard${query}`,
+      { method: 'GET' },
+      true,
+    );
+  }
+
+  async getAuthoritativeWallet(): Promise<WalletSnapshot> {
+    if (!this.sessionToken) {
+      return OFFLINE_WALLET_FALLBACK;
+    }
+
+    const res = await this.requestJson<WalletSnapshot>('/api/wallet', { method: 'GET' }, true);
+    if (res.ok && res.data) {
+      this.setWallet(res.data);
+      return res.data;
+    }
+    return OFFLINE_WALLET_FALLBACK;
+  }
+
+  async claimDailyReward(): Promise<ApiResponse<WalletSnapshot>> {
+    const res = await this.requestJson<WalletSnapshot>(
+      '/api/wallet/daily-claim',
+      { method: 'POST' },
+      true,
+    );
+    if (res.ok && res.data) {
+      this.setWallet(res.data);
+    }
+    return res;
+  }
+
+  async claimRewardedAd(adSessionId: string): Promise<ApiResponse<WalletSnapshot>> {
+    const res = await this.requestJson<WalletSnapshot>(
+      '/api/wallet/ad-reward',
+      {
+        method: 'POST',
+        body: JSON.stringify({ adSessionId }),
+      },
+      true,
+    );
+    if (res.ok && res.data) {
+      this.setWallet(res.data);
+    }
+    return res;
+  }
+
+  async claimAiBotWin(matchId: string, gameId: GameId): Promise<ApiResponse<WalletSnapshot>> {
+    if (!this.sessionToken) {
+      return {
+        ok: false,
+        error: { code: 'NO_SESSION', message: 'Offline session without server connection.' },
+      };
+    }
+    const res = await this.requestJson<WalletSnapshot>(
+      '/api/wallet/ai-win',
+      {
+        method: 'POST',
+        body: JSON.stringify({ matchId, gameId }),
+      },
+      true,
+    );
+    if (res.ok && res.data) {
+      this.setWallet(res.data);
+    }
+    return res;
+  }
+
+  async purchaseAdFreePlan(planId: AdFreePlanId): Promise<ApiResponse<WalletSnapshot>> {
+    const res = await this.requestJson<WalletSnapshot>(
+      '/api/wallet/subscribe',
+      {
+        method: 'POST',
+        body: JSON.stringify({ planId }),
+      },
+      true,
+    );
+    if (res.ok && res.data) {
+      this.setWallet(res.data);
+    }
+    return res;
+  }
+
+  async redeemReferralCode(
+    referralCode: string,
+  ): Promise<ApiResponse<{ wallet: WalletSnapshot; referrerRewarded: boolean }>> {
+    const res = await this.requestJson<{ wallet: WalletSnapshot; referrerRewarded: boolean }>(
+      '/api/wallet/referral/redeem',
+      {
+        method: 'POST',
+        body: JSON.stringify({ referralCode }),
+      },
+      true,
+    );
+    if (res.ok && res.data) {
+      this.setWallet(res.data.wallet);
+    }
+    return res;
+  }
+
+  async updateServerProfileWithCoins(patch: {
+    displayName?: string;
+    username?: string;
+    avatarKey?: AvatarKey;
+    countryCode?: string;
+  }): Promise<ApiResponse<{ token: string; user: BackendSessionUser; wallet: WalletSnapshot }>> {
+    const res = await this.requestJson<{
+      token: string;
+      user: BackendSessionUser;
+      wallet: WalletSnapshot;
+    }>(
+      '/api/profile/update',
+      {
+        method: 'POST',
+        body: JSON.stringify(patch),
+      },
+      true,
+    );
+    if (res.ok && res.data) {
+      this.setSession(res.data.user, res.data.token);
+      this.setWallet(res.data.wallet);
+    }
+    return res;
+  }
+
+  async joinMatchmaking(
+    req: JoinMatchmakingRequest,
+  ): Promise<ApiResponse<{ ticketId: string; status: MatchmakingTicketStatus }>> {
+    const res = await this.requestJson<MatchmakingTicketStatus>(
+      '/api/matchmaking/join',
+      {
+        method: 'POST',
+        body: JSON.stringify(req),
+      },
+      true,
+    );
+    if (!res.ok || !res.data) {
+      return { ok: false, error: res.error };
+    }
+    void this.getAuthoritativeWallet();
+    return {
+      ok: true,
+      data: { ticketId: res.data.ticketId, status: res.data },
+    };
+  }
+
+  async getMatchmakingStatus(ticketId: string): Promise<ApiResponse<MatchmakingTicketStatus>> {
+    return this.requestJson<MatchmakingTicketStatus>(
+      `/api/matchmaking/${encodeURIComponent(ticketId)}`,
+      { method: 'GET' },
+      true,
+    );
+  }
+
+  async leaveMatchmaking(ticketId?: string): Promise<ApiResponse<null>> {
+    const res = await this.requestJson<null>(
+      '/api/matchmaking/leave',
+      {
+        method: 'POST',
+        body: JSON.stringify({ ticketId }),
+      },
+      true,
+    );
+    if (res.ok) {
+      void this.getAuthoritativeWallet();
+    }
+    return res;
+  }
+
+  async acceptBotFallback(
+    ticketId: string,
+    aiDifficulty?: AiDifficulty,
+  ): Promise<ApiResponse<OnlineRoomSnapshot>> {
+    return this.requestJson<OnlineRoomSnapshot>(
+      '/api/matchmaking/bot-fallback',
+      {
+        method: 'POST',
+        body: JSON.stringify({ ticketId, aiDifficulty }),
+      },
+      true,
+    );
+  }
+
+  async createPrivateRoom(
+    req: CreatePrivateRoomRequest,
+  ): Promise<ApiResponse<PrivateRoomSummary & { room: OnlineRoomSnapshot }>> {
+    const res = await this.requestJson<OnlineRoomSnapshot>(
+      '/api/rooms',
+      {
+        method: 'POST',
+        body: JSON.stringify(req),
+      },
+      true,
+    );
+    if (!res.ok || !res.data) {
+      return { ok: false, error: res.error };
+    }
+    const room = res.data;
+    return {
+      ok: true,
+      data: {
+        roomId: room.roomId,
+        roomCode: room.roomCode ?? '',
+        gameId: room.gameId,
+        matchFormat: room.matchFormat,
+        hostUserId: room.hostUserId,
+        status: room.status === 'active' || room.status === 'finished' ? 'active' : room.status,
+        maxPlayers: room.maxPlayers,
+        expiresAt: room.expiresAt,
+        room,
+      },
+    };
+  }
+
+  async joinPrivateRoomByCode(roomCode: string): Promise<ApiResponse<OnlineRoomSnapshot>> {
+    return this.requestJson<OnlineRoomSnapshot>(
+      '/api/rooms/join',
+      {
+        method: 'POST',
+        body: JSON.stringify({ roomCode }),
+      },
+      true,
+    );
+  }
+
+  async getRoomSnapshot(roomId: string): Promise<ApiResponse<OnlineRoomSnapshot>> {
+    return this.requestJson<OnlineRoomSnapshot>(
+      `/api/rooms/${encodeURIComponent(roomId)}`,
+      { method: 'GET' },
+      true,
+    );
+  }
+
+  async setRoomReady(roomId: string, ready: boolean): Promise<ApiResponse<OnlineRoomSnapshot>> {
+    return this.requestJson<OnlineRoomSnapshot>(
+      `/api/rooms/${encodeURIComponent(roomId)}/ready`,
+      {
+        method: 'POST',
+        body: JSON.stringify({ ready }),
+      },
+      true,
+    );
+  }
+
+  async startPrivateRoom(roomId: string): Promise<ApiResponse<OnlineRoomSnapshot>> {
+    return this.requestJson<OnlineRoomSnapshot>(
+      `/api/rooms/${encodeURIComponent(roomId)}/start`,
+      { method: 'POST' },
+      true,
+    );
+  }
+
+  async leaveRoom(roomId: string): Promise<ApiResponse<OnlineRoomSnapshot>> {
+    return this.requestJson<OnlineRoomSnapshot>(
+      `/api/rooms/${encodeURIComponent(roomId)}/leave`,
+      { method: 'POST' },
+      true,
+    );
+  }
+
+  async requestRematch(roomId: string): Promise<ApiResponse<OnlineRoomSnapshot>> {
+    return this.requestJson<OnlineRoomSnapshot>(
+      `/api/rooms/${encodeURIComponent(roomId)}/rematch`,
+      { method: 'POST' },
+      true,
+    );
+  }
+
+  async performRoomAction(
+    roomId: string,
+    action: OnlineGameAction,
+  ): Promise<ApiResponse<OnlineRoomSnapshot>> {
+    return this.requestJson<OnlineRoomSnapshot>(
+      `/api/rooms/${encodeURIComponent(roomId)}/action`,
+      {
+        method: 'POST',
+        body: JSON.stringify({ action }),
+      },
+      true,
+    );
+  }
+
+  async getFriends(): Promise<ApiResponse<FriendEntry[]>> {
+    return this.requestJson<FriendEntry[]>('/api/friends', { method: 'GET' }, true);
+  }
+
+  async addFriend(query: string): Promise<ApiResponse<FriendEntry>> {
+    return this.requestJson<FriendEntry>(
+      '/api/friends/add',
+      {
+        method: 'POST',
+        body: JSON.stringify({ query }),
+      },
+      true,
+    );
+  }
+
+  async removeFriend(friendId: string): Promise<ApiResponse<FriendEntry[]>> {
+    return this.requestJson<FriendEntry[]>(
+      `/api/friends/${encodeURIComponent(friendId)}`,
+      { method: 'DELETE' },
+      true,
+    );
+  }
+
+  async syncOfflineEvents(
+    events: SyncQueueItem[],
+  ): Promise<ApiResponse<{ acceptedIds: string[] }>> {
+    if (!this.sessionToken || !this.currentUser || this.currentUser.isGuest) {
+      return {
+        ok: false,
+        error: {
+          code: 'CLOUD_ACCOUNT_REQUIRED',
+          message: 'Sign in with a cloud account to sync offline progress to the server.',
+        },
+      };
+    }
+
+    return this.requestJson<{ acceptedIds: string[] }>(
+      '/api/sync/events',
+      {
+        method: 'POST',
+        body: JSON.stringify({ events }),
+      },
+      true,
+    );
+  }
+
+  async deleteCloudAccount(): Promise<ApiResponse<null>> {
+    if (!this.sessionToken) {
+      return {
+        ok: false,
+        error: { code: 'UNAUTHORIZED', message: 'No active cloud session.' },
+      };
+    }
+    const res = await this.requestJson<null>('/api/account', { method: 'DELETE' }, true);
+    if (res.ok) {
+      this.setSession(null, null);
+      this.setWallet(null);
+    }
+    return res;
+  }
+}
+
+export const backendAdapter: IBackendAdapter = new HttpBackendAdapter();

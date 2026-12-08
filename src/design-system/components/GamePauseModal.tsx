@@ -1,0 +1,157 @@
+import { useState } from 'react';
+import {
+  BookOpen,
+  LogOut,
+  Pause,
+  Play,
+  RotateCcw,
+  Volume2,
+  VolumeX,
+} from 'lucide-react';
+import { soundService } from '../../services/audio/soundService';
+import type { GameId } from '../../shared/types/domain';
+import { Button } from './Button';
+
+interface GamePauseModalProps {
+  isOpen: boolean;
+  gameId: GameId;
+  matchSubtitle: string;
+  onResume: () => void;
+  onRestart: () => void;
+  onExit: () => void;
+}
+
+const GAME_RULES_TIP: Record<GameId, readonly string[]> = {
+  ludo: [
+    'Roll a 6 to deploy a pawn from base.',
+    'Rolling 6, capturing an opponent, or reaching Home grants a bonus roll.',
+    'Rolling three 6s in a row forfeits the third roll.',
+    'Start and Star squares keep all pawns safe from capture.',
+  ],
+  chess: [
+    'Standard FIDE rules apply including castling, en passant, and promotion.',
+    'You can undo moves during offline matches via the top bar.',
+    'All timers and AI thinking pause while this menu is open.',
+  ],
+  carrom: [
+    'Slide the striker along your baseline, drag to aim, and release to strike.',
+    'Pocket all of your assigned color coins plus cover the Red Queen (+3).',
+    'Pocketing the striker returns one pocketed coin as a foul penalty.',
+  ],
+  connect4: [
+    'Tap any column to drop your disc to the lowest open slot.',
+    'Connect 4 discs horizontally, vertically, or diagonally to win.',
+    'Use Undo anytime to test an alternate line against AI.',
+  ],
+};
+
+export function GamePauseModal({
+  isOpen,
+  gameId,
+  matchSubtitle,
+  onResume,
+  onRestart,
+  onExit,
+}: GamePauseModalProps) {
+  const [soundOn, setSoundOn] = useState<boolean>(() => soundService.isSoundEnabled());
+  const [showRules, setShowRules] = useState(false);
+
+  if (!isOpen) return null;
+
+  const toggleSound = () => {
+    const next = !soundOn;
+    soundService.configure({ soundEnabled: next });
+    setSoundOn(next);
+    if (next) soundService.playClick();
+  };
+
+  return (
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="pause-modal-title"
+      className="fixed inset-0 z-50 bg-slate-950/70 backdrop-blur-sm flex items-center justify-center p-4"
+    >
+      <div className="w-full max-w-sm rounded-2xl bg-white dark:bg-[#11192a] border border-slate-200 dark:border-slate-800 p-5 sm:p-6 shadow-2xl space-y-4">
+        <div className="flex items-center gap-3">
+          <span className="w-10 h-10 rounded-xl bg-blue-500/12 text-blue-600 dark:text-blue-400 flex items-center justify-center shrink-0">
+            <Pause size={20} />
+          </span>
+          <div className="min-w-0">
+            <h2 id="pause-modal-title" className="text-lg font-bold text-slate-900 dark:text-slate-100">
+              Match Paused
+            </h2>
+            <p className="text-xs text-slate-500 dark:text-slate-400 truncate">
+              {matchSubtitle}
+            </p>
+          </div>
+        </div>
+
+        <div className="space-y-2">
+          <Button variant="primary" fullWidth onClick={() => {
+            soundService.playClick();
+            onResume();
+          }}>
+            <Play size={15} fill="currentColor" />
+            Resume Match
+          </Button>
+
+          <div className="grid grid-cols-2 gap-2">
+            <Button variant="secondary" fullWidth size="sm" onClick={toggleSound}>
+              {soundOn ? <Volume2 size={14} /> : <VolumeX size={14} />}
+              {soundOn ? 'Sound: On' : 'Sound: Muted'}
+            </Button>
+            <Button
+              variant="secondary"
+              fullWidth
+              size="sm"
+              onClick={() => {
+                soundService.playClick();
+                setShowRules((prev) => !prev);
+              }}
+            >
+              <BookOpen size={14} />
+              {showRules ? 'Hide Rules' : 'Quick Rules'}
+            </Button>
+          </div>
+
+          {showRules && (
+            <ul className="p-3 rounded-xl bg-slate-50 dark:bg-slate-900/80 border border-slate-200 dark:border-slate-800 space-y-1.5 text-[11px] text-slate-600 dark:text-slate-300 list-disc list-inside">
+              {GAME_RULES_TIP[gameId].map((rule, idx) => (
+                <li key={idx}>{rule}</li>
+              ))}
+            </ul>
+          )}
+
+          <div className="grid grid-cols-2 gap-2 pt-1">
+            <Button
+              variant="secondary"
+              fullWidth
+              size="sm"
+              onClick={() => {
+                soundService.playClick();
+                onRestart();
+                onResume();
+              }}
+            >
+              <RotateCcw size={14} />
+              Restart
+            </Button>
+            <Button
+              variant="danger"
+              fullWidth
+              size="sm"
+              onClick={() => {
+                soundService.playClick();
+                onExit();
+              }}
+            >
+              <LogOut size={14} />
+              Exit Match
+            </Button>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}

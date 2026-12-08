@@ -1,0 +1,269 @@
+import { useEffect } from 'react';
+import { motion } from 'motion/react';
+import { Sparkles, User } from 'lucide-react';
+import { Button } from '../../design-system/components/Button';
+import { CountryFlag } from '../../design-system/components/CountryFlag';
+import { CraftVsCrest } from '../../design-system/components/GameCraftIcons';
+import { getGameById } from '../../shared/constants/games';
+import type { AiDifficulty, GameId } from '../../shared/types/domain';
+
+export interface MatchLaunchPayload {
+  gameId: GameId;
+  modeLabel: string;
+  formatLabel: string;
+  playerName: string;
+  playerCountryCode?: string;
+  opponentName: string;
+  opponentCountryCode?: string;
+  opponentIsBot: boolean;
+  aiDifficulty?: AiDifficulty;
+}
+
+interface MatchLaunchOverlayProps {
+  launch: MatchLaunchPayload;
+  reducedMotion: boolean;
+  onComplete: () => void;
+  onCancel?: () => void;
+}
+
+function LudoLaunchAnimation() {
+  const colors = ['#e11d48', '#16a34a', '#eab308', '#2563eb'];
+  return (
+    <div className="relative w-32 h-32 mx-auto flex items-center justify-center">
+      {/* 4 corner pawns */}
+      {colors.map((color, idx) => {
+        const angle = (idx * Math.PI) / 2 + Math.PI / 4;
+        const dx = Math.cos(angle) * 38;
+        const dy = Math.sin(angle) * 38;
+        return (
+          <motion.div
+            key={color}
+            initial={{ x: dx * 1.4, y: dy * 1.4, scale: 0.5, opacity: 0 }}
+            animate={{
+              x: [dx, dx * 0.72, dx],
+              y: [dy, dy * 0.72, dy],
+              scale: [0.95, 1.15, 1],
+              opacity: 1,
+            }}
+            transition={{
+              duration: 1.1,
+              repeat: Infinity,
+              delay: idx * 0.1,
+              ease: 'easeInOut',
+            }}
+            style={{ backgroundColor: color }}
+            className="absolute w-6 h-6 rounded-full border-2 border-white shadow-md"
+          />
+        );
+      })}
+      {/* Tumbling center die */}
+      <motion.div
+        animate={{ rotate: [0, 90, 180, 270, 360], scale: [1, 1.12, 1] }}
+        transition={{ duration: 1.2, repeat: Infinity, ease: 'easeInOut' }}
+        className="w-12 h-12 rounded-2xl bg-white border-2 border-slate-200 shadow-lg flex items-center justify-center relative z-10"
+      >
+        <div className="grid grid-cols-2 gap-1.5">
+          <span className="w-2 h-2 rounded-full bg-slate-800" />
+          <span className="w-2 h-2 rounded-full bg-slate-800" />
+          <span className="w-2 h-2 rounded-full bg-slate-800" />
+          <span className="w-2 h-2 rounded-full bg-slate-800" />
+        </div>
+      </motion.div>
+    </div>
+  );
+}
+
+function ChessLaunchAnimation() {
+  return (
+    <div className="relative w-32 h-32 mx-auto flex items-center justify-center">
+      {/* Mini 4x4 checkerboard */}
+      <div className="w-24 h-24 rounded-2xl overflow-hidden grid grid-cols-4 grid-rows-4 border-2 border-slate-300 shadow-md">
+        {Array.from({ length: 16 }).map((_, idx) => {
+          const r = Math.floor(idx / 4);
+          const c = idx % 4;
+          const dark = (r + c) % 2 === 1;
+          return (
+            <div
+              key={idx}
+              className={dark ? 'bg-slate-700' : 'bg-amber-50'}
+            />
+          );
+        })}
+      </div>
+      {/* Gliding Knight & King */}
+      <motion.div
+        animate={{ x: [-22, 14, -22], y: [10, -14, 10] }}
+        transition={{ duration: 1.2, repeat: Infinity, ease: 'easeInOut' }}
+        className="absolute text-3xl drop-shadow-md select-none text-white"
+      >
+        ♞
+      </motion.div>
+      <motion.div
+        animate={{ x: [20, -12, 20], y: [-12, 12, -12] }}
+        transition={{ duration: 1.2, repeat: Infinity, ease: 'easeInOut' }}
+        className="absolute text-3xl drop-shadow-md select-none text-amber-400"
+      >
+        ♔
+      </motion.div>
+    </div>
+  );
+}
+
+function CarromLaunchAnimation() {
+  return (
+    <div className="relative w-32 h-32 mx-auto rounded-3xl bg-amber-100 border-4 border-amber-800/80 shadow-md flex items-center justify-center overflow-hidden">
+      {/* Corner pockets */}
+      <span className="absolute top-1.5 left-1.5 w-3.5 h-3.5 rounded-full bg-slate-900" />
+      <span className="absolute top-1.5 right-1.5 w-3.5 h-3.5 rounded-full bg-slate-900" />
+      <span className="absolute bottom-1.5 left-1.5 w-3.5 h-3.5 rounded-full bg-slate-900" />
+      <span className="absolute bottom-1.5 right-1.5 w-3.5 h-3.5 rounded-full bg-slate-900" />
+
+      {/* Scatter coins around center Red Queen */}
+      <motion.span
+        animate={{ x: [0, -14, 0], y: [0, -10, 0] }}
+        transition={{ duration: 1.1, repeat: Infinity, ease: 'easeOut' }}
+        className="absolute w-4 h-4 rounded-full bg-amber-50 border border-amber-400 shadow-xs"
+      />
+      <motion.span
+        animate={{ x: [0, 14, 0], y: [0, -10, 0] }}
+        transition={{ duration: 1.1, repeat: Infinity, ease: 'easeOut' }}
+        className="absolute w-4 h-4 rounded-full bg-slate-800 border border-slate-600 shadow-xs"
+      />
+      <motion.span
+        animate={{ scale: [1, 1.18, 1] }}
+        transition={{ duration: 0.9, repeat: Infinity, ease: 'easeInOut' }}
+        className="relative z-10 w-5 h-5 rounded-full bg-rose-600 border-2 border-rose-200 shadow-sm"
+      />
+
+      {/* Striker break */}
+      <motion.span
+        animate={{ y: [36, 4, 36] }}
+        transition={{ duration: 1.1, repeat: Infinity, ease: 'easeInOut' }}
+        className="absolute w-6 h-6 rounded-full bg-sky-500 border-2 border-white shadow-md"
+      />
+    </div>
+  );
+}
+
+function Connect4LaunchAnimation() {
+  const drops = [
+    { col: 0, color: 'bg-rose-500', delay: 0 },
+    { col: 1, color: 'bg-amber-400', delay: 0.14 },
+    { col: 2, color: 'bg-rose-500', delay: 0.28 },
+    { col: 3, color: 'bg-amber-400', delay: 0.42 },
+  ];
+  return (
+    <div className="relative w-32 h-28 mx-auto rounded-2xl bg-blue-600 border-4 border-blue-700 p-2.5 shadow-md grid grid-cols-4 items-end gap-2 overflow-hidden">
+      {drops.map((d) => (
+        <div
+          key={d.col}
+          className="h-full flex flex-col justify-end items-center gap-1.5"
+        >
+          <motion.span
+            initial={{ y: -64, opacity: 0.4 }}
+            animate={{ y: [ -58, 0, -6, 0 ], opacity: 1 }}
+            transition={{
+              duration: 0.9,
+              repeat: Infinity,
+              repeatDelay: 0.4,
+              delay: d.delay,
+              ease: 'easeOut',
+            }}
+            className={`w-5 h-5 rounded-full ${d.color} border border-white/70 shadow-sm`}
+          />
+          <span className="w-5 h-5 rounded-full bg-white/90" />
+        </div>
+      ))}
+    </div>
+  );
+}
+
+export function MatchLaunchOverlay({
+  launch,
+  reducedMotion,
+  onComplete,
+  onCancel,
+}: MatchLaunchOverlayProps) {
+  const game = getGameById(launch.gameId);
+
+  useEffect(() => {
+    const delayMs = reducedMotion ? 120 : 920;
+    const timer = window.setTimeout(() => {
+      onComplete();
+    }, delayMs);
+    return () => window.clearTimeout(timer);
+  }, [onComplete, reducedMotion]);
+
+  return (
+    <div className="fixed inset-0 z-50 bg-[#f5f7fb] dark:bg-[#080e1a] flex items-center justify-center p-5">
+      <motion.div
+        initial={{ opacity: 0, scale: 0.96, y: 8 }}
+        animate={{ opacity: 1, scale: 1, y: 0 }}
+        transition={{ duration: 0.22, ease: 'easeOut' }}
+        className="w-full max-w-md rounded-3xl bg-white dark:bg-[#11192a] border border-slate-200 dark:border-slate-800 shadow-2xl game-card p-6 sm:p-7 text-center space-y-5"
+      >
+        <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-blue-500/10 text-blue-700 dark:text-blue-300 text-xs font-semibold">
+          <Sparkles size={13} />
+          <span>
+            0{game?.order ?? 1}. {game?.name ?? launch.gameId} · {launch.formatLabel}
+          </span>
+        </div>
+
+        {/* Game-specific animated board emblem */}
+        <div className="py-1">
+          {launch.gameId === 'ludo' && <LudoLaunchAnimation />}
+          {launch.gameId === 'chess' && <ChessLaunchAnimation />}
+          {launch.gameId === 'carrom' && <CarromLaunchAnimation />}
+          {launch.gameId === 'connect4' && <Connect4LaunchAnimation />}
+        </div>
+
+        {/* Matchup Pill */}
+        <div className="flex items-center justify-center gap-2.5 text-sm font-bold text-slate-900 dark:text-slate-100">
+          <span className="inline-flex items-center gap-1.5 truncate max-w-[42%]">
+            {launch.playerCountryCode ? (
+              <CountryFlag countryCode={launch.playerCountryCode} size="xs" />
+            ) : (
+              <User size={15} className="text-blue-500 shrink-0" />
+            )}
+            <span className="truncate">{launch.playerName}</span>
+          </span>
+          <CraftVsCrest size={32} className="shrink-0 drop-shadow-xs" />
+          <span className="inline-flex items-center gap-1.5 truncate max-w-[42%]">
+            {launch.opponentCountryCode ? (
+              <CountryFlag countryCode={launch.opponentCountryCode} size="xs" />
+            ) : (
+              <User size={15} className="text-emerald-500 shrink-0" />
+            )}
+            <span className="truncate">{launch.opponentName.replace(/\s+Bot$/i, '')}</span>
+          </span>
+        </div>
+
+        <div className="space-y-2">
+          <p className="text-xs text-slate-600 dark:text-slate-400">
+            Entering {launch.modeLabel}
+            {launch.aiDifficulty ? ` (${launch.aiDifficulty})` : ''}...
+          </p>
+          <div className="h-1.5 w-full rounded-full bg-slate-200 dark:bg-slate-800 overflow-hidden">
+            <motion.div
+              initial={{ width: '0%' }}
+              animate={{ width: '100%' }}
+              transition={{ duration: reducedMotion ? 0.1 : 0.88, ease: 'easeOut' }}
+              className="h-full rounded-full bg-blue-600"
+            />
+          </div>
+        </div>
+
+        <div className="flex items-center justify-center gap-2 pt-1">
+          <Button variant="secondary" size="sm" onClick={onComplete}>
+            Enter Arena Now
+          </Button>
+          {onCancel && (
+            <Button variant="ghost" size="sm" onClick={onCancel}>
+              Cancel
+            </Button>
+          )}
+        </div>
+      </motion.div>
+    </div>
+  );
+}

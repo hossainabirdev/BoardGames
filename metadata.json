@@ -1,0 +1,6 @@
+{
+  "name": "BoardVerse",
+  "description": "Premium multiplayer and offline board gaming platform featuring Ludo, Chess, Carrom, and Connect 4.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

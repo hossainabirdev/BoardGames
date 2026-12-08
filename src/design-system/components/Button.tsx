@@ -1,0 +1,50 @@
+import type { ButtonHTMLAttributes, ReactNode } from 'react';
+
+type ButtonVariant = 'primary' | 'secondary' | 'ghost' | 'danger' | 'gold';
+type ButtonSize = 'sm' | 'md' | 'lg';
+
+interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
+  variant?: ButtonVariant;
+  size?: ButtonSize;
+  fullWidth?: boolean;
+  children: ReactNode;
+}
+
+const VARIANT_CLASSES: Record<ButtonVariant, string> = {
+  primary:
+    'bg-gradient-to-b from-blue-500 to-blue-600 text-white hover:from-blue-400 hover:to-blue-600 border border-blue-700 border-b-[3px] border-b-blue-800 shadow-sm shadow-blue-600/20 disabled:opacity-45 disabled:border-b',
+  secondary:
+    'bg-white text-slate-900 hover:bg-slate-50 dark:bg-slate-800 dark:text-slate-100 dark:hover:bg-slate-750 border border-slate-200 border-b-[3px] border-b-slate-300 dark:border-slate-700 dark:border-b-slate-900 shadow-xs disabled:opacity-50 disabled:border-b',
+  ghost:
+    'bg-transparent text-slate-700 hover:bg-slate-200/70 dark:text-slate-300 dark:hover:bg-slate-800/80 disabled:opacity-40',
+  danger:
+    'bg-gradient-to-b from-rose-500 to-rose-600 text-white hover:from-rose-400 hover:to-rose-600 border border-rose-700 border-b-[3px] border-b-rose-800 shadow-sm shadow-rose-600/20 disabled:opacity-45 disabled:border-b',
+  gold:
+    'bg-gradient-to-b from-amber-300 via-amber-400 to-amber-500 text-slate-950 hover:brightness-105 font-bold border border-amber-600 border-b-[3px] border-b-amber-700 shadow-sm shadow-amber-500/25 disabled:opacity-50 disabled:border-b',
+};
+
+const SIZE_CLASSES: Record<ButtonSize, string> = {
+  sm: 'min-h-[40px] px-3.5 py-2 text-xs',
+  md: 'min-h-[44px] px-5 py-2.5 text-sm',
+  lg: 'min-h-[48px] px-6 py-3 text-base',
+};
+
+export function Button({
+  variant = 'primary',
+  size = 'md',
+  fullWidth = false,
+  className = '',
+  children,
+  type = 'button',
+  ...props
+}: ButtonProps) {
+  return (
+    <button
+      type={type}
+      className={`inline-flex items-center justify-center gap-2 rounded-xl font-semibold whitespace-nowrap transition-all duration-100 active:translate-y-[1px] active:border-b focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2 focus-visible:ring-offset-slate-50 dark:focus-visible:ring-offset-[#080e1a] cursor-pointer disabled:cursor-not-allowed ${VARIANT_CLASSES[variant]} ${SIZE_CLASSES[size]} ${fullWidth ? 'w-full min-w-0 flex-1' : 'shrink-0'} ${className}`}
+      {...props}
+    >
+      {children}
+    </button>
+  );
+}

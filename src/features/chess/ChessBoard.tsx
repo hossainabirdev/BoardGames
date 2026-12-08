@@ -1,0 +1,128 @@
+import type { Square } from 'chess.js';
+import type { ChessLegalTarget, ChessSnapshot } from '../../engines/chess/chessEngine';
+import { ChessPieceSvg } from './ChessPieces';
+
+interface ChessBoardProps {
+  snapshot: ChessSnapshot;
+  selectedSquare: Square | null;
+  legalTargets: ChessLegalTarget[];
+  interactive: boolean;
+  onSquareClick: (square: Square) => void;
+}
+
+export function ChessBoard({
+  snapshot,
+  selectedSquare,
+  legalTargets,
+  interactive,
+  onSquareClick,
+}: ChessBoardProps) {
+  const targetMap = new Map(legalTargets.map((t) => [t.to, t]));
+
+  return (
+    <div className="relative w-full h-full aspect-square rounded-2xl p-2 sm:p-3 bg-gradient-to-br from-[#5b3419] via-[#3c210e] to-[#241307] shadow-[0_18px_40px_rgba(15,23,42,0.45)] border border-[#8e5a2b]/60 select-none">
+      {/* Inlaid Golden Maple Rim */}
+      <div className="w-full h-full rounded-xl p-[3px] bg-gradient-to-br from-[#e2bf85] via-[#b88946] to-[#845925] shadow-inner">
+        <div className="w-full h-full rounded-[9px] overflow-hidden grid grid-cols-8 grid-rows-8 border border-[#3a1f0c]">
+          {snapshot.board.map((row, rIdx) =>
+            row.map((cell, cIdx) => {
+              const isLightSquare = (rIdx + cIdx) % 2 === 0;
+              const isSelected = selectedSquare === cell.square;
+              const target = targetMap.get(cell.square);
+              const isLastMove =
+                snapshot.lastMove?.from === cell.square ||
+                snapshot.lastMove?.to === cell.square;
+              const isCheckedKing = snapshot.checkedKingSquare === cell.square;
+
+              let bgStyle: React.CSSProperties = isLightSquare
+                ? {
+                    background:
+                      'linear-gradient(135deg, #f5e5c4 0%, #ead1a3 55%, #dfc08a 100%)',
+                  }
+                : {
+                    background:
+                      'linear-gradient(135deg, #8c552f 0%, #734121 55%, #5b3117 100%)',
+                  };
+
+              if (isLastMove) {
+                bgStyle = isLightSquare
+                  ? {
+                      background:
+                        'linear-gradient(135deg, #fbe885 0%, #ead060 100%)',
+                    }
+                  : {
+                      background:
+                        'linear-gradient(135deg, #b8983a 0%, #9b7a24 100%)',
+                    };
+              }
+              if (isSelected) {
+                bgStyle = {
+                  background:
+                    'linear-gradient(135deg, #60a5fa 0%, #3b82f6 100%)',
+                };
+              }
+              if (isCheckedKing) {
+                bgStyle = {
+                  background:
+                    'radial-gradient(circle, #ef4444 0%, #991b1b 100%)',
+                };
+              }
+
+              const fileLabel = rIdx === 7 ? cell.square[0] : null;
+              const rankLabel = cIdx === 0 ? cell.square[1] : null;
+
+              return (
+                <button
+                  key={cell.square}
+                  type="button"
+                  disabled={!interactive}
+                  onClick={() => onSquareClick(cell.square)}
+                  aria-label={`Square ${cell.square}${
+                    cell.piece ? ` ${cell.piece.color === 'w' ? 'White' : 'Black'} ${cell.piece.type}` : ''
+                  }`}
+                  style={bgStyle}
+                  className={`relative w-full h-full flex items-center justify-center transition-all duration-100 ${
+                    interactive ? 'cursor-pointer hover:brightness-105' : 'cursor-default'
+                  }`}
+                >
+                  {rankLabel && (
+                    <span
+                      className={`absolute top-0.5 left-1 text-[9px] font-mono font-bold leading-none ${
+                        isLightSquare ? 'text-[#6c3e1e]/85' : 'text-[#f3dfc0]/85'
+                      }`}
+                    >
+                      {rankLabel}
+                    </span>
+                  )}
+                  {fileLabel && (
+                    <span
+                      className={`absolute bottom-0.5 right-1 text-[9px] font-mono font-bold leading-none ${
+                        isLightSquare ? 'text-[#6c3e1e]/85' : 'text-[#f3dfc0]/85'
+                      }`}
+                    >
+                      {fileLabel}
+                    </span>
+                  )}
+
+                  {cell.piece && (
+                    <ChessPieceSvg
+                      type={cell.piece.type}
+                      color={cell.piece.color}
+                    />
+                  )}
+
+                  {target && !target.isCapture && (
+                    <span className="absolute w-[28%] h-[28%] rounded-full bg-slate-950/30 ring-2 ring-white/35 pointer-events-none" />
+                  )}
+                  {target && target.isCapture && (
+                    <span className="absolute inset-[7%] rounded-full border-[3.5px] border-amber-300/90 shadow-[0_0_8px_rgba(251,191,36,0.55)] pointer-events-none" />
+                  )}
+                </button>
+              );
+            }),
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}

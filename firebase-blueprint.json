@@ -1,0 +1,283 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Authenticated user's private profile, settings, and identity record (strictly owner-isolated).",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 6,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "minLength": 5,
+          "maxLength": 160
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 28
+        },
+        "username": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 20,
+          "pattern": "^[a-z0-9_]+$"
+        },
+        "avatarKey": {
+          "type": "string",
+          "maxLength": 32,
+          "enum": [
+            "royal_crown",
+            "obsidian_knight",
+            "crimson_striker",
+            "emerald_dice",
+            "sapphire_rook",
+            "golden_queen",
+            "violet_falcon",
+            "slate_tiger"
+          ]
+        },
+        "countryCode": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 8,
+          "pattern": "^[A-Z0-9]+$"
+        },
+        "soundEnabled": {
+          "type": "boolean"
+        },
+        "musicEnabled": {
+          "type": "boolean"
+        },
+        "vibrationEnabled": {
+          "type": "boolean"
+        },
+        "animationIntensity": {
+          "type": "string",
+          "maxLength": 12,
+          "enum": ["minimal", "standard", "rich"]
+        },
+        "reducedMotion": {
+          "type": "boolean"
+        },
+        "themeMode": {
+          "type": "string",
+          "maxLength": 8,
+          "enum": ["dark", "light"]
+        },
+        "languageCode": {
+          "type": "string",
+          "maxLength": 6,
+          "enum": ["en", "hi", "es", "fr"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "uid",
+        "email",
+        "displayName",
+        "username",
+        "avatarKey",
+        "countryCode",
+        "soundEnabled",
+        "musicEnabled",
+        "vibrationEnabled",
+        "animationIntensity",
+        "reducedMotion",
+        "themeMode",
+        "languageCode",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "UserMatchRecord": {
+      "title": "UserMatchRecord",
+      "description": "Immutable completed match history document stored under a verified owner's user profile.",
+      "type": "object",
+      "properties": {
+        "matchId": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerId": {
+          "type": "string",
+          "minLength": 6,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "gameId": {
+          "type": "string",
+          "maxLength": 16,
+          "enum": ["ludo", "chess", "carrom", "connect4"]
+        },
+        "mode": {
+          "type": "string",
+          "maxLength": 20,
+          "enum": ["online_quick", "online_private", "offline_ai", "pass_and_play"]
+        },
+        "matchFormat": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 24
+        },
+        "opponentName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 36
+        },
+        "opponentIsBot": {
+          "type": "boolean"
+        },
+        "outcome": {
+          "type": "string",
+          "maxLength": 16,
+          "enum": ["win", "loss", "draw", "abandoned"]
+        },
+        "durationSeconds": {
+          "type": "integer"
+        },
+        "coinsSpent": {
+          "type": "integer"
+        },
+        "coinsEarned": {
+          "type": "integer"
+        },
+        "endedAtMs": {
+          "type": "integer"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "matchId",
+        "ownerId",
+        "gameId",
+        "mode",
+        "matchFormat",
+        "opponentName",
+        "opponentIsBot",
+        "outcome",
+        "durationSeconds",
+        "coinsSpent",
+        "coinsEarned",
+        "endedAtMs",
+        "createdAt"
+      ]
+    },
+    "LeaderboardProfile": {
+      "title": "LeaderboardProfile",
+      "description": "Public non-PII player standing snapshot (zero email/contact fields) for cross-session standings.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 6,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 28
+        },
+        "username": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 20,
+          "pattern": "^[a-z0-9_]+$"
+        },
+        "avatarKey": {
+          "type": "string",
+          "maxLength": 32,
+          "enum": [
+            "royal_crown",
+            "obsidian_knight",
+            "crimson_striker",
+            "emerald_dice",
+            "sapphire_rook",
+            "golden_queen",
+            "violet_falcon",
+            "slate_tiger"
+          ]
+        },
+        "countryCode": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 8,
+          "pattern": "^[A-Z0-9]+$"
+        },
+        "points": {
+          "type": "integer"
+        },
+        "wins": {
+          "type": "integer"
+        },
+        "losses": {
+          "type": "integer"
+        },
+        "draws": {
+          "type": "integer"
+        },
+        "matchesPlayed": {
+          "type": "integer"
+        },
+        "coinsBalance": {
+          "type": "integer"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "uid",
+        "displayName",
+        "username",
+        "avatarKey",
+        "countryCode",
+        "points",
+        "wins",
+        "losses",
+        "draws",
+        "matchesPlayed",
+        "coinsBalance",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private authenticated player profile & settings, strictly readable and writable only by the matching verified owner."
+    },
+    "/users/{userId}/matches/{matchId}": {
+      "schema": { "$ref": "#/entities/UserMatchRecord" },
+      "description": "Immutable completed match history owned by userId."
+    },
+    "/leaderboard_profiles/{userId}": {
+      "schema": { "$ref": "#/entities/LeaderboardProfile" },
+      "description": "Public non-PII standings projection keyed by verified userId."
+    }
+  }
+}
