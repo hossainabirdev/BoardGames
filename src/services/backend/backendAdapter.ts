@@ -313,15 +313,15 @@ class HttpBackendAdapter implements IBackendAdapter {
       });
     };
 
-    for (let attempt = 0; attempt < 2; attempt += 1) {
+    for (let attempt = 0; attempt < 4; attempt += 1) {
       try {
         const res = await attemptFetch();
         const contentType = res.headers.get('content-type') ?? '';
-        const isTransient = res.status === 502 || res.status === 503 || res.status === 504;
+        const isTransient = res.status === 502 || res.status === 503 || res.status === 504 || res.status >= 500;
 
         if (!contentType.includes('application/json')) {
-          if (attempt === 0 && (isTransient || res.status >= 500)) {
-            await new Promise((r) => setTimeout(r, 350));
+          if (attempt < 3) {
+            await new Promise((r) => setTimeout(r, (attempt + 1) * 400));
             continue;
           }
           this.reachabilityConfirmed = false;
@@ -335,15 +335,15 @@ class HttpBackendAdapter implements IBackendAdapter {
         }
 
         const body = (await res.json()) as ApiResponse<T>;
-        if (isTransient && attempt === 0) {
-          await new Promise((r) => setTimeout(r, 350));
+        if (isTransient && attempt < 3) {
+          await new Promise((r) => setTimeout(r, (attempt + 1) * 400));
           continue;
         }
         this.reachabilityConfirmed = true;
         return body;
       } catch {
-        if (attempt === 0) {
-          await new Promise((r) => setTimeout(r, 350));
+        if (attempt < 3) {
+          await new Promise((r) => setTimeout(r, (attempt + 1) * 400));
           continue;
         }
         this.reachabilityConfirmed = false;
