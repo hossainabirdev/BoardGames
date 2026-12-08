@@ -83,7 +83,7 @@ export function ChessBoard({
                   style={bgStyle}
                   className={`relative w-full h-full flex items-center justify-center transition-all duration-100 ${
                     interactive ? 'cursor-pointer hover:brightness-105' : 'cursor-default'
-                  }`}
+                  } ${isCheckedKing ? 'ring-2 ring-inset ring-rose-300/90' : ''}`}
                 >
                   {rankLabel && (
                     <span
@@ -112,10 +112,10 @@ export function ChessBoard({
                   )}
 
                   {target && !target.isCapture && (
-                    <span className="absolute w-[28%] h-[28%] rounded-full bg-slate-950/30 ring-2 ring-white/35 pointer-events-none" />
+                    <span className="absolute w-[30%] h-[30%] rounded-full bg-emerald-400/90 ring-2 ring-white/85 shadow-[0_0_10px_rgba(16,185,129,0.85)] pointer-events-none" />
                   )}
                   {target && target.isCapture && (
-                    <span className="absolute inset-[7%] rounded-full border-[3.5px] border-amber-300/90 shadow-[0_0_8px_rgba(251,191,36,0.55)] pointer-events-none" />
+                    <span className="absolute inset-[7%] rounded-full border-[3.5px] border-amber-300 shadow-[0_0_12px_rgba(251,191,36,0.8)] ring-2 ring-amber-400/50 animate-pulse pointer-events-none" />
                   )}
                 </button>
               );

@@ -20,6 +20,7 @@ interface MatchChatBoxProps {
 }
 
 const QUICK_PHRASES = ['Good luck!', 'Nice move!', 'Well played!', 'GG!'] as const;
+const QUICK_EMOJIS = ['👍', '👏', '🔥', '😮', '😄'] as const;
 
 export function MatchChatBox({
   resetKey,
@@ -167,18 +168,33 @@ export function MatchChatBox({
               <div ref={listEndRef} />
             </div>
 
-            {/* 1-Tap Quick Phrases */}
-            <div className="px-2 py-1.5 border-t border-slate-200/70 dark:border-slate-800/70 flex flex-wrap gap-1 bg-slate-50/70 dark:bg-slate-900/50">
-              {QUICK_PHRASES.map((phrase) => (
-                <button
-                  key={phrase}
-                  type="button"
-                  onClick={() => sendText(phrase)}
-                  className="px-2 py-0.5 rounded-md bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-[10px] font-semibold text-slate-700 dark:text-slate-200 hover:bg-blue-50 dark:hover:bg-blue-900/30 hover:border-blue-400 transition-colors cursor-pointer"
-                >
-                  {phrase}
-                </button>
-              ))}
+            {/* 5 One-Tap Quick Emoji Reactions + Quick Phrases */}
+            <div className="px-2 py-1.5 border-t border-slate-200/70 dark:border-slate-800/70 space-y-1.5 bg-slate-50/70 dark:bg-slate-900/50">
+              <div className="grid grid-cols-5 gap-1">
+                {QUICK_EMOJIS.map((emoji) => (
+                  <button
+                    key={emoji}
+                    type="button"
+                    onClick={() => sendText(emoji)}
+                    aria-label={`React ${emoji}`}
+                    className="h-7 rounded-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm hover:scale-105 hover:border-blue-400 active:scale-95 transition-transform cursor-pointer flex items-center justify-center"
+                  >
+                    {emoji}
+                  </button>
+                ))}
+              </div>
+              <div className="flex flex-wrap gap-1">
+                {QUICK_PHRASES.map((phrase) => (
+                  <button
+                    key={phrase}
+                    type="button"
+                    onClick={() => sendText(phrase)}
+                    className="px-2 py-0.5 rounded-md bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-[10px] font-semibold text-slate-700 dark:text-slate-200 hover:bg-blue-50 dark:hover:bg-blue-900/30 hover:border-blue-400 transition-colors cursor-pointer"
+                  >
+                    {phrase}
+                  </button>
+                ))}
+              </div>
             </div>
 
             {/* Input Bar */}

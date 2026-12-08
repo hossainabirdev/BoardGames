@@ -128,10 +128,10 @@ export function ChessGameScreen({
 
       if (chessRef.current.inCheck()) {
         soundService.playChessCheck();
-        hapticService.success();
+        hapticService.check();
       } else {
         soundService.playChessMove(move.isCapture() || move.isEnPassant());
-        hapticService.tap();
+        hapticService.move();
       }
 
       setPendingPromotion(null);

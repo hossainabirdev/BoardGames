@@ -1,5 +1,5 @@
 import crypto from 'node:crypto';
-import { normalizeCountryCode } from '../src/shared/constants/economy';
+import { COIN_ECONOMY, normalizeCountryCode } from '../src/shared/constants/economy';
 import type { AvatarKey, WalletSnapshot } from '../src/shared/types/domain';
 import { persistenceStore, type StoredUserAccount } from './persistenceStore';
 
@@ -235,6 +235,7 @@ export async function registerCloudAccount(input: {
   const account: StoredUserAccount = {
     userId,
     email,
+    recoveryEmail: email,
     username,
     displayName,
     avatarKey,
@@ -502,6 +503,7 @@ export async function loginOrRegisterVerifiedGoogleUser(input: {
   const account: StoredUserAccount = {
     userId,
     email,
+    recoveryEmail: email,
     username,
     displayName,
     avatarKey,
@@ -533,10 +535,314 @@ export async function loginOrRegisterVerifiedGoogleUser(input: {
 export class AuthError extends Error {
   readonly code: string;
   readonly status: number;
+  readonly retryAfterSeconds?: number;
+  readonly remainingAttempts?: number;
 
-  constructor(code: string, message: string, status = 400) {
+  constructor(
+    code: string,
+    message: string,
+    status = 400,
+    meta?: { retryAfterSeconds?: number; remainingAttempts?: number },
+  ) {
     super(message);
     this.code = code;
     this.status = status;
+    this.retryAfterSeconds = meta?.retryAfterSeconds;
+    this.remainingAttempts = meta?.remainingAttempts;
+  }
+}
+
+export interface ClientFingerprint {
+  deviceId?: string;
+  ip?: string;
+}
+
+const REGISTRATION_WINDOW_MS = 15 * 60 * 1000;
+const MAX_REGISTRATIONS_PER_WINDOW = 2;
+const LOGIN_ATTEMPT_WINDOW_MS = 15 * 60 * 1000;
+const LOGIN_MAX_ATTEMPTS = 4;
+const LOGIN_LOCK_DURATION_MS = 2 * 60 * 1000;
+
+interface LoginFailureState {
+  failures: number;
+  windowStart: number;
+  lockedUntil: number | null;
+}
+
+export class AuthSecurityGuard {
+  private readonly registrationsByDevice = new Map<string, number[]>();
+  private readonly registrationsByIp = new Map<string, number[]>();
+  private readonly loginFailures = new Map<string, LoginFailureState>();
+
+  private pruneTimestamps(map: Map<string, number[]>, key: string, now: number): number[] {
+    const existing = map.get(key) ?? [];
+    const active = existing.filter((ts) => now - ts < REGISTRATION_WINDOW_MS);
+    if (active.length === 0) {
+      map.delete(key);
+    } else {
+      map.set(key, active);
+    }
+    return active;
+  }
+
+  assertCanRegister(fp: ClientFingerprint, now = Date.now()): void {
+    const waitMsCandidates: number[] = [];
+
+    if (fp.deviceId) {
+      const deviceHits = this.pruneTimestamps(this.registrationsByDevice, fp.deviceId, now);
+      if (deviceHits.length >= MAX_REGISTRATIONS_PER_WINDOW) {
+        waitMsCandidates.push(deviceHits[0] + REGISTRATION_WINDOW_MS - now);
+      }
+    }
+
+    if (fp.ip) {
+      const ipHits = this.pruneTimestamps(this.registrationsByIp, fp.ip, now);
+      if (ipHits.length >= MAX_REGISTRATIONS_PER_WINDOW) {
+        waitMsCandidates.push(ipHits[0] + REGISTRATION_WINDOW_MS - now);
+      }
+    }
+
+    if (waitMsCandidates.length > 0) {
+      const retryAfterSeconds = Math.max(1, Math.ceil(Math.max(...waitMsCandidates) / 1000));
+      throw new AuthError(
+        'REGISTRATION_COOLDOWN',
+        `Device limit reached (max ${MAX_REGISTRATIONS_PER_WINDOW} accounts per device). Try again after the cooldown timer.`,
+        429,
+        { retryAfterSeconds },
+      );
+    }
+  }
+
+  recordRegistration(fp: ClientFingerprint, now = Date.now()): void {
+    if (fp.deviceId) {
+      const hits = this.pruneTimestamps(this.registrationsByDevice, fp.deviceId, now);
+      hits.push(now);
+      this.registrationsByDevice.set(fp.deviceId, hits);
+    }
+    if (fp.ip) {
+      const hits = this.pruneTimestamps(this.registrationsByIp, fp.ip, now);
+      hits.push(now);
+      this.registrationsByIp.set(fp.ip, hits);
+    }
+  }
+
+  private getLoginKeys(fp: ClientFingerprint, identifier: string): string[] {
+    const keys: string[] = [];
+    const source = `${fp.ip || 'unknown'}|${fp.deviceId || 'unknown'}`;
+    keys.push(`src:${source}`);
+    const cleanId = identifier.trim().replace(/^@+/, '').toLowerCase();
+    if (cleanId) {
+      keys.push(`id:${cleanId}`);
+    }
+    return keys;
+  }
+
+  assertLoginAllowed(fp: ClientFingerprint, identifier: string, now = Date.now()): void {
+    for (const key of this.getLoginKeys(fp, identifier)) {
+      const state = this.loginFailures.get(key);
+      if (!state) continue;
+      if (state.lockedUntil && state.lockedUntil > now) {
+        const retryAfterSeconds = Math.max(1, Math.ceil((state.lockedUntil - now) / 1000));
+        throw new AuthError(
+          'ACCOUNT_LOCKED_TIMER',
+          'Too many incorrect password attempts. Please wait for the lock timer to finish.',
+          429,
+          { retryAfterSeconds, remainingAttempts: 0 },
+        );
+      }
+      if (
+        (state.lockedUntil && state.lockedUntil <= now) ||
+        now - state.windowStart > LOGIN_ATTEMPT_WINDOW_MS
+      ) {
+        this.loginFailures.delete(key);
+      }
+    }
+  }
+
+  recordLoginFailure(fp: ClientFingerprint, identifier: string, now = Date.now()): never {
+    this.assertLoginAllowed(fp, identifier, now);
+    let maxFailures = 0;
+
+    for (const key of this.getLoginKeys(fp, identifier)) {
+      const prev = this.loginFailures.get(key);
+      const isFresh = !prev || now - prev.windowStart > LOGIN_ATTEMPT_WINDOW_MS;
+      const failures = (isFresh ? 0 : prev.failures) + 1;
+      const lockedUntil = failures >= LOGIN_MAX_ATTEMPTS ? now + LOGIN_LOCK_DURATION_MS : null;
+      this.loginFailures.set(key, {
+        failures,
+        windowStart: isFresh ? now : prev.windowStart,
+        lockedUntil,
+      });
+      if (failures > maxFailures) {
+        maxFailures = failures;
+      }
+    }
+
+    if (maxFailures >= LOGIN_MAX_ATTEMPTS) {
+      const retryAfterSeconds = Math.ceil(LOGIN_LOCK_DURATION_MS / 1000);
+      throw new AuthError(
+        'ACCOUNT_LOCKED_TIMER',
+        'Too many incorrect password attempts. Account login is locked temporarily.',
+        429,
+        { retryAfterSeconds, remainingAttempts: 0 },
+      );
+    }
+
+    const remainingAttempts = Math.max(1, LOGIN_MAX_ATTEMPTS - maxFailures);
+    throw new AuthError(
+      'INVALID_CREDENTIALS',
+      `Invalid email/username or password. ${remainingAttempts} attempt${remainingAttempts === 1 ? '' : 's'} remaining before lock.`,
+      401,
+      { remainingAttempts },
+    );
+  }
+
+  clearLoginFailures(fp: ClientFingerprint, identifier: string): void {
+    for (const key of this.getLoginKeys(fp, identifier)) {
+      this.loginFailures.delete(key);
+    }
+  }
+}
+
+export interface RewardedAdTicket {
+  adSessionId: string;
+  signature: string;
+  issuedAt: number;
+  expiresAt: number;
+  minWatchSeconds: number;
+  adNetwork: 'Google AdMob Rewarded';
+  adUnitId: string;
+}
+
+const AD_TICKET_EXPIRY_MS = 5 * 60 * 1000;
+const AD_CLAIM_MIN_GAP_MS = 10 * 1000;
+
+export class RewardedAdGuard {
+  private readonly consumedSessions = new Set<string>();
+  private readonly lastClaimAtByUser = new Map<string, number>();
+
+  private signTicket(
+    userId: string,
+    adSessionId: string,
+    issuedAt: number,
+    minWatchSeconds: number,
+    expiresAt: number,
+  ): string {
+    const payload = `${userId}:${adSessionId}:${issuedAt}:${minWatchSeconds}:${expiresAt}`;
+    return crypto
+      .createHmac('sha256', getSessionSecret())
+      .update(payload)
+      .digest('hex');
+  }
+
+  issueTicket(userId: string, now = Date.now()): RewardedAdTicket {
+    const lastClaimAt = this.lastClaimAtByUser.get(userId);
+    if (lastClaimAt && now - lastClaimAt < AD_CLAIM_MIN_GAP_MS) {
+      const waitSec = Math.max(1, Math.ceil((AD_CLAIM_MIN_GAP_MS - (now - lastClaimAt)) / 1000));
+      throw new AuthError(
+        'AD_COOLDOWN_ACTIVE',
+        `Please wait ${waitSec}s before starting the next rewarded ad.`,
+        429,
+        { retryAfterSeconds: waitSec },
+      );
+    }
+
+    const adSessionId = `adm_${crypto.randomBytes(12).toString('hex')}`;
+    const minWatchSeconds = COIN_ECONOMY.REWARDED_AD_DURATION_SECONDS;
+    const issuedAt = now;
+    const expiresAt = now + AD_TICKET_EXPIRY_MS;
+    const mac = this.signTicket(userId, adSessionId, issuedAt, minWatchSeconds, expiresAt);
+    const signature = `${issuedAt}.${expiresAt}.${mac}`;
+
+    const adUnitId =
+      process.env.ADMOB_REWARDED_UNIT_ID?.trim() || 'ca-app-pub-3940256099942544/5224354917';
+
+    return {
+      adSessionId,
+      signature,
+      issuedAt,
+      expiresAt,
+      minWatchSeconds,
+      adNetwork: 'Google AdMob Rewarded',
+      adUnitId,
+    };
+  }
+
+  verifyAndConsumeTicket(
+    userId: string,
+    adSessionId: unknown,
+    signature: unknown,
+    now = Date.now(),
+  ): void {
+    if (
+      typeof adSessionId !== 'string' ||
+      !/^adm_[a-f0-9]{16,40}$/.test(adSessionId) ||
+      typeof signature !== 'string'
+    ) {
+      throw new AuthError(
+        'INVALID_AD_SESSION',
+        'AdMob verification session is invalid. Please watch the full ad cleanly.',
+        400,
+      );
+    }
+
+    const parts = signature.split('.');
+    if (parts.length !== 3) {
+      throw new AuthError('INVALID_AD_SESSION', 'Malformed AdMob signature.', 400);
+    }
+
+    const issuedAt = Number(parts[0]);
+    const expiresAt = Number(parts[1]);
+    const providedMac = parts[2];
+    const minWatchSeconds = COIN_ECONOMY.REWARDED_AD_DURATION_SECONDS;
+
+    if (!Number.isFinite(issuedAt) || !Number.isFinite(expiresAt) || !providedMac) {
+      throw new AuthError('INVALID_AD_SESSION', 'Malformed AdMob verification payload.', 400);
+    }
+
+    const expectedMac = this.signTicket(
+      userId,
+      adSessionId,
+      issuedAt,
+      minWatchSeconds,
+      expiresAt,
+    );
+    const a = Buffer.from(providedMac, 'utf8');
+    const b = Buffer.from(expectedMac, 'utf8');
+    if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) {
+      throw new AuthError(
+        'INVALID_AD_SIGNATURE',
+        'Ad reward verification failed. Tampered or mismatched session.',
+        403,
+      );
+    }
+
+    if (now > expiresAt) {
+      throw new AuthError('AD_SESSION_EXPIRED', 'Ad session expired. Please watch a new ad.', 400);
+    }
+
+    const requiredElapsedMs = (minWatchSeconds - 1) * 1000;
+    const elapsedMs = now - issuedAt;
+    if (elapsedMs < requiredElapsedMs) {
+      const remainingSec = Math.max(1, Math.ceil((requiredElapsedMs - elapsedMs) / 1000));
+      throw new AuthError(
+        'AD_WATCH_INCOMPLETE',
+        `Full AdMob video required (${remainingSec}s remaining before reward unlocks).`,
+        400,
+        { retryAfterSeconds: remainingSec },
+      );
+    }
+
+    const replayKey = `${userId}:${adSessionId}`;
+    if (this.consumedSessions.has(replayKey)) {
+      throw new AuthError('AD_ALREADY_CLAIMED', 'Reward for this ad view was already credited.', 409);
+    }
+
+    this.consumedSessions.add(replayKey);
+    if (this.consumedSessions.size > 5000) {
+      const oldest = this.consumedSessions.values().next().value;
+      if (oldest) this.consumedSessions.delete(oldest);
+    }
+    this.lastClaimAtByUser.set(userId, now);
   }
 }

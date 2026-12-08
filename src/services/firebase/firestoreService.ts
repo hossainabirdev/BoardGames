@@ -230,25 +230,23 @@ interface FirestoreLocalSyncMeta {
   lbNoonCycleKey?: string;
 }
 
-function getLocalNoonCycleKey(nowMs = Date.now()): string {
+function getTwelveHourCycleKey(nowMs = Date.now()): string {
   const now = new Date(nowMs);
-  const noonToday = new Date(
+  const slotHour = now.getHours() >= 12 ? 12 : 0;
+  const activeSlot = new Date(
     now.getFullYear(),
     now.getMonth(),
     now.getDate(),
-    12,
+    slotHour,
     0,
     0,
     0,
   );
-  const activeNoon =
-    nowMs >= noonToday.getTime()
-      ? noonToday
-      : new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1, 12, 0, 0, 0);
-  const y = activeNoon.getFullYear();
-  const m = String(activeNoon.getMonth() + 1).padStart(2, '0');
-  const d = String(activeNoon.getDate()).padStart(2, '0');
-  return `${y}-${m}-${d}T12:00`;
+  const y = activeSlot.getFullYear();
+  const m = String(activeSlot.getMonth() + 1).padStart(2, '0');
+  const d = String(activeSlot.getDate()).padStart(2, '0');
+  const h = String(slotHour).padStart(2, '0');
+  return `${y}-${m}-${d}T${h}:00`;
 }
 
 function readSyncMeta(uid: string): FirestoreLocalSyncMeta {
@@ -474,6 +472,7 @@ class FirestoreSyncService {
     profile: PlayerProfile,
     gameStats: GameStatsRecord[],
     coinsBalance: number | null,
+    options?: { forceFirstOnlineSync?: boolean },
   ): Promise<boolean> {
     const clients = ensureFirebaseClients();
     if (!clients) return false;
@@ -484,10 +483,11 @@ class FirestoreSyncService {
     const uid = sanitizeId(user.uid, '');
     if (!uid || uid.length < 6) return false;
 
-    const noonCycleKey = getLocalNoonCycleKey();
+    const cycleKey = getTwelveHourCycleKey();
     const meta = readSyncMeta(uid);
-    // Daily 12:00 PM Noon cadence: sync leaderboard profile at most once per daily noon cycle
-    if (meta.lbDocExists && meta.lbNoonCycleKey === noonCycleKey) {
+    const isForcedFirstSync = Boolean(options?.forceFirstOnlineSync && !meta.lbDocExists);
+    // 12-hour cadence (00:00 / 12:00): sync at most once per 12h cycle, plus 1 immediate sync on 1st online match
+    if (!isForcedFirstSync && meta.lbDocExists && meta.lbNoonCycleKey === cycleKey) {
       return true;
     }
 
@@ -512,9 +512,9 @@ class FirestoreSyncService {
     };
 
     const sig = JSON.stringify(payloadBase);
-    if (sig === this.lastLeaderboardSignature || sig === meta.lbSig) {
+    if (!isForcedFirstSync && (sig === this.lastLeaderboardSignature || sig === meta.lbSig)) {
       this.lastLeaderboardSignature = sig;
-      writeSyncMeta(uid, { lbNoonCycleKey: noonCycleKey });
+      writeSyncMeta(uid, { lbNoonCycleKey: cycleKey });
       return true;
     }
 
@@ -571,7 +571,7 @@ class FirestoreSyncService {
       writeSyncMeta(uid, {
         lbDocExists: true,
         lbSig: sig,
-        lbNoonCycleKey: noonCycleKey,
+        lbNoonCycleKey: cycleKey,
       });
       return true;
     } catch (error) {

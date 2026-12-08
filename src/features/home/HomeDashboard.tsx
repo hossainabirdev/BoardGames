@@ -3,7 +3,6 @@ import { motion } from 'motion/react';
 import {
   Clock,
   Flame,
-  Layers,
   Play,
   Radio,
   Trophy,
@@ -28,7 +27,6 @@ import { COIN_ECONOMY } from '../../shared/constants/economy';
 import {
   GAME_CATALOG,
   HOME_HERO_ART,
-  UPCOMING_GAME_SLOTS,
 } from '../../shared/constants/games';
 import { GAME_VISUAL_THEMES } from '../../shared/constants/gameTheme';
 import type {
@@ -541,46 +539,6 @@ export function HomeDashboard({
               </span>
             </span>
           </div>
-        </div>
-      </section>
-
-      {/* 5. Future Game Expansion Slots */}
-      <section aria-labelledby="upcoming-slots-heading" className="space-y-2.5">
-        <div className="flex items-center justify-between gap-2">
-          <h2
-            id="upcoming-slots-heading"
-            className="text-sm sm:text-base font-bold tracking-tight text-slate-900 dark:text-slate-100 inline-flex items-center gap-2"
-          >
-            <Layers size={15} className="text-blue-500" />
-            Expansion Slots · Upcoming Games
-          </h2>
-          <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
-            Modular arena slots ready
-          </span>
-        </div>
-
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 sm:gap-3">
-          {UPCOMING_GAME_SLOTS.map((slot) => (
-            <div
-              key={slot.id}
-              className={`p-3.5 rounded-2xl bg-gradient-to-br ${slot.accentGradient} bg-white dark:bg-[#11192a] border space-y-1.5`}
-            >
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-xs font-bold text-slate-900 dark:text-slate-100 truncate">
-                  0{slot.order}. {slot.name}
-                </span>
-                <span className="px-2 py-0.5 rounded-md bg-white/80 dark:bg-slate-900/80 border border-slate-200 dark:border-slate-700 text-[10px] font-bold text-slate-700 dark:text-slate-300 shrink-0">
-                  {slot.playersLabel}
-                </span>
-              </div>
-              <p className="text-[11px] text-slate-600 dark:text-slate-400 leading-snug">
-                {slot.tagline}
-              </p>
-              <p className="text-[10px] font-semibold uppercase tracking-wider text-blue-600 dark:text-blue-400">
-                {slot.statusLabel}
-              </p>
-            </div>
-          ))}
         </div>
       </section>
     </div>

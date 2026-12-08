@@ -6,6 +6,8 @@ import express, { type NextFunction, type Request, type Response } from 'express
 import { WebSocketServer, WebSocket } from 'ws';
 import {
   AuthError,
+  AuthSecurityGuard,
+  RewardedAdGuard,
   confirmPasswordReset,
   issueGuestOnlineSession,
   issueSignedTokenForSession,
@@ -15,12 +17,24 @@ import {
   requestPasswordReset,
   verifySessionToken,
   type AuthenticatedSession,
+  type ClientFingerprint,
 } from './server/authService';
 import { persistenceStore, WalletMutationError } from './server/persistenceStore';
 import { roomManager, type PlayerIdentity } from './server/roomManager';
 import { verifyGoogleIdToken } from './server/socialTokenVerifier';
-import { COIN_ECONOMY } from './src/shared/constants/economy';
-import type { AdFreePlanId, AiDifficulty, AvatarKey, GameId } from './src/shared/types/domain';
+import {
+  COIN_ECONOMY,
+  SUPPORTED_CURRENCIES,
+} from './src/shared/constants/economy';
+import type {
+  AdFreePlanId,
+  AiDifficulty,
+  AvatarKey,
+  CurrencyCode,
+  GameId,
+  PaidPassId,
+  PaymentMethodKind,
+} from './src/shared/types/domain';
 import type {
   MatchChatMessage,
   OnlineRoomSnapshot,
@@ -155,10 +169,34 @@ function sendWs(socket: WebSocket, msg: WsServerMessage): void {
   }
 }
 
+function extractClientFingerprint(req: Request): ClientFingerprint {
+  const rawDeviceId = req.headers['x-device-id'];
+  const deviceId =
+    typeof rawDeviceId === 'string' && /^[a-zA-Z0-9_-]{8,80}$/.test(rawDeviceId.trim())
+      ? rawDeviceId.trim()
+      : undefined;
+  const forwarded = req.headers['x-forwarded-for'];
+  const firstForwarded =
+    typeof forwarded === 'string' ? forwarded.split(',')[0]?.trim() : undefined;
+  const rawIp = firstForwarded || req.ip || req.socket?.remoteAddress || undefined;
+  const ip = rawIp ? rawIp.replace(/^::ffff:/, '') : undefined;
+  return { deviceId, ip };
+}
+
 export async function createBoardVerseServer() {
   const app = express();
   app.set('trust proxy', 1);
   app.use(express.json({ limit: '512kb' }));
+  const authGuard = new AuthSecurityGuard();
+  const rewardedAdGuard = new RewardedAdGuard();
+
+  // Normalize optional /boardverse route prefix for API requests behind proxy URLs
+  app.use((req, _res, next) => {
+    if (req.url.startsWith('/boardverse/api/')) {
+      req.url = req.url.slice('/boardverse'.length);
+    }
+    next();
+  });
 
   // Basic security headers without breaking iframe preview
   app.use((_req, res, next) => {
@@ -168,13 +206,34 @@ export async function createBoardVerseServer() {
   });
 
   // Validate same-origin / custom header for mutating API requests
+  const normalizeHost = (raw: string) => raw.trim().toLowerCase().replace(/:(80|443)$/, '');
   app.use('/api', (req, res, next) => {
     const origin = req.headers.origin;
     if (origin && req.method !== 'GET' && req.method !== 'HEAD') {
       try {
         const originUrl = new URL(origin);
-        const forwardedHost = (req.headers['x-forwarded-host'] as string | undefined) ?? req.headers.host;
-        if (forwardedHost && originUrl.host !== forwardedHost.split(',')[0].trim()) {
+        const originHost = normalizeHost(originUrl.host);
+        const candidateHosts = new Set<string>();
+        if (typeof req.headers.host === 'string') {
+          candidateHosts.add(normalizeHost(req.headers.host));
+        }
+        const rawForwarded = req.headers['x-forwarded-host'];
+        if (typeof rawForwarded === 'string') {
+          for (const part of rawForwarded.split(',')) {
+            if (part.trim()) candidateHosts.add(normalizeHost(part));
+          }
+        }
+        const isRunAppPair =
+          originHost.endsWith('.run.app') &&
+          req.headers['x-requested-with'] === 'BoardVerse' &&
+          Array.from(candidateHosts).some(
+            (h) =>
+              h.endsWith('.run.app') ||
+              h.startsWith('127.0.0.1') ||
+              h.startsWith('localhost'),
+          );
+
+        if (candidateHosts.size > 0 && !candidateHosts.has(originHost) && !isRunAppPair) {
           res.status(403).json({
             ok: false,
             error: { code: 'FORBIDDEN_ORIGIN', message: 'Cross-origin request blocked.' },
@@ -249,15 +308,31 @@ export async function createBoardVerseServer() {
 
   // Authentication Routes
   app.post('/api/auth/register', async (req, res) => {
+    const fp = extractClientFingerprint(req);
     try {
+      const honeypot = typeof req.body?.website === 'string' ? req.body.website.trim() : '';
+      if (honeypot.length > 0) {
+        throw new AuthError('BOT_DETECTED', 'Automated sign-ups are not permitted.', 400);
+      }
+      authGuard.assertCanRegister(fp);
       const result = await registerCloudAccount(req.body ?? {});
+      authGuard.recordRegistration(fp);
       setSessionCookie(req, res, result.token);
       res.status(201).json({ ok: true, data: result });
     } catch (err) {
       if (err instanceof AuthError) {
         res.status(err.status).json({
           ok: false,
-          error: { code: err.code, message: err.message },
+          error: {
+            code: err.code,
+            message: err.message,
+            ...(err.retryAfterSeconds !== undefined
+              ? { retryAfterSeconds: err.retryAfterSeconds }
+              : {}),
+            ...(err.remainingAttempts !== undefined
+              ? { remainingAttempts: err.remainingAttempts }
+              : {}),
+          },
         });
         return;
       }
@@ -269,15 +344,50 @@ export async function createBoardVerseServer() {
   });
 
   app.post('/api/auth/login', async (req, res) => {
+    const fp = extractClientFingerprint(req);
+    const identifier = typeof req.body?.email === 'string' ? req.body.email.trim() : '';
     try {
+      authGuard.assertLoginAllowed(fp, identifier);
       const result = await loginCloudAccount(req.body ?? {});
+      authGuard.clearLoginFailures(fp, identifier);
       setSessionCookie(req, res, result.token);
       res.json({ ok: true, data: result });
     } catch (err) {
       if (err instanceof AuthError) {
+        if (err.code === 'INVALID_CREDENTIALS') {
+          try {
+            authGuard.recordLoginFailure(fp, identifier);
+          } catch (lockErr) {
+            if (lockErr instanceof AuthError) {
+              res.status(lockErr.status).json({
+                ok: false,
+                error: {
+                  code: lockErr.code,
+                  message: lockErr.message,
+                  ...(lockErr.retryAfterSeconds !== undefined
+                    ? { retryAfterSeconds: lockErr.retryAfterSeconds }
+                    : {}),
+                  ...(lockErr.remainingAttempts !== undefined
+                    ? { remainingAttempts: lockErr.remainingAttempts }
+                    : {}),
+                },
+              });
+              return;
+            }
+          }
+        }
         res.status(err.status).json({
           ok: false,
-          error: { code: err.code, message: err.message },
+          error: {
+            code: err.code,
+            message: err.message,
+            ...(err.retryAfterSeconds !== undefined
+              ? { retryAfterSeconds: err.retryAfterSeconds }
+              : {}),
+            ...(err.remainingAttempts !== undefined
+              ? { remainingAttempts: err.remainingAttempts }
+              : {}),
+          },
         });
         return;
       }
@@ -363,8 +473,14 @@ export async function createBoardVerseServer() {
   });
 
   app.post('/api/auth/reset-password', async (req, res) => {
+    const fp = extractClientFingerprint(req);
+    const email = typeof req.body?.email === 'string' ? req.body.email.trim() : '';
     try {
       const result = await confirmPasswordReset(req.body ?? {});
+      authGuard.clearLoginFailures(fp, email);
+      if (result.user.username) {
+        authGuard.clearLoginFailures(fp, result.user.username);
+      }
       setSessionCookie(req, res, result.token);
       res.json({ ok: true, data: result });
     } catch (err) {
@@ -421,17 +537,129 @@ export async function createBoardVerseServer() {
     }
   });
 
+  app.get('/api/wallet/payment-config', (_req, res) => {
+    const livePaymentConfigured = Boolean(process.env.STRIPE_SECRET_KEY?.trim());
+    const admobConfigured = Boolean(process.env.ADMOB_REWARDED_UNIT_ID?.trim());
+    res.json({
+      ok: true,
+      data: {
+        livePaymentConfigured,
+        billingMode: livePaymentConfigured ? 'live_gateway' : 'sandbox_preview',
+        admobConfigured,
+        admobUnitId:
+          process.env.ADMOB_REWARDED_UNIT_ID?.trim() || 'ca-app-pub-3940256099942544/5224354917',
+        supportedMethods: ['google_pay', 'card', 'international_bank'] as PaymentMethodKind[],
+        dailyAdLimit: COIN_ECONOMY.REWARDED_AD_DAILY_LIMIT,
+        adDurationSeconds: COIN_ECONOMY.REWARDED_AD_DURATION_SECONDS,
+        rewardPerAd: COIN_ECONOMY.REWARDED_AD_COINS,
+      },
+    });
+  });
+
+  app.post('/api/wallet/ad-session/start', requireAuth, async (req: AuthedRequest, res) => {
+    const user = req.sessionUser!;
+    try {
+      const wallet = await persistenceStore.getWalletSnapshot(user.userId, user.isGuest);
+      if (wallet.dailyAdClaimsUsed >= COIN_ECONOMY.REWARDED_AD_DAILY_LIMIT) {
+        throw new WalletMutationError(
+          'AD_DAILY_LIMIT_REACHED',
+          `Daily AdMob limit reached (${COIN_ECONOMY.REWARDED_AD_DAILY_LIMIT}/${COIN_ECONOMY.REWARDED_AD_DAILY_LIMIT}). Try again tomorrow!`,
+          429,
+        );
+      }
+      const ticket = rewardedAdGuard.issueTicket(user.userId);
+      res.json({ ok: true, data: ticket });
+    } catch (err) {
+      if (err instanceof AuthError || err instanceof WalletMutationError) {
+        res.status(err.status).json({
+          ok: false,
+          error: {
+            code: err.code,
+            message: err.message,
+            ...(err instanceof AuthError && err.retryAfterSeconds !== undefined
+              ? { retryAfterSeconds: err.retryAfterSeconds }
+              : {}),
+          },
+        });
+        return;
+      }
+      res.status(500).json({
+        ok: false,
+        error: { code: 'AD_START_FAILED', message: 'Unable to start AdMob session.' },
+      });
+    }
+  });
+
   app.post('/api/wallet/ad-reward', requireAuth, async (req: AuthedRequest, res) => {
     const user = req.sessionUser!;
     const adSessionId =
       typeof req.body?.adSessionId === 'string' ? req.body.adSessionId.trim() : '';
+    const signature =
+      typeof req.body?.signature === 'string' ? req.body.signature.trim() : '';
     try {
+      rewardedAdGuard.verifyAndConsumeTicket(user.userId, adSessionId, signature);
       const wallet = await persistenceStore.claimRewardedAd(
         user.userId,
         user.isGuest,
         adSessionId,
       );
       res.json({ ok: true, data: wallet });
+    } catch (err) {
+      if (err instanceof AuthError || err instanceof WalletMutationError) {
+        res.status(err.status).json({
+          ok: false,
+          error: {
+            code: err.code,
+            message: err.message,
+            ...(err instanceof AuthError && err.retryAfterSeconds !== undefined
+              ? { retryAfterSeconds: err.retryAfterSeconds }
+              : {}),
+          },
+        });
+        return;
+      }
+      res.status(500).json({
+        ok: false,
+        error: { code: 'AD_REWARD_FAILED', message: 'Unable to credit ad reward right now.' },
+      });
+    }
+  });
+
+  app.post('/api/wallet/checkout', requireAuth, async (req: AuthedRequest, res) => {
+    const user = req.sessionUser!;
+    const passId = req.body?.passId as PaidPassId;
+    const rawMethod = req.body?.paymentMethod as PaymentMethodKind;
+    const paymentMethod: PaymentMethodKind =
+      rawMethod === 'google_pay' || rawMethod === 'card' || rawMethod === 'international_bank'
+        ? rawMethod
+        : 'card';
+    const rawCurrency =
+      typeof req.body?.currencyCode === 'string'
+        ? (req.body.currencyCode.trim().toUpperCase() as CurrencyCode)
+        : 'USD';
+    const currencyCode: CurrencyCode = SUPPORTED_CURRENCIES.some((c) => c.code === rawCurrency)
+      ? rawCurrency
+      : 'USD';
+    const idempotencyKey =
+      typeof req.body?.idempotencyKey === 'string' ? req.body.idempotencyKey.trim() : '';
+
+    try {
+      const data = await persistenceStore.purchaseMonthlyPassPackage({
+        userId: user.userId,
+        isGuest: user.isGuest,
+        passId,
+        paymentMethod,
+        currencyCode,
+        idempotencyKey,
+      });
+      const livePaymentConfigured = Boolean(process.env.STRIPE_SECRET_KEY?.trim());
+      res.json({
+        ok: true,
+        data: {
+          ...data,
+          billingMode: livePaymentConfigured ? 'live_gateway' : 'sandbox_preview',
+        },
+      });
     } catch (err) {
       if (err instanceof WalletMutationError) {
         res.status(err.status).json({
@@ -442,7 +670,7 @@ export async function createBoardVerseServer() {
       }
       res.status(500).json({
         ok: false,
-        error: { code: 'AD_REWARD_FAILED', message: 'Unable to credit ad reward right now.' },
+        error: { code: 'CHECKOUT_FAILED', message: 'Unable to complete pass purchase right now.' },
       });
     }
   });
@@ -600,15 +828,41 @@ export async function createBoardVerseServer() {
   app.get('/api/friends', requireAuth, requireCloudAccount, async (req: AuthedRequest, res) => {
     const user = req.sessionUser!;
     const friends = await persistenceStore.listFriends(user.userId);
-    res.json({ ok: true, data: friends });
+    const enriched = friends.map((friend) => ({
+      ...friend,
+      isOnline: roomManager.isUserConnected(friend.userId),
+    }));
+    res.json({ ok: true, data: enriched });
   });
+
+  app.get(
+    '/api/friends/search',
+    requireAuth,
+    requireCloudAccount,
+    async (req: AuthedRequest, res) => {
+      const user = req.sessionUser!;
+      const q = typeof req.query?.q === 'string' ? req.query.q : '';
+      const results = await persistenceStore.searchPlayersByHandle(user.userId, q);
+      const enriched = results.map((entry) => ({
+        ...entry,
+        isOnline: roomManager.isUserConnected(entry.userId),
+      }));
+      res.json({ ok: true, data: enriched });
+    },
+  );
 
   app.post('/api/friends/add', requireAuth, requireCloudAccount, async (req: AuthedRequest, res) => {
     const user = req.sessionUser!;
     const query = typeof req.body?.query === 'string' ? req.body.query : '';
     try {
       const friend = await persistenceStore.addFriendByHandle(user.userId, query);
-      res.status(201).json({ ok: true, data: friend });
+      res.status(201).json({
+        ok: true,
+        data: {
+          ...friend,
+          isOnline: roomManager.isUserConnected(friend.userId),
+        },
+      });
     } catch (err) {
       if (err instanceof WalletMutationError) {
         res.status(err.status).json({
@@ -628,7 +882,11 @@ export async function createBoardVerseServer() {
     const user = req.sessionUser!;
     const friendId = String(req.params.friendId);
     const remaining = await persistenceStore.removeFriend(user.userId, friendId);
-    res.json({ ok: true, data: remaining });
+    const enriched = remaining.map((friend) => ({
+      ...friend,
+      isOnline: roomManager.isUserConnected(friend.userId),
+    }));
+    res.json({ ok: true, data: enriched });
   });
 
   // Offline-to-Server Event Synchronization
@@ -968,6 +1226,125 @@ export async function createBoardVerseServer() {
     }
   });
 
+  const pushToUserSockets = (targetUserId: string, payload: WsServerMessage) => {
+    for (const ctx of wsContexts) {
+      if (ctx.userId === targetUserId) {
+        sendWs(ctx.socket, payload);
+      }
+    }
+  };
+
+  roomManager.onInviteCancelled((invite) => {
+    pushToUserSockets(invite.toUserId, {
+      type: 'invite:cancelled',
+      inviteId: invite.inviteId,
+    });
+  });
+
+  app.get(
+    '/api/invites/pending',
+    requireAuth,
+    requireCloudAccount,
+    (req: AuthedRequest, res) => {
+      const user = req.sessionUser!;
+      const pending = roomManager.listPendingInvitesForUser(user.userId);
+      res.json({ ok: true, data: pending });
+    },
+  );
+
+  app.post(
+    '/api/rooms/:roomId/invite',
+    requireAuth,
+    requireCloudAccount,
+    async (req: AuthedRequest, res) => {
+      const user = req.sessionUser!;
+      const roomId = String(req.params.roomId);
+      const targetUserId =
+        typeof req.body?.targetUserId === 'string' ? req.body.targetUserId.trim() : '';
+      if (!targetUserId) {
+        res.status(400).json({
+          ok: false,
+          error: { code: 'INVALID_TARGET', message: 'Select a player to invite.' },
+        });
+        return;
+      }
+
+      const targetSummary = await persistenceStore.getUserPublicSummary(targetUserId);
+      if (!targetSummary) {
+        res.status(404).json({
+          ok: false,
+          error: { code: 'PLAYER_NOT_FOUND', message: 'Target player account not found.' },
+        });
+        return;
+      }
+
+      const result = roomManager.createDirectInvite({
+        roomId,
+        fromUser: {
+          ...toPlayerIdentity(user),
+          username: user.username,
+        },
+        toUserId: targetSummary.userId,
+      });
+
+      if (result.error || !result.invite) {
+        res.status(400).json({
+          ok: false,
+          error: result.error ?? { code: 'INVITE_FAILED', message: 'Unable to send invite.' },
+        });
+        return;
+      }
+
+      pushToUserSockets(targetSummary.userId, {
+        type: 'invite:received',
+        invite: result.invite,
+      });
+      res.status(201).json({ ok: true, data: result.invite });
+    },
+  );
+
+  app.post(
+    '/api/invites/:inviteId/respond',
+    requireAuth,
+    requireCloudAccount,
+    (req: AuthedRequest, res) => {
+      const user = req.sessionUser!;
+      const inviteId = String(req.params.inviteId);
+      const action = req.body?.action === 'accept' ? 'accept' : req.body?.action === 'decline' ? 'decline' : null;
+      if (!action) {
+        res.status(400).json({
+          ok: false,
+          error: { code: 'INVALID_ACTION', message: 'Action must be accept or decline.' },
+        });
+        return;
+      }
+
+      const result = roomManager.respondToDirectInvite(inviteId, toPlayerIdentity(user), action);
+      if (result.error) {
+        res.status(400).json({ ok: false, error: result.error });
+        return;
+      }
+
+      if (action === 'decline' && result.invite) {
+        pushToUserSockets(result.invite.fromUserId, {
+          type: 'invite:declined',
+          inviteId: result.invite.inviteId,
+          declinedByUserId: user.userId,
+          declinedByName: user.displayName,
+          roomId: result.invite.roomId,
+        });
+      }
+
+      res.json({
+        ok: true,
+        data: {
+          room: result.room,
+          invite: result.invite,
+        },
+      });
+    },
+  );
+
   wss.on('connection', (socket) => {
     const ctx: WsClientContext = {
       socket,
@@ -999,6 +1376,9 @@ export async function createBoardVerseServer() {
         ctx.userId = session.userId;
         roomManager.setUserConnected(session.userId, true);
         sendWs(socket, { type: 'auth:ok', userId: session.userId });
+        for (const invite of roomManager.listPendingInvitesForUser(session.userId)) {
+          sendWs(socket, { type: 'invite:received', invite });
+        }
         broadcastPresence();
         return;
       }

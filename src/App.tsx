@@ -10,6 +10,7 @@ import { AuthModal } from './features/auth/AuthModal';
 import { CarromGameScreen, type CarromMatchConfig } from './features/carrom/CarromGameScreen';
 import { ChessGameScreen, type ChessMatchConfig } from './features/chess/ChessGameScreen';
 import { Connect4GameScreen, type Connect4MatchConfig } from './features/connect4/Connect4GameScreen';
+import { DirectInvitePopup } from './features/friends/DirectInvitePopup';
 import { FriendsHubScreen } from './features/friends/FriendsHubScreen';
 import { GameModeModal } from './features/games/GameModeModal';
 import {
@@ -33,6 +34,7 @@ import { OfflineIndicator } from './pwa/OfflineIndicator';
 import { soundService } from './services/audio/soundService';
 import { socialAuthProvider } from './services/auth/socialAuthProvider';
 import { backendAdapter } from './services/backend/backendAdapter';
+import { realtimeClient } from './services/backend/realtimeClient';
 import { firestoreSyncService } from './services/firebase/firestoreService';
 import { hapticService } from './services/haptics/hapticService';
 import { COIN_ECONOMY, getAiBotWinReward } from './shared/constants/economy';
@@ -46,7 +48,7 @@ import type {
   UserSettings,
   WalletSnapshot,
 } from './shared/types/domain';
-import type { OnlineRoomSnapshot } from './shared/types/multiplayer';
+import type { DirectRoomInvite, OnlineRoomSnapshot } from './shared/types/multiplayer';
 
 type PendingMatchEntry =
   | { kind: 'ludo'; config: LudoMatchConfig; launch: MatchLaunchPayload }
@@ -77,6 +79,10 @@ export default function App() {
 
   const [authModalOpen, setAuthModalOpen] = useState(false);
   const [onboardingOpen, setOnboardingOpen] = useState(false);
+
+  const [pendingInvites, setPendingInvites] = useState<DirectRoomInvite[]>([]);
+  const [inviteBusyAction, setInviteBusyAction] = useState<'accept' | 'decline' | null>(null);
+  const [inviteError, setInviteError] = useState<string | null>(null);
 
   const [profile, setProfile] = useState<PlayerProfile | null>(null);
   const [wallet, setWallet] = useState<WalletSnapshot | null>(() =>
@@ -141,6 +147,12 @@ export default function App() {
             void backendAdapter.getAuthoritativeWallet();
           }
           if (!sessionRes.data.user.isGuest) {
+            realtimeClient.ensureConnected();
+            void backendAdapter.getPendingInvites().then((invRes) => {
+              if (invRes.ok && invRes.data) {
+                setPendingInvites(invRes.data);
+              }
+            });
             const linked = await localRepository.linkCloudAccount({
               email: sessionRes.data.user.email ?? loadedProfile.email ?? '',
               displayName: sessionRes.data.user.displayName,
@@ -195,7 +207,7 @@ export default function App() {
     firestoreSyncService.init();
   }, []);
 
-  // Debounced low-egress background Firestore sync for authenticated Google users
+  // Debounced low-egress background Firestore profile sync for authenticated Google users
   useEffect(() => {
     if (!profile || !settings) return;
     if (profile.accountType !== 'cloud_authenticated') return;
@@ -206,19 +218,6 @@ export default function App() {
     }, 1200);
     return () => window.clearTimeout(timer);
   }, [profile, settings]);
-
-  useEffect(() => {
-    if (!profile) return;
-    if (profile.accountType !== 'cloud_authenticated') return;
-    const timer = window.setTimeout(() => {
-      void firestoreSyncService
-        .syncLeaderboardProfile(profile, gameStats, wallet?.authoritativeBalance ?? 0)
-        .catch(() => {
-          // Non-fatal offline/unauthenticated guard
-        });
-    }, 1400);
-    return () => window.clearTimeout(timer);
-  }, [profile, gameStats, wallet?.authoritativeBalance]);
 
   useEffect(() => {
     if (!settings) return;
@@ -253,7 +252,65 @@ export default function App() {
     setSyncStatus(status);
     if (backendAdapter.getSessionToken()) {
       void backendAdapter.getAuthoritativeWallet();
+      const sessionUser = backendAdapter.getSessionUser();
+      if (sessionUser && !sessionUser.isGuest) {
+        realtimeClient.ensureConnected();
+        void backendAdapter.getPendingInvites().then((invRes) => {
+          if (invRes.ok && invRes.data) {
+            setPendingInvites(invRes.data);
+          }
+        });
+      } else {
+        setPendingInvites([]);
+      }
     }
+  }, []);
+
+  // Subscribe globally to real-time direct game invites for signed-in Cloud users
+  useEffect(() => {
+    const unsubReceived = realtimeClient.onInviteReceived((invite) => {
+      setInviteError(null);
+      setPendingInvites((prev) => {
+        if (prev.some((item) => item.inviteId === invite.inviteId)) {
+          return prev;
+        }
+        soundService.playChime();
+        hapticService.success();
+        return [invite, ...prev];
+      });
+    });
+
+    const unsubCancelled = realtimeClient.onInviteCancelled((inviteId) => {
+      setPendingInvites((prev) => prev.filter((item) => item.inviteId !== inviteId));
+    });
+
+    const unsubSession = backendAdapter.onSessionChange((user) => {
+      if (!user || user.isGuest) {
+        setPendingInvites([]);
+        return;
+      }
+      realtimeClient.ensureConnected();
+      void backendAdapter.getPendingInvites().then((res) => {
+        if (res.ok && res.data) {
+          setPendingInvites(res.data);
+        }
+      });
+    });
+
+    const expiryTimer = window.setInterval(() => {
+      const now = Date.now();
+      setPendingInvites((prev) => {
+        const filtered = prev.filter((inv) => inv.expiresAt > now);
+        return filtered.length === prev.length ? prev : filtered;
+      });
+    }, 2000);
+
+    return () => {
+      unsubReceived();
+      unsubCancelled();
+      unsubSession();
+      window.clearInterval(expiryTimer);
+    };
   }, []);
 
   const handleUpdateProfile = async (
@@ -357,18 +414,30 @@ export default function App() {
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
-    const onOnline = () => {
+    const tryAutoSync = () => {
+      if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
       const currentProfile = profile;
       if (!currentProfile) return;
       void backendAdapter.ensureOnlineSession(currentProfile).then(async (sessionRes) => {
         if (sessionRes.ok) {
-          await flushOfflineSyncQueue();
-          await refreshStatsAndSync();
+          const syncRes = await flushOfflineSyncQueue();
+          if (syncRes.syncedCount > 0 || !backendAdapter.getCachedWallet()) {
+            await refreshStatsAndSync();
+          }
         }
       });
     };
-    window.addEventListener('online', onOnline);
-    return () => window.removeEventListener('online', onOnline);
+    const onVisibilityChange = () => {
+      if (document.visibilityState === 'visible') {
+        tryAutoSync();
+      }
+    };
+    window.addEventListener('online', tryAutoSync);
+    document.addEventListener('visibilitychange', onVisibilityChange);
+    return () => {
+      window.removeEventListener('online', tryAutoSync);
+      document.removeEventListener('visibilitychange', onVisibilityChange);
+    };
   }, [profile, refreshStatsAndSync]);
 
   const handleRecordMatch = async (input: RecordMatchInput) => {
@@ -428,6 +497,35 @@ export default function App() {
         .catch(() => {
           // Non-fatal if user signed in via email/password only without Firebase auth
         });
+
+      const isOnlineMatch =
+        input.mode === 'online_quick' || input.mode === 'online_private';
+      const unlockStorageKey = `bv_lb_unlocked_${profile.playerId}`;
+      const wasUnlocked =
+        typeof window !== 'undefined' &&
+        window.localStorage?.getItem(unlockStorageKey) === '1';
+
+      if (isOnlineMatch && !wasUnlocked && typeof window !== 'undefined') {
+        try {
+          window.localStorage?.setItem(unlockStorageKey, '1');
+        } catch {
+          // Ignore storage quota issues
+        }
+      }
+
+      if (isOnlineMatch || wasUnlocked) {
+        const latestStats = await localRepository.getGameStats();
+        void firestoreSyncService
+          .syncLeaderboardProfile(
+            profile,
+            latestStats,
+            wallet?.authoritativeBalance ?? 0,
+            { forceFirstOnlineSync: isOnlineMatch && !wasUnlocked },
+          )
+          .catch(() => {
+            // Non-fatal guard
+          });
+      }
     }
 
     await refreshStatsAndSync();
@@ -517,6 +615,67 @@ export default function App() {
     );
   }
 
+  const visiblePendingInvites = pendingInvites.filter(
+    (inv) =>
+      inv.roomId !== activeOnlineRoom?.roomId &&
+      !(pendingLaunch?.kind === 'online' && pendingLaunch.room.roomId === inv.roomId),
+  );
+  const currentInvite = visiblePendingInvites[0] ?? null;
+
+  const handleAcceptDirectInvite = async (invite: DirectRoomInvite) => {
+    setInviteBusyAction('accept');
+    setInviteError(null);
+    const res = await backendAdapter.respondToRoomInvite(invite.inviteId, 'accept');
+    setInviteBusyAction(null);
+    if (!res.ok || !res.data?.room) {
+      setInviteError(res.error?.message ?? 'Could not join this room anymore.');
+      if (
+        res.error?.code === 'INVITE_EXPIRED' ||
+        res.error?.code === 'ROOM_EXPIRED' ||
+        res.error?.code === 'ROOM_NOT_FOUND' ||
+        res.error?.code === 'ROOM_FULL'
+      ) {
+        window.setTimeout(() => {
+          setPendingInvites((prev) => prev.filter((item) => item.inviteId !== invite.inviteId));
+          setInviteError(null);
+        }, 1600);
+      }
+      return;
+    }
+
+    hapticService.success();
+    soundService.playChime();
+    setPendingInvites((prev) => prev.filter((item) => item.inviteId !== invite.inviteId));
+    setSelectedGameForMode(null);
+    setAuthModalOpen(false);
+    setPostMatchAdOpen(false);
+    setActiveLudoConfig(null);
+    setActiveChessConfig(null);
+    setActiveCarromConfig(null);
+    setActiveConnect4Config(null);
+    handleEnterOnlineRoom(res.data.room);
+  };
+
+  const handleDeclineDirectInvite = async (invite: DirectRoomInvite) => {
+    setInviteBusyAction('decline');
+    setInviteError(null);
+    await backendAdapter.respondToRoomInvite(invite.inviteId, 'decline');
+    setInviteBusyAction(null);
+    soundService.playClick();
+    setPendingInvites((prev) => prev.filter((item) => item.inviteId !== invite.inviteId));
+  };
+
+  const renderDirectInvitePopup = () => (
+    <DirectInvitePopup
+      invite={currentInvite}
+      queueCount={visiblePendingInvites.length}
+      busyAction={inviteBusyAction}
+      errorMessage={inviteError}
+      onAccept={(inv) => void handleAcceptDirectInvite(inv)}
+      onDecline={(inv) => void handleDeclineDirectInvite(inv)}
+    />
+  );
+
   if (pendingLaunch) {
     return (
       <MotionConfig reducedMotion={settings.reducedMotion ? 'always' : 'user'}>
@@ -526,6 +685,7 @@ export default function App() {
           onComplete={finalizePendingLaunch}
           onCancel={() => setPendingLaunch(null)}
         />
+        {renderDirectInvitePopup()}
       </MotionConfig>
     );
   }
@@ -539,6 +699,7 @@ export default function App() {
           onRecordMatch={handleRecordMatch}
           onExit={handleExitArena}
         />
+        {renderDirectInvitePopup()}
       </MotionConfig>
     );
   }
@@ -552,6 +713,7 @@ export default function App() {
           onRecordMatch={handleRecordMatch}
           onExit={handleExitArena}
         />
+        {renderDirectInvitePopup()}
       </MotionConfig>
     );
   }
@@ -565,6 +727,7 @@ export default function App() {
           onRecordMatch={handleRecordMatch}
           onExit={handleExitArena}
         />
+        {renderDirectInvitePopup()}
       </MotionConfig>
     );
   }
@@ -578,6 +741,7 @@ export default function App() {
           onRecordMatch={handleRecordMatch}
           onExit={handleExitArena}
         />
+        {renderDirectInvitePopup()}
       </MotionConfig>
     );
   }
@@ -591,6 +755,7 @@ export default function App() {
           onRecordMatch={handleRecordMatch}
           onExit={handleExitArena}
         />
+        {renderDirectInvitePopup()}
       </MotionConfig>
     );
   }
@@ -672,6 +837,7 @@ export default function App() {
                 initialGameId={preselectedOnlineGame}
                 onEnterRoom={handleEnterOnlineRoom}
                 onOpenAuth={() => setAuthModalOpen(true)}
+                onPlayOffline={() => setActiveNav('home')}
               />
             )}
             {activeNav === 'friends' && (
@@ -681,6 +847,7 @@ export default function App() {
                 initialGameId={preselectedOnlineGame}
                 onEnterRoom={handleEnterOnlineRoom}
                 onOpenAuth={() => setAuthModalOpen(true)}
+                onPlayOffline={() => setActiveNav('home')}
               />
             )}
             {activeNav === 'profile' && (
@@ -854,7 +1021,8 @@ export default function App() {
           setOnboardingOpen(false);
         }}
       />
-      <OfflineIndicator />
+      <OfflineIndicator onPlayOffline={() => setActiveNav('home')} />
+      {renderDirectInvitePopup()}
     </MotionConfig>
   );
 }

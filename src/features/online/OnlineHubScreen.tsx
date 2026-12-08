@@ -16,8 +16,10 @@ import {
   Trophy,
   UserPlus,
   Users,
+  WifiOff,
   X,
 } from 'lucide-react';
+import { useOnlineStatus } from '../../pwa/OfflineIndicator';
 import { Avatar } from '../../design-system/components/Avatar';
 import { Button } from '../../design-system/components/Button';
 import { CountryFlag } from '../../design-system/components/CountryFlag';
@@ -29,6 +31,7 @@ import {
 } from '../../design-system/components/GameCraftIcons';
 import { Modal } from '../../design-system/components/Modal';
 import { SegmentedControl } from '../../design-system/components/SegmentedControl';
+import { localRepository } from '../../offline/repositories/localRepository';
 import { soundService } from '../../services/audio/soundService';
 import { backendAdapter } from '../../services/backend/backendAdapter';
 import { realtimeClient } from '../../services/backend/realtimeClient';
@@ -55,6 +58,7 @@ interface OnlineHubScreenProps {
   initialFormat?: string;
   onEnterRoom: (room: OnlineRoomSnapshot) => void;
   onOpenAuth: () => void;
+  onPlayOffline?: () => void;
 }
 
 const BOT_WAIT_TIMEOUT_SECONDS = 8;
@@ -64,7 +68,9 @@ export function OnlineHubScreen({
   initialGameId,
   onEnterRoom,
   onOpenAuth,
+  onPlayOffline,
 }: OnlineHubScreenProps) {
+  const isOnline = useOnlineStatus();
   const isCloudUser = profile.accountType === 'cloud_authenticated';
   const prefersReduced = useReducedMotion();
   const [sectionTab, setSectionTab] = useState<'matchmaking' | 'leaderboard'>('matchmaking');
@@ -90,6 +96,10 @@ export function OnlineHubScreen({
   const [leaderboardFilter, setLeaderboardFilter] = useState<GameId | 'all'>('all');
   const [leaderboard, setLeaderboard] = useState<LeaderboardResponse | null>(null);
   const [loadingLeaderboard, setLoadingLeaderboard] = useState(false);
+  const [hasUnlockedLeaderboard, setHasUnlockedLeaderboard] = useState<boolean>(() => {
+    if (typeof window === 'undefined') return false;
+    return window.localStorage?.getItem(`bv_lb_unlocked_${profile.playerId}`) === '1';
+  });
   const [inspectedPlayer, setInspectedPlayer] = useState<LeaderboardEntry | null>(null);
   const [friendIds, setFriendIds] = useState<Set<string>>(new Set());
   const [addingFriendId, setAddingFriendId] = useState<string | null>(null);
@@ -97,6 +107,24 @@ export function OnlineHubScreen({
 
   const loadLeaderboard = async (gameFilter: GameId | 'all') => {
     setLoadingLeaderboard(true);
+    let localUnlocked =
+      typeof window !== 'undefined' &&
+      window.localStorage?.getItem(`bv_lb_unlocked_${profile.playerId}`) === '1';
+
+    if (!localUnlocked && isCloudUser) {
+      try {
+        const recent = await localRepository.getMatchHistoryPage(1, 50, 'all');
+        localUnlocked = recent.items.some(
+          (m) => m.mode === 'online_quick' || m.mode === 'online_private',
+        );
+        if (localUnlocked && typeof window !== 'undefined') {
+          window.localStorage?.setItem(`bv_lb_unlocked_${profile.playerId}`, '1');
+        }
+      } catch {
+        // Ignore IndexedDB lookup failure
+      }
+    }
+
     const res = await backendAdapter.getLeaderboard(gameFilter);
     let friendsRes: { ok: boolean; data?: { userId: string }[] } = { ok: false };
     if (isCloudUser) {
@@ -104,9 +132,24 @@ export function OnlineHubScreen({
       friendsRes = await backendAdapter.getFriends();
     }
     setLoadingLeaderboard(false);
+
     if (res.ok && res.data) {
       setLeaderboard(res.data);
+      const unlocked = Boolean(
+        isCloudUser && (localUnlocked || res.data.hasCompletedOnlineMatch),
+      );
+      setHasUnlockedLeaderboard(unlocked);
+      if (unlocked && typeof window !== 'undefined') {
+        try {
+          window.localStorage?.setItem(`bv_lb_unlocked_${profile.playerId}`, '1');
+        } catch {
+          // Ignore storage quota issues
+        }
+      }
+    } else {
+      setHasUnlockedLeaderboard(Boolean(isCloudUser && localUnlocked));
     }
+
     if (friendsRes.ok && friendsRes.data) {
       setFriendIds(new Set(friendsRes.data.map((f) => f.userId)));
     }
@@ -117,7 +160,7 @@ export function OnlineHubScreen({
       void loadLeaderboard(leaderboardFilter);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [sectionTab, leaderboardFilter]);
+  }, [sectionTab, leaderboardFilter, profile.playerId, isCloudUser]);
 
   const handleAddLeaderboardFriend = async (entry: LeaderboardEntry) => {
     soundService.playClick();
@@ -282,16 +325,24 @@ export function OnlineHubScreen({
                 <Radio
                   size={12}
                   className={
-                    availability?.isBackendConnected ? 'text-emerald-500' : 'text-amber-500'
+                    !isOnline
+                      ? 'text-rose-500'
+                      : availability?.isBackendConnected
+                        ? 'text-emerald-500'
+                        : 'text-amber-500'
                   }
                 />
-                {availability ? availability.statusText : 'Connecting...'}
+                {!isOnline
+                  ? 'Offline'
+                  : availability
+                    ? availability.statusText
+                    : 'Connecting...'}
               </span>
             </div>
             <p className="text-xs text-slate-500 dark:text-slate-400">
               {sectionTab === 'leaderboard'
-                ? 'Live standings calculated from real verified matches (+25 online win, +10 AI win)'
-                : `${COIN_ECONOMY.ONLINE_MATCH_ENTRY_FEE} coin entry · +${COIN_ECONOMY.ONLINE_MATCH_WIN_PAYOUT} win payout · AI fallback labeled clearly`}
+                ? 'Auto-syncs on your 1st online match · Refreshes every 12 hours'
+                : `${COIN_ECONOMY.ONLINE_MATCH_ENTRY_FEE} coin entry · +${COIN_ECONOMY.ONLINE_MATCH_WIN_PAYOUT} win payout`}
             </p>
           </div>
         </div>
@@ -314,7 +365,27 @@ export function OnlineHubScreen({
         </div>
       </section>
 
-      {sectionTab === 'matchmaking' ? (
+      {!isOnline ? (
+        <section className="p-6 sm:p-8 rounded-2xl bg-white dark:bg-[#11192a] border border-amber-500/35 game-card text-center space-y-4">
+          <div className="w-12 h-12 mx-auto rounded-2xl bg-amber-500/15 border border-amber-500/30 text-amber-600 dark:text-amber-400 flex items-center justify-center">
+            <WifiOff size={22} />
+          </div>
+          <div className="max-w-md mx-auto space-y-1.5">
+            <h2 className="text-base sm:text-lg font-bold text-slate-900 dark:text-slate-100">
+              No Internet Connection
+            </h2>
+            <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
+              Online matchmaking and leaderboards are turned off while offline. Enjoy <strong>vs AI</strong> and <strong>Pass &amp; Play</strong> — your progress syncs automatically when you reconnect.
+            </p>
+          </div>
+          {onPlayOffline && (
+            <Button variant="primary" size="md" onClick={onPlayOffline}>
+              <Bot size={15} />
+              Play Offline (vs AI / Pass &amp; Play)
+            </Button>
+          )}
+        </section>
+      ) : sectionTab === 'matchmaking' ? (
         !isCloudUser ? (
           <section className="p-6 sm:p-8 rounded-2xl bg-white dark:bg-[#11192a] border border-blue-500/30 game-card text-center space-y-4">
             <div className="w-12 h-12 mx-auto rounded-2xl bg-blue-600/12 border border-blue-500/30 text-blue-600 dark:text-blue-400 flex items-center justify-center">
@@ -588,16 +659,55 @@ export function OnlineHubScreen({
           </div>
         </>
         )
+      ) : !isCloudUser || (!loadingLeaderboard && !hasUnlockedLeaderboard) ? (
+        /* Leaderboard Locked Until 1st Online Match Completes */
+        <section className="p-6 sm:p-8 rounded-2xl bg-white dark:bg-[#11192a] border border-amber-500/30 game-card text-center space-y-4">
+          <div className="w-14 h-14 mx-auto rounded-2xl bg-gradient-to-br from-amber-400/20 to-orange-500/15 border border-amber-400/40 text-amber-600 dark:text-amber-300 flex items-center justify-center shadow-xs">
+            <Trophy size={26} />
+          </div>
+          <div className="max-w-md mx-auto space-y-1.5">
+            <h2 className="text-base sm:text-lg font-bold text-slate-900 dark:text-slate-100">
+              {isCloudUser
+                ? 'Play Your 1st Online Match to Unlock Leaderboard'
+                : 'Sign In & Play 1 Online Match'}
+            </h2>
+            <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
+              {isCloudUser
+                ? 'As soon as you finish your first online match, the Arena Leaderboard unlocks and your profile syncs automatically. Standings refresh every 12 hours.'
+                : 'Sign in with a BoardVerse account and finish one online match to unlock global standings and auto-sync your rank.'}
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center justify-center gap-2.5">
+            {isCloudUser ? (
+              <Button
+                variant="primary"
+                size="md"
+                onClick={() => {
+                  soundService.playClick();
+                  setSectionTab('matchmaking');
+                }}
+              >
+                <Sparkles size={15} />
+                Play 1st Online Match
+              </Button>
+            ) : (
+              <Button variant="primary" size="md" onClick={onOpenAuth}>
+                <Sparkles size={15} />
+                Sign In / Create Account
+              </Button>
+            )}
+          </div>
+        </section>
       ) : (
-        /* Live Arena Leaderboard Panel */
-        <section className="space-y-3">
-          {/* Game Filter Bar */}
+        /* Clean Podium + Standings Arena Leaderboard */
+        <section className="space-y-3.5">
+          {/* Game Filter & Refresh Bar */}
           <div className="flex flex-wrap items-center justify-between gap-2 p-3 rounded-2xl bg-white dark:bg-[#11192a] border border-slate-200/90 dark:border-slate-800 game-card">
             <div className="flex flex-wrap items-center gap-1.5">
               {(
                 [
                   { id: 'all', label: 'All Games' },
-                  ...GAME_CATALOG.map((g) => ({ id: g.id, label: `0${g.order}. ${g.name}` })),
+                  ...GAME_CATALOG.map((g) => ({ id: g.id, label: g.name })),
                 ] as const
               ).map((item) => (
                 <button
@@ -632,151 +742,223 @@ export function OnlineHubScreen({
             </Button>
           </div>
 
-          {/* Daily 12:00 PM Noon Schedule Banner */}
-          <div className="px-3.5 py-2.5 rounded-2xl bg-slate-50 dark:bg-slate-900/70 border border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2 text-[11px]">
-            <div className="flex items-center gap-2 text-slate-700 dark:text-slate-200 font-semibold">
-              <Clock size={14} className="text-amber-500 shrink-0" />
-              <span>Leaderboard updates once daily at 12:00 PM Noon</span>
+          {/* 12-Hour Schedule Strip & Pinned User Rank */}
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+            <div className="px-3.5 py-2.5 rounded-2xl bg-slate-50 dark:bg-slate-900/70 border border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2 text-[11px]">
+              <div className="flex items-center gap-2 text-slate-700 dark:text-slate-200 font-semibold">
+                <Clock size={14} className="text-amber-500 shrink-0" />
+                <span>Updates every 12 hours (12 AM &amp; 12 PM)</span>
+              </div>
+              {leaderboard?.nextUpdateAt && (
+                <span className="text-slate-500 dark:text-slate-400 tabular-nums shrink-0">
+                  Next:{' '}
+                  {new Date(leaderboard.nextUpdateAt).toLocaleTimeString([], {
+                    hour: '2-digit',
+                    minute: '2-digit',
+                  })}
+                </span>
+              )}
             </div>
-            {leaderboard && (
-              <span className="text-slate-500 dark:text-slate-400 tabular-nums">
-                Snapshot: {new Date(leaderboard.updatedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
-                {leaderboard.nextUpdateAt
-                  ? ` · Next: ${new Date(leaderboard.nextUpdateAt).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })}`
-                  : ''}
-              </span>
+
+            {leaderboard?.myRank ? (
+              <div className="px-3.5 py-2.5 rounded-2xl bg-gradient-to-r from-blue-600/10 via-indigo-500/8 to-amber-500/10 border border-blue-500/25 flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2 text-xs min-w-0">
+                  <span className="px-2 py-0.5 rounded-lg bg-blue-600 text-white font-bold tabular-nums shrink-0">
+                    Rank #{leaderboard.myRank.rank}
+                  </span>
+                  <span className="font-semibold text-slate-700 dark:text-slate-200 tabular-nums truncate">
+                    {leaderboard.myRank.points} pts · {leaderboard.myRank.wins}W/{leaderboard.myRank.losses}L ({leaderboard.myRank.winRate}%)
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    soundService.playClick();
+                    setFriendFeedback(null);
+                    setInspectedPlayer(leaderboard.myRank);
+                  }}
+                  className="text-xs font-bold text-blue-600 dark:text-blue-400 hover:underline inline-flex items-center gap-0.5 cursor-pointer shrink-0"
+                >
+                  <span>My Card</span>
+                  <ChevronRight size={14} />
+                </button>
+              </div>
+            ) : (
+              <div className="px-3.5 py-2.5 rounded-2xl bg-slate-50 dark:bg-slate-900/70 border border-slate-200 dark:border-slate-800 text-[11px] text-slate-500 dark:text-slate-400 flex items-center">
+                Ranked players appear here as standings update each cycle.
+              </div>
             )}
           </div>
 
-          {/* Compact Non-Duplicating Rank Telemetry Strip */}
-          {leaderboard?.myRank && (
-            <div className="px-3.5 py-2.5 rounded-2xl bg-gradient-to-r from-blue-600/10 via-indigo-500/8 to-amber-500/10 border border-blue-500/25 flex flex-wrap items-center justify-between gap-2">
-              <div className="flex items-center gap-2.5 text-xs">
-                <span className="px-2 py-0.5 rounded-lg bg-blue-600 text-white font-bold tabular-nums">
-                  Your Rank #{leaderboard.myRank.rank}
-                </span>
-                <span className="font-semibold text-slate-700 dark:text-slate-200 tabular-nums">
-                  {leaderboard.myRank.points} pts · {leaderboard.myRank.wins}W/{leaderboard.myRank.losses}L ({leaderboard.myRank.winRate}%)
-                </span>
-              </div>
-              <button
-                type="button"
-                onClick={() => {
-                  soundService.playClick();
-                  setFriendFeedback(null);
-                  setInspectedPlayer(leaderboard.myRank);
-                }}
-                className="text-xs font-bold text-blue-600 dark:text-blue-400 hover:underline inline-flex items-center gap-1 cursor-pointer"
-              >
-                <span>View My Card</span>
-                <ChevronRight size={14} />
-              </button>
+          {loadingLeaderboard && !leaderboard ? (
+            <div className="p-8 rounded-2xl bg-white dark:bg-[#11192a] border border-slate-200/90 dark:border-slate-800 text-center text-xs text-slate-500 flex items-center justify-center gap-2">
+              <Loader2 size={15} className="animate-spin text-blue-600" />
+              Loading arena standings...
             </div>
-          )}
-
-          {/* Standings List (Strictly 1 canonical row per unique player ID; click row to inspect) */}
-          <div className="rounded-2xl bg-white dark:bg-[#11192a] border border-slate-200/90 dark:border-slate-800 game-card overflow-hidden">
-            {loadingLeaderboard && !leaderboard ? (
-              <div className="p-8 text-center text-xs text-slate-500 flex items-center justify-center gap-2">
-                <Loader2 size={15} className="animate-spin text-blue-600" />
-                Loading verified arena standings...
-              </div>
-            ) : !leaderboard || leaderboard.entries.length === 0 ? (
-              <div className="p-8 text-center space-y-2">
-                <Trophy size={26} className="mx-auto text-amber-500" />
-                <p className="text-sm font-bold">No Ranked Players Yet</p>
-                <p className="text-xs text-slate-500 dark:text-slate-400 max-w-sm mx-auto">
-                  Play an online quick match or beat AI to qualify for the next 12:00 PM noon BoardVerse leaderboard update.
-                </p>
-              </div>
-            ) : (
-              <>
-                <div className="px-3.5 py-2 border-b border-slate-200/80 dark:border-slate-800/80 bg-slate-50/80 dark:bg-slate-900/50 flex items-center justify-between text-[11px] font-semibold text-slate-500 dark:text-slate-400">
-                  <span>
-                    {leaderboardFilter === 'all'
-                      ? `Combined Standings (${leaderboard.entries.length} Players)`
-                      : `${GAME_CATALOG.find((g) => g.id === leaderboardFilter)?.name ?? ''} Standings (${leaderboard.entries.length})`}
-                  </span>
-                  <span>Tap player to view profile</span>
-                </div>
-                <div className="divide-y divide-slate-200/70 dark:divide-slate-800/70">
-                  {leaderboard.entries.map((entry) => {
-                    const isMe = entry.userId === currentSessionUserId;
-                    const medalColor =
-                      entry.rank === 1
-                        ? 'bg-gradient-to-b from-amber-300/30 to-amber-500/20 text-amber-700 dark:text-amber-300 border-amber-400/50'
-                        : entry.rank === 2
-                          ? 'bg-slate-200/60 dark:bg-slate-700/40 text-slate-700 dark:text-slate-200 border-slate-400/40'
-                          : entry.rank === 3
-                            ? 'bg-orange-400/20 text-orange-700 dark:text-orange-300 border-orange-400/40'
-                            : 'bg-slate-100 dark:bg-slate-900 text-slate-600 dark:text-slate-400 border-slate-200 dark:border-slate-800';
+          ) : !leaderboard || leaderboard.entries.length === 0 ? (
+            <div className="p-8 rounded-2xl bg-white dark:bg-[#11192a] border border-slate-200/90 dark:border-slate-800 text-center space-y-2">
+              <Trophy size={26} className="mx-auto text-amber-500" />
+              <p className="text-sm font-bold">No Ranked Players Yet</p>
+              <p className="text-xs text-slate-500 dark:text-slate-400 max-w-sm mx-auto">
+                Finish a match to appear in the current 12-hour Arena standings.
+              </p>
+            </div>
+          ) : (
+            <>
+              {/* Top 3 Champions Podium Showcase */}
+              {leaderboard.entries.length >= 2 && (
+                <div className="grid grid-cols-3 gap-2 sm:gap-3 items-end pt-1">
+                  {[
+                    leaderboard.entries[1] ?? null,
+                    leaderboard.entries[0] ?? null,
+                    leaderboard.entries[2] ?? null,
+                  ].map((podiumEntry, slotIdx) => {
+                    if (!podiumEntry) {
+                      return (
+                        <div
+                          key={`empty-podium-${slotIdx}`}
+                          className="h-32 rounded-2xl border border-dashed border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-900/30 flex items-center justify-center text-[11px] text-slate-400"
+                        >
+                          #3 Open
+                        </div>
+                      );
+                    }
+                    const isFirst = podiumEntry.rank === 1;
+                    const isSecond = podiumEntry.rank === 2;
+                    const isMe = podiumEntry.userId === currentSessionUserId;
+                    const cardTheme = isFirst
+                      ? 'bg-gradient-to-b from-amber-400/18 via-white to-amber-500/10 dark:from-amber-500/20 dark:via-[#11192a] dark:to-amber-600/10 border-amber-400/60 shadow-md min-h-[154px]'
+                      : isSecond
+                        ? 'bg-gradient-to-b from-slate-200/45 via-white to-slate-100/40 dark:from-slate-700/30 dark:via-[#11192a] dark:to-slate-800/25 border-slate-300 dark:border-slate-700 min-h-[136px]'
+                        : 'bg-gradient-to-b from-orange-300/20 via-white to-orange-400/10 dark:from-orange-500/15 dark:via-[#11192a] dark:to-orange-700/10 border-orange-400/45 min-h-[128px]';
 
                     return (
                       <button
-                        key={entry.userId}
+                        key={podiumEntry.userId}
                         type="button"
                         onClick={() => {
                           soundService.playClick();
                           setFriendFeedback(null);
-                          setInspectedPlayer(entry);
+                          setInspectedPlayer(podiumEntry);
                         }}
-                        className={`w-full text-left px-3.5 py-2.5 flex items-center justify-between gap-3 transition-colors cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-900/70 ${
-                          isMe ? 'bg-blue-50/75 dark:bg-blue-950/25' : ''
+                        className={`rounded-2xl border p-2.5 sm:p-3.5 text-center flex flex-col items-center justify-between gap-1.5 transition-transform hover:-translate-y-0.5 cursor-pointer ${cardTheme} ${
+                          isMe ? 'ring-2 ring-blue-500/60' : ''
                         }`}
                       >
-                        <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
-                          <span
-                            className={`w-8 h-8 rounded-xl border text-xs font-extrabold flex items-center justify-center shrink-0 tabular-nums ${medalColor}`}
-                          >
-                            {entry.rank === 1 ? (
-                              <Crown size={15} />
-                            ) : entry.rank <= 3 ? (
-                              <Medal size={15} />
-                            ) : (
-                              `#${entry.rank}`
-                            )}
-                          </span>
-                          <Avatar avatarKey={entry.avatarKey} size="sm" />
-                          <div className="min-w-0">
-                            <p className="text-xs sm:text-sm font-bold flex items-center gap-1.5 truncate">
-                              <CountryFlag countryCode={entry.countryCode} size="xs" />
-                              <span className="truncate">{entry.displayName}</span>
-                              {isMe && (
-                                <span className="text-[9px] font-bold px-1.5 py-0.5 rounded bg-blue-600 text-white shrink-0">
-                                  YOU
-                                </span>
-                              )}
-                            </p>
-                            <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
-                              @{entry.username} · {entry.matchesPlayed} played
-                            </p>
-                          </div>
+                        <div className="flex items-center gap-1 text-[11px] font-extrabold">
+                          {isFirst ? (
+                            <Crown size={14} className="text-amber-500" />
+                          ) : (
+                            <Medal
+                              size={14}
+                              className={isSecond ? 'text-slate-400' : 'text-orange-500'}
+                            />
+                          )}
+                          <span>#{podiumEntry.rank}</span>
                         </div>
 
-                        <div className="flex items-center gap-2.5 sm:gap-4 shrink-0 tabular-nums text-right">
-                          <div className="hidden sm:block">
-                            <p className="text-xs font-bold text-slate-800 dark:text-slate-200">
-                              {entry.wins}W / {entry.losses}L
-                            </p>
-                            <p className="text-[10px] text-slate-500">{entry.winRate}% WR</p>
-                          </div>
-                          <div>
-                            <p className="text-xs sm:text-sm font-extrabold text-amber-600 dark:text-amber-400">
-                              {entry.points} pts
-                            </p>
-                            <p className="text-[10px] text-slate-500 sm:hidden">
-                              {entry.wins}W · {entry.winRate}%
-                            </p>
-                          </div>
-                          <ChevronRight size={15} className="text-slate-400 shrink-0" />
+                        <Avatar avatarKey={podiumEntry.avatarKey} size={isFirst ? 'md' : 'sm'} />
+
+                        <div className="w-full min-w-0 space-y-0.5">
+                          <p className="text-xs font-bold flex items-center justify-center gap-1 truncate">
+                            <CountryFlag countryCode={podiumEntry.countryCode} size="xs" />
+                            <span className="truncate">{podiumEntry.displayName}</span>
+                          </p>
+                          <p className="text-[10px] text-slate-500 dark:text-slate-400 truncate">
+                            @{podiumEntry.username}
+                          </p>
+                        </div>
+
+                        <div className="w-full pt-1 border-t border-slate-200/70 dark:border-slate-800/70 tabular-nums">
+                          <p className="text-xs sm:text-sm font-extrabold text-amber-600 dark:text-amber-400">
+                            {podiumEntry.points} pts
+                          </p>
+                          <p className="text-[10px] text-slate-500 dark:text-slate-400">
+                            {podiumEntry.wins}W · {podiumEntry.winRate}%
+                          </p>
                         </div>
                       </button>
                     );
                   })}
                 </div>
-              </>
-            )}
-          </div>
+              )}
+
+              {/* Remaining Standings Table (or single entry card when only 1 player) */}
+              {(leaderboard.entries.length === 1 || leaderboard.entries.length > 3) && (
+                <div className="rounded-2xl bg-white dark:bg-[#11192a] border border-slate-200/90 dark:border-slate-800 game-card overflow-hidden">
+                  <div className="px-3.5 py-2 border-b border-slate-200/80 dark:border-slate-800/80 bg-slate-50/80 dark:bg-slate-900/50 flex items-center justify-between text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+                    <span>
+                      {leaderboardFilter === 'all'
+                        ? `Arena Standings (${leaderboard.entries.length})`
+                        : `${GAME_CATALOG.find((g) => g.id === leaderboardFilter)?.name ?? ''} Standings (${leaderboard.entries.length})`}
+                    </span>
+                    <span>Tap player for stats</span>
+                  </div>
+                  <div className="divide-y divide-slate-200/70 dark:divide-slate-800/70">
+                    {(leaderboard.entries.length === 1
+                      ? leaderboard.entries
+                      : leaderboard.entries.slice(3)
+                    ).map((entry) => {
+                      const isMe = entry.userId === currentSessionUserId;
+                      return (
+                        <button
+                          key={entry.userId}
+                          type="button"
+                          onClick={() => {
+                            soundService.playClick();
+                            setFriendFeedback(null);
+                            setInspectedPlayer(entry);
+                          }}
+                          className={`w-full text-left px-3.5 py-2.5 flex items-center justify-between gap-3 transition-colors cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-900/70 ${
+                            isMe ? 'bg-blue-50/75 dark:bg-blue-950/25' : ''
+                          }`}
+                        >
+                          <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
+                            <span className="w-8 h-8 rounded-xl border bg-slate-100 dark:bg-slate-900 text-slate-600 dark:text-slate-400 border-slate-200 dark:border-slate-800 text-xs font-extrabold flex items-center justify-center shrink-0 tabular-nums">
+                              #{entry.rank}
+                            </span>
+                            <Avatar avatarKey={entry.avatarKey} size="sm" />
+                            <div className="min-w-0">
+                              <p className="text-xs sm:text-sm font-bold flex items-center gap-1.5 truncate">
+                                <CountryFlag countryCode={entry.countryCode} size="xs" />
+                                <span className="truncate">{entry.displayName}</span>
+                                {isMe && (
+                                  <span className="text-[9px] font-bold px-1.5 py-0.5 rounded bg-blue-600 text-white shrink-0">
+                                    YOU
+                                  </span>
+                                )}
+                              </p>
+                              <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
+                                @{entry.username} · {entry.matchesPlayed} played
+                              </p>
+                            </div>
+                          </div>
+
+                          <div className="flex items-center gap-2.5 sm:gap-4 shrink-0 tabular-nums text-right">
+                            <div className="hidden sm:block">
+                              <p className="text-xs font-bold text-slate-800 dark:text-slate-200">
+                                {entry.wins}W / {entry.losses}L
+                              </p>
+                              <p className="text-[10px] text-slate-500">{entry.winRate}% WR</p>
+                            </div>
+                            <div>
+                              <p className="text-xs sm:text-sm font-extrabold text-amber-600 dark:text-amber-400">
+                                {entry.points} pts
+                              </p>
+                              <p className="text-[10px] text-slate-500 sm:hidden">
+                                {entry.wins}W · {entry.winRate}%
+                              </p>
+                            </div>
+                            <ChevronRight size={15} className="text-slate-400 shrink-0" />
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+            </>
+          )}
         </section>
       )}
 

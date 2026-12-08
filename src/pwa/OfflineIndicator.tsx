@@ -22,7 +22,11 @@ export function useOnlineStatus(): boolean {
   return isOnline;
 }
 
-export const OfflineIndicator: React.FC = () => {
+interface OfflineIndicatorProps {
+  onPlayOffline?: () => void;
+}
+
+export const OfflineIndicator: React.FC<OfflineIndicatorProps> = ({ onPlayOffline }) => {
   const isOnline = useOnlineStatus();
 
   if (isOnline) return null;
@@ -31,10 +35,23 @@ export const OfflineIndicator: React.FC = () => {
     <div
       role="status"
       aria-live="polite"
-      className="fixed bottom-[72px] lg:bottom-4 left-3 sm:left-4 z-50 flex items-center gap-2 rounded-xl bg-amber-500/95 px-3 py-2 text-xs font-semibold text-slate-950 shadow-lg border border-amber-300/60 backdrop-blur-xs"
+      className="fixed bottom-[72px] lg:bottom-4 left-3 right-3 sm:right-auto sm:max-w-md sm:left-4 z-50 flex items-center justify-between gap-2.5 rounded-xl bg-amber-500/95 px-3 py-2 text-xs font-semibold text-slate-950 shadow-lg border border-amber-300/60 backdrop-blur-xs"
     >
-      <WifiOff size={14} className="shrink-0" />
-      <span>Offline Mode — Play vs AI &amp; Pass-and-Play ready. Auto-syncs when back online.</span>
+      <div className="flex items-center gap-2 min-w-0">
+        <WifiOff size={15} className="shrink-0" />
+        <span className="truncate">
+          No internet — Online features paused. Play vs AI or Pass &amp; Play.
+        </span>
+      </div>
+      {onPlayOffline && (
+        <button
+          type="button"
+          onClick={onPlayOffline}
+          className="px-2.5 py-1 rounded-lg bg-slate-950 text-white text-[11px] font-bold shrink-0 cursor-pointer hover:bg-slate-800"
+        >
+          Play Offline
+        </button>
+      )}
     </div>
   );
 };

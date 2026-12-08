@@ -353,4 +353,312 @@ describe('Phase 9: Leaderboard, Forgot Password, Google Account Bridge & Ephemer
     expect(row.byGame?.connect4.points).toBe(25);
     expect(row.byGame?.chess.matchesPlayed).toBe(0);
   });
+
+  it('supports live @username player search, real-time WS direct invites, decline notifications, and code-free accept join', async () => {
+    const server = await createBoardVerseServer();
+    await new Promise<void>((resolve) => server.httpServer.listen(0, '127.0.0.1', resolve));
+    const port = (server.httpServer.address() as AddressInfo).port;
+    const baseUrl = `http://127.0.0.1:${port}`;
+    const wsUrl = `ws://127.0.0.1:${port}/ws`;
+    const uniq = `${Date.now().toString().slice(-6)}_${Math.floor(Math.random() * 1000)}`;
+
+    const hostReg = await fetch(`${baseUrl}/api/auth/register`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'BoardVerse' },
+      body: JSON.stringify({
+        email: `inv_host_${uniq}@boardverse.app`,
+        password: 'Password123!',
+        displayName: 'Host Inviter',
+        username: `invhost_${uniq}`,
+      }),
+    }).then((r) => r.json());
+
+    const friendReg = await fetch(`${baseUrl}/api/auth/register`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'BoardVerse' },
+      body: JSON.stringify({
+        email: `inv_friend_${uniq}@boardverse.app`,
+        password: 'Password123!',
+        displayName: 'Invited Friend',
+        username: `invpeer_${uniq}`,
+      }),
+    }).then((r) => r.json());
+
+    // 1. Live @username search excludes self and returns matching target with online flag
+    const searchRes = await fetch(
+      `${baseUrl}/api/friends/search?q=${encodeURIComponent(`@invpeer_${uniq}`)}`,
+      {
+        headers: { Authorization: `Bearer ${hostReg.data.token}` },
+      },
+    ).then((r) => r.json());
+    expect(searchRes.ok).toBe(true);
+    expect(searchRes.data.some((p: { userId: string }) => p.userId === friendReg.data.user.userId)).toBe(true);
+    expect(searchRes.data.some((p: { userId: string }) => p.userId === hostReg.data.user.userId)).toBe(false);
+
+    // 2. Host creates a private room
+    const roomRes = await fetch(`${baseUrl}/api/rooms`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-Requested-With': 'BoardVerse',
+        Authorization: `Bearer ${hostReg.data.token}`,
+      },
+      body: JSON.stringify({ gameId: 'ludo', matchFormat: '2p' }),
+    }).then((r) => r.json());
+    const roomId = roomRes.data.roomId as string;
+
+    // 3. Connect both WS clients and listen for real-time invite push + decline push
+    const wsHost = new WebSocket(wsUrl);
+    const wsFriend = new WebSocket(wsUrl);
+
+    await Promise.all([
+      new Promise<void>((resolve) => {
+        wsHost.on('open', () => wsHost.send(JSON.stringify({ type: 'auth', token: hostReg.data.token })));
+        wsHost.on('message', (buf) => {
+          const msg = JSON.parse(buf.toString()) as WsServerMessage;
+          if (msg.type === 'auth:ok') resolve();
+        });
+      }),
+      new Promise<void>((resolve) => {
+        wsFriend.on('open', () => wsFriend.send(JSON.stringify({ type: 'auth', token: friendReg.data.token })));
+        wsFriend.on('message', (buf) => {
+          const msg = JSON.parse(buf.toString()) as WsServerMessage;
+          if (msg.type === 'auth:ok') resolve();
+        });
+      }),
+    ]);
+
+    const invitePushPromise = new Promise<string>((resolve, reject) => {
+      const t = setTimeout(() => reject(new Error('Timed out waiting for invite:received')), 4000);
+      wsFriend.on('message', (buf) => {
+        const msg = JSON.parse(buf.toString()) as WsServerMessage;
+        if (msg.type === 'invite:received') {
+          clearTimeout(t);
+          resolve(msg.invite.inviteId);
+        }
+      });
+    });
+
+    const firstInviteRes = await fetch(`${baseUrl}/api/rooms/${roomId}/invite`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-Requested-With': 'BoardVerse',
+        Authorization: `Bearer ${hostReg.data.token}`,
+      },
+      body: JSON.stringify({ targetUserId: friendReg.data.user.userId }),
+    }).then((r) => r.json());
+    expect(firstInviteRes.ok).toBe(true);
+    const firstInviteId = await invitePushPromise;
+    expect(firstInviteId).toBe(firstInviteRes.data.inviteId);
+
+    // 4. Friend declines first invite -> host receives invite:declined over WS
+    const declinePushPromise = new Promise<string>((resolve, reject) => {
+      const t = setTimeout(() => reject(new Error('Timed out waiting for invite:declined')), 4000);
+      wsHost.on('message', (buf) => {
+        const msg = JSON.parse(buf.toString()) as WsServerMessage;
+        if (msg.type === 'invite:declined') {
+          clearTimeout(t);
+          resolve(msg.declinedByName);
+        }
+      });
+    });
+
+    const declineRes = await fetch(`${baseUrl}/api/invites/${firstInviteId}/respond`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-Requested-With': 'BoardVerse',
+        Authorization: `Bearer ${friendReg.data.token}`,
+      },
+      body: JSON.stringify({ action: 'decline' }),
+    }).then((r) => r.json());
+    expect(declineRes.ok).toBe(true);
+    expect(await declinePushPromise).toBe('Invited Friend');
+
+    // 5. Host re-invites, friend checks /api/invites/pending & accepts directly without entering room code
+    const secondInviteRes = await fetch(`${baseUrl}/api/rooms/${roomId}/invite`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-Requested-With': 'BoardVerse',
+        Authorization: `Bearer ${hostReg.data.token}`,
+      },
+      body: JSON.stringify({ targetUserId: friendReg.data.user.userId }),
+    }).then((r) => r.json());
+
+    const pendingRes = await fetch(`${baseUrl}/api/invites/pending`, {
+      headers: { Authorization: `Bearer ${friendReg.data.token}` },
+    }).then((r) => r.json());
+    expect(pendingRes.ok).toBe(true);
+    expect(pendingRes.data.some((i: { inviteId: string }) => i.inviteId === secondInviteRes.data.inviteId)).toBe(true);
+
+    const acceptRes = await fetch(`${baseUrl}/api/invites/${secondInviteRes.data.inviteId}/respond`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-Requested-With': 'BoardVerse',
+        Authorization: `Bearer ${friendReg.data.token}`,
+      },
+      body: JSON.stringify({ action: 'accept' }),
+    }).then((r) => r.json());
+    expect(acceptRes.ok).toBe(true);
+    expect(acceptRes.data.room.roomId).toBe(roomId);
+    expect(acceptRes.data.room.seats).toHaveLength(2);
+
+    wsHost.close();
+    wsFriend.close();
+    roomManager.leaveRoom(roomId, hostReg.data.user.userId);
+    await new Promise<void>((resolve) => server.httpServer.close(() => resolve()));
+  });
+
+  it('enforces max 2 registrations per device, rejects honeypot bots, and locks login with a countdown timer after 4 wrong passwords', async () => {
+    const server = await createBoardVerseServer();
+    await new Promise<void>((resolve) => server.httpServer.listen(0, '127.0.0.1', resolve));
+    const port = (server.httpServer.address() as AddressInfo).port;
+    const baseUrl = `http://127.0.0.1:${port}`;
+    const uniq = `${Date.now().toString().slice(-6)}_${Math.floor(Math.random() * 1000)}`;
+    const deviceHeader = `dev_test_${uniq}`;
+
+    // 1. Honeypot trap rejects automated submissions immediately
+    const botRes = await fetch(`${baseUrl}/api/auth/register`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-Requested-With': 'BoardVerse',
+        'X-Device-Id': deviceHeader,
+      },
+      body: JSON.stringify({
+        email: `bot_${uniq}@boardverse.app`,
+        password: 'Password123!',
+        username: `bot_${uniq}`,
+        website: 'https://spam-bot.invalid',
+      }),
+    });
+    expect(botRes.status).toBe(400);
+    const botBody = await botRes.json();
+    expect(botBody.error?.code).toBe('BOT_DETECTED');
+
+    // 2. First 2 registrations succeed; 3rd from same device/IP is cooldown-blocked with retryAfterSeconds
+    const r1 = await fetch(`${baseUrl}/api/auth/register`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-Requested-With': 'BoardVerse',
+        'X-Device-Id': deviceHeader,
+      },
+      body: JSON.stringify({
+        email: `guard1_${uniq}@boardverse.app`,
+        password: 'Password123!',
+        username: `guard1_${uniq}`,
+      }),
+    });
+    expect(r1.status).toBe(201);
+
+    const r2 = await fetch(`${baseUrl}/api/auth/register`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-Requested-With': 'BoardVerse',
+        'X-Device-Id': deviceHeader,
+      },
+      body: JSON.stringify({
+        email: `guard2_${uniq}@boardverse.app`,
+        password: 'Password123!',
+        username: `guard2_${uniq}`,
+      }),
+    });
+    expect(r2.status).toBe(201);
+
+    const r3 = await fetch(`${baseUrl}/api/auth/register`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-Requested-With': 'BoardVerse',
+        'X-Device-Id': deviceHeader,
+      },
+      body: JSON.stringify({
+        email: `guard3_${uniq}@boardverse.app`,
+        password: 'Password123!',
+        username: `guard3_${uniq}`,
+      }),
+    });
+    expect(r3.status).toBe(429);
+    const r3Body = await r3.json();
+    expect(r3Body.error?.code).toBe('REGISTRATION_COOLDOWN');
+    expect(r3Body.error?.retryAfterSeconds).toBeGreaterThan(0);
+
+    // 3. Auto recoveryEmail is saved on created accounts
+    const storedAccount = await persistenceStore.findUserByEmail(`guard1_${uniq}@boardverse.app`);
+    expect(storedAccount?.recoveryEmail).toBe(`guard1_${uniq}@boardverse.app`);
+
+    // 4. 4 wrong password attempts trigger timed lock; 5th attempt stays blocked even with valid password until reset
+    for (let attempt = 1; attempt <= 3; attempt += 1) {
+      const failResp = await fetch(`${baseUrl}/api/auth/login`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-Requested-With': 'BoardVerse',
+          'X-Device-Id': deviceHeader,
+        },
+        body: JSON.stringify({
+          email: `guard1_${uniq}`,
+          password: 'WrongPassword1!',
+        }),
+      });
+      expect(failResp.status).toBe(401);
+      const failBody = await failResp.json();
+      expect(failBody.error?.remainingAttempts).toBe(4 - attempt);
+    }
+
+    const fourthFail = await fetch(`${baseUrl}/api/auth/login`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-Requested-With': 'BoardVerse',
+        'X-Device-Id': deviceHeader,
+      },
+      body: JSON.stringify({
+        email: `guard1_${uniq}`,
+        password: 'WrongPassword1!',
+      }),
+    });
+    expect(fourthFail.status).toBe(429);
+    const fourthBody = await fourthFail.json();
+    expect(fourthBody.error?.code).toBe('ACCOUNT_LOCKED_TIMER');
+    expect(fourthBody.error?.retryAfterSeconds).toBeGreaterThan(0);
+
+    const lockedCorrectTry = await fetch(`${baseUrl}/api/auth/login`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-Requested-With': 'BoardVerse',
+        'X-Device-Id': deviceHeader,
+      },
+      body: JSON.stringify({
+        email: `guard1_${uniq}`,
+        password: 'Password123!',
+      }),
+    });
+    expect(lockedCorrectTry.status).toBe(429);
+
+    // 5. Password reset via auto-saved recovery email clears the lock
+    const resetReq = await requestPasswordReset({ email: `guard1_${uniq}@boardverse.app` });
+    const resetResp = await fetch(`${baseUrl}/api/auth/reset-password`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-Requested-With': 'BoardVerse',
+        'X-Device-Id': deviceHeader,
+      },
+      body: JSON.stringify({
+        email: `guard1_${uniq}@boardverse.app`,
+        resetCode: resetReq.previewCode,
+        newPassword: 'ResetPassword123!',
+      }),
+    });
+    expect(resetResp.status).toBe(200);
+
+    await new Promise<void>((resolve) => server.httpServer.close(() => resolve()));
+  });
 });

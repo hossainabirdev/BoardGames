@@ -8,6 +8,8 @@ export interface ApiResponse<T> {
   error?: {
     code: string;
     message: string;
+    retryAfterSeconds?: number;
+    remainingAttempts?: number;
   };
 }
 

@@ -58,18 +58,18 @@ export const BASELINE_MIN = 230;
 export const BASELINE_MAX = 770;
 export const BASELINE_OFFSET = 185; // Distance from outer edge
 
-export const MAX_SHOT_SPEED = 1650;
+export const MAX_SHOT_SPEED = 1540;
 export const MIN_SHOT_POWER = 0.08;
 export const MAX_SHOT_POWER = 1.0;
 
 const DT = 1 / 120;
 const SUBSTEPS = 2;
 const SUB_DT = DT / SUBSTEPS;
-const FRICTION_PER_SECOND = 1.48;
+const FRICTION_PER_SECOND = 1.05;
 const RESTITUTION_COIN = 0.87;
 const RESTITUTION_WALL = 0.78;
-const STOP_SPEED_SQ = 5.0 * 5.0;
-const MAX_FRAMES = 720; // 6 seconds max at 120Hz
+const STOP_SPEED_SQ = 3.5 * 3.5;
+const MAX_FRAMES = 960; // 8 seconds max at 120Hz
 
 function quantize(val: number): number {
   return Math.round(val * 1000) / 1000;

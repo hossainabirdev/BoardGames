@@ -200,4 +200,129 @@ describe('Phase 10: Tiered AI Rewards, Username Login, Daily Noon Leaderboard, G
       (globalThis as { window?: unknown }).window = prevWin;
     }
   });
+
+  it('unlocks and auto-syncs leaderboard on first completed online match and rolls over on 12h windows', async () => {
+    const uniq = `${Date.now()}_${Math.floor(Math.random() * 10000)}`;
+    const player = await registerCloudAccount({
+      email: `firstmatch_${uniq}@boardverse.app`,
+      password: 'Password123!',
+      displayName: 'First Match Star',
+      username: `first_${uniq}`,
+      countryCode: 'BD',
+    });
+    const rival = await registerCloudAccount({
+      email: `rival_${uniq}@boardverse.app`,
+      password: 'Password123!',
+      displayName: 'Rival Star',
+      username: `rival_${uniq}`,
+      countryCode: 'IN',
+    });
+    const currentUser = {
+      userId: player.user.userId,
+      displayName: player.user.displayName,
+      username: player.user.username,
+      avatarKey: player.user.avatarKey,
+      countryCode: player.user.countryCode,
+      isGuest: false,
+    };
+
+    // Afternoon cycle (13:00 Asia/Dhaka -> 07:00 UTC): 0-match player is hidden and gated
+    const cycle1Afternoon = Date.UTC(2026, 11, 10, 7, 0, 0);
+    const beforeBoard = await persistenceStore.getLeaderboard('all', currentUser, {
+      useDailyNoonSnapshot: true,
+      nowMs: cycle1Afternoon,
+    });
+    expect(beforeBoard.hasCompletedOnlineMatch).toBe(false);
+    expect(beforeBoard.entries.some((e) => e.userId === player.user.userId)).toBe(false);
+
+    // Completing 1st online match immediately upserts into active cached 12h snapshot
+    await persistenceStore.recordCompletedOnlineMatch({
+      matchId: `online_first_${uniq}`,
+      gameId: 'connect4',
+      matchFormat: 'standard',
+      mode: 'online_quick',
+      isBotMatch: false,
+      winnerUserId: player.user.userId,
+      playerUserIds: [player.user.userId, rival.user.userId],
+      endedAt: cycle1Afternoon + 60_000,
+      durationSeconds: 95,
+    });
+
+    const rightAfterFirstMatch = await persistenceStore.getLeaderboard('all', currentUser, {
+      useDailyNoonSnapshot: true,
+      nowMs: cycle1Afternoon + 120_000,
+    });
+    expect(rightAfterFirstMatch.hasCompletedOnlineMatch).toBe(true);
+    const syncedEntry = rightAfterFirstMatch.entries.find(
+      (e) => e.userId === player.user.userId,
+    );
+    expect(syncedEntry).toBeDefined();
+    expect(syncedEntry?.points).toBe(25);
+    expect(rightAfterFirstMatch.scheduleLabel).toContain('12');
+
+    // Subsequent AI win stays frozen until the next 12h slot (00:00 Asia/Dhaka = 18:00 UTC)
+    await persistenceStore.creditAiBotWin(
+      player.user.userId,
+      false,
+      `ai_after_${uniq}`,
+      'chess',
+      'expert',
+    );
+    const stillSameCycle = await persistenceStore.getLeaderboard('all', currentUser, {
+      useDailyNoonSnapshot: true,
+      nowMs: cycle1Afternoon + 3 * 3600_000,
+    });
+    expect(
+      stillSameCycle.entries.find((e) => e.userId === player.user.userId)?.points,
+    ).toBe(25);
+
+    // Next 12-hour window (00:05 Asia/Dhaka -> 18:05 UTC) refreshes score cleanly
+    const midnightCycle = Date.UTC(2026, 11, 10, 18, 5, 0);
+    const refreshedCycle = await persistenceStore.getLeaderboard('all', currentUser, {
+      useDailyNoonSnapshot: true,
+      nowMs: midnightCycle,
+    });
+    expect(
+      refreshedCycle.entries.find((e) => e.userId === player.user.userId)?.points,
+    ).toBe(35);
+  });
+
+  it('normalizes /boardverse/api/* routes and accepts Cloud Run origin headers', async () => {
+    const server = await createBoardVerseServer();
+    await new Promise<void>((resolve) => server.httpServer.listen(0, '127.0.0.1', resolve));
+    const port = (server.httpServer.address() as AddressInfo).port;
+    const baseUrl = `http://127.0.0.1:${port}`;
+
+    const healthRes = await fetch(`${baseUrl}/boardverse/api/health`, {
+      headers: {
+        Origin: 'https://ais-pre-6e3gdyuymffjhb56hzcgtt-1017935555832.asia-southeast1.run.app',
+        'X-Requested-With': 'BoardVerse',
+      },
+    });
+    expect(healthRes.status).toBe(200);
+    const healthJson = (await healthRes.json()) as {
+      ok: boolean;
+      data: { status: string };
+    };
+    expect(healthJson.ok).toBe(true);
+    expect(healthJson.data.status).toBe('healthy');
+
+    const postRes = await fetch(`${baseUrl}/boardverse/api/auth/guest`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Origin: 'https://ais-pre-6e3gdyuymffjhb56hzcgtt-1017935555832.asia-southeast1.run.app',
+        'X-Requested-With': 'BoardVerse',
+      },
+      body: JSON.stringify({
+        playerId: `bv_proxy_${crypto.randomUUID()}`,
+        displayName: 'Proxy Guest',
+      }),
+    });
+    expect(postRes.status).toBe(200);
+    const postJson = (await postRes.json()) as { ok: boolean };
+    expect(postJson.ok).toBe(true);
+
+    await new Promise<void>((resolve) => server.httpServer.close(() => resolve()));
+  });
 });

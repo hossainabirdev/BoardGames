@@ -84,7 +84,7 @@ export function Connect4GameScreen({
       const next = dropConnect4Disc(prev, col);
       const droppedMove = next.moveHistory[next.moveHistory.length - 1];
       soundService.playDiscDrop(droppedMove?.row ?? 5);
-      hapticService.tap();
+      hapticService.move();
       return next;
     });
   }, []);

@@ -19,6 +19,7 @@ import { pickRandomBotIdentity } from '../../shared/constants/bots';
 import { COIN_ECONOMY, getAiBotWinReward } from '../../shared/constants/economy';
 import { GAME_CATALOG } from '../../shared/constants/games';
 import { GAME_VISUAL_THEMES } from '../../shared/constants/gameTheme';
+import { useOnlineStatus } from '../../pwa/OfflineIndicator';
 import { soundService } from '../../services/audio/soundService';
 import { hapticService } from '../../services/haptics/hapticService';
 import type { AiDifficulty, GameId } from '../../shared/types/domain';
@@ -66,6 +67,7 @@ export function GameModeModal({
   onOpenOnline,
   onOpenPrivateRoom,
 }: GameModeModalProps) {
+  const isOnline = useOnlineStatus();
   const prefersReduced = useReducedMotion();
   const [selectedMode, setSelectedMode] = useState<SelectedMode>('offline_ai');
   const [aiDifficulty, setAiDifficulty] = useState<AiDifficulty>('medium');
@@ -140,7 +142,7 @@ export function GameModeModal({
     title: string;
     sub: string;
     icon: typeof Bot;
-    badge?: string;
+    disabled?: boolean;
   }[] = [
     {
       id: 'offline_ai',
@@ -157,14 +159,18 @@ export function GameModeModal({
     {
       id: 'online_quick',
       title: 'Online Match',
-      sub: `${COIN_ECONOMY.ONLINE_MATCH_ENTRY_FEE} → +${COIN_ECONOMY.ONLINE_MATCH_WIN_PAYOUT}`,
+      sub: isOnline
+        ? `${COIN_ECONOMY.ONLINE_MATCH_ENTRY_FEE} → +${COIN_ECONOMY.ONLINE_MATCH_WIN_PAYOUT}`
+        : 'Offline · No Internet',
       icon: Globe,
+      disabled: !isOnline,
     },
     {
       id: 'friends',
       title: 'Play Friends',
-      sub: 'Free Private Room',
+      sub: isOnline ? 'Free Private Room' : 'Offline · No Internet',
       icon: Users,
+      disabled: !isOnline,
     },
   ];
 
@@ -234,14 +240,18 @@ export function GameModeModal({
                     <button
                       key={tile.id}
                       type="button"
+                      disabled={tile.disabled}
                       onClick={() => {
+                        if (tile.disabled) return;
                         soundService.playClick();
                         setSelectedMode(tile.id);
                       }}
-                      className={`p-2.5 rounded-xl border text-left flex items-center gap-2.5 cursor-pointer transition-all ${
-                        active
-                          ? 'bg-blue-600/10 border-blue-500 ring-1 ring-blue-500/35 text-slate-900 dark:text-white'
-                          : 'bg-slate-50 dark:bg-slate-900/70 border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
+                      className={`p-2.5 rounded-xl border text-left flex items-center gap-2.5 transition-all ${
+                        tile.disabled
+                          ? 'bg-slate-100/80 dark:bg-slate-900/40 border-slate-200/70 dark:border-slate-800/70 text-slate-400 dark:text-slate-500 opacity-60 cursor-not-allowed'
+                          : active
+                            ? 'bg-blue-600/10 border-blue-500 ring-1 ring-blue-500/35 text-slate-900 dark:text-white cursor-pointer'
+                            : 'bg-slate-50 dark:bg-slate-900/70 border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer'
                       }`}
                     >
                       <span

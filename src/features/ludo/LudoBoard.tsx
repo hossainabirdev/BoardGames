@@ -142,75 +142,107 @@ function Ludo3DPawnSvg({
   return (
     <svg
       viewBox="0 0 40 50"
-      className="w-full h-full overflow-visible drop-shadow-[0_4px_4px_rgba(0,0,0,0.48)]"
+      className="w-full h-full overflow-visible drop-shadow-[0_3px_3px_rgba(15,23,42,0.45)]"
       aria-hidden="true"
     >
       <defs>
         <linearGradient id={`${uid}-cone`} x1="15%" y1="15%" x2="85%" y2="90%">
           <stop offset="0%" stopColor={s.pawnTop} />
-          <stop offset="50%" stopColor={s.pawnMid} />
+          <stop offset="52%" stopColor={s.pawnMid} />
           <stop offset="100%" stopColor={s.pawnDark} />
         </linearGradient>
-        <radialGradient id={`${uid}-head`} cx="35%" cy="30%" r="65%">
-          <stop offset="0%" stopColor="#ffffff" stopOpacity="0.9" />
-          <stop offset="35%" stopColor={s.pawnTop} />
+        <radialGradient id={`${uid}-head`} cx="35%" cy="28%" r="68%">
+          <stop offset="0%" stopColor="#ffffff" stopOpacity="0.92" />
+          <stop offset="32%" stopColor={s.pawnTop} />
           <stop offset="100%" stopColor={s.pawnDark} />
         </radialGradient>
       </defs>
 
       {isMovable && (
-        <circle
+        <ellipse
           cx="20"
-          cy="38"
-          r="16"
-          fill="none"
-          stroke="#ffffff"
-          strokeWidth="3"
-          className="animate-ping opacity-85"
+          cy="43"
+          rx="15.5"
+          ry="5.8"
+          fill="rgba(250,204,21,0.34)"
+          stroke="#fde047"
+          strokeWidth="2.4"
         />
       )}
 
-      <ellipse cx="20" cy="44.5" rx="13" ry="4.2" fill="rgba(15,10,5,0.38)" />
+      {/* Ground Contact Shadow */}
+      <ellipse cx="20" cy="44.5" rx="12.5" ry="4" fill="rgba(15,10,5,0.42)" />
+
+      {/* Outer Dark Contrast Rim + Ivory Highlight Base */}
       <ellipse
         cx="20"
         cy="41.5"
-        rx="12.5"
-        ry="4.8"
+        rx="12"
+        ry="4.5"
         fill={s.pawnDark}
-        stroke="#fff7e6"
-        strokeWidth="1.6"
-      />
-      <path
-        d="M11 40.5 C12.5 29 15 21 16.5 17.5 L23.5 17.5 C25 21 27.5 29 29 40.5 C25.5 43.2 14.5 43.2 11 40.5 Z"
-        fill={`url(#${uid}-cone)`}
-        stroke="#fff7e6"
-        strokeWidth="1.4"
-        strokeLinejoin="round"
-      />
-      <path
-        d="M14.5 38 C15.4 30 16.8 23.5 17.8 20.5"
-        stroke="rgba(255,255,255,0.52)"
-        strokeWidth="2.1"
-        strokeLinecap="round"
-        fill="none"
+        stroke="#0f172a"
+        strokeWidth="2.4"
       />
       <ellipse
         cx="20"
-        cy="17.8"
+        cy="41.5"
+        rx="12"
+        ry="4.5"
+        fill={s.pawnDark}
+        stroke="#ffffff"
+        strokeWidth="1.2"
+      />
+
+      {/* Sculpted Glossy Cone */}
+      <path
+        d="M10.5 40.5 C12.2 28.5 14.8 21 16.5 17.8 L23.5 17.8 C25.2 21 27.8 28.5 29.5 40.5 C25.8 43.2 14.2 43.2 10.5 40.5 Z"
+        fill={`url(#${uid}-cone)`}
+        stroke="#0f172a"
+        strokeWidth="2.2"
+        strokeLinejoin="round"
+      />
+      <path
+        d="M10.5 40.5 C12.2 28.5 14.8 21 16.5 17.8 L23.5 17.8 C25.2 21 27.8 28.5 29.5 40.5 C25.8 43.2 14.2 43.2 10.5 40.5 Z"
+        fill={`url(#${uid}-cone)`}
+        stroke="#ffffff"
+        strokeWidth="1.1"
+        strokeLinejoin="round"
+      />
+      <path
+        d="M14.3 38 C15.2 30 16.7 23.5 17.8 20.5"
+        stroke="rgba(255,255,255,0.58)"
+        strokeWidth="2.2"
+        strokeLinecap="round"
+        fill="none"
+      />
+
+      {/* Collar & Crisp Spherical Head */}
+      <ellipse
+        cx="20"
+        cy="18"
         rx="5.6"
-        ry="2.2"
+        ry="2"
         fill="#fff8eb"
-        stroke={s.pawnDark}
+        stroke="#0f172a"
         strokeWidth="1"
       />
       <circle
         cx="20"
-        cy="11.5"
-        r="6.8"
+        cy="11.2"
+        r="7.6"
         fill={`url(#${uid}-head)`}
-        stroke="#fff7e6"
-        strokeWidth="1.4"
+        stroke="#0f172a"
+        strokeWidth="2.2"
       />
+      <circle
+        cx="20"
+        cy="11.2"
+        r="7.6"
+        fill={`url(#${uid}-head)`}
+        stroke="#ffffff"
+        strokeWidth="1.1"
+      />
+      <circle cx="17.4" cy="8.5" r="2.1" fill="rgba(255,255,255,0.72)" />
     </svg>
   );
 }
@@ -480,13 +512,15 @@ function LudoHexBoard({
                   style={{
                     top: `${topPct}%`,
                     left: `${leftPct}%`,
-                    transform: `translate(-50%, -62%) scale(${
-                      isMovable ? 1.24 : stackCount > 1 ? 0.78 : 0.98
+                    transform: `translate(-50%, ${isMovable ? '-66%' : '-58%'}) scale(${
+                      isMovable ? 1.16 : stackCount > 1 ? 0.8 : 1.02
                     })`,
                     zIndex: isMovable ? 35 : 12 + Math.round(pt.y / 40),
                   }}
-                  className={`absolute pointer-events-auto w-[5.5%] h-[7%] min-w-[17px] min-h-[22px] transition-all duration-200 flex items-center justify-center ${
-                    isMovable ? 'cursor-pointer animate-bounce' : 'cursor-default'
+                  className={`absolute pointer-events-auto w-[6.2%] h-[7.8%] min-w-[19px] min-h-[24px] transition-all duration-200 flex items-center justify-center ${
+                    isMovable
+                      ? 'cursor-pointer drop-shadow-[0_4px_8px_rgba(250,204,21,0.75)]'
+                      : 'cursor-default'
                   }`}
                 >
                   <Ludo3DPawnSvg color={player.color} isMovable={isMovable} />
@@ -603,16 +637,26 @@ export function LudoBoard({
                 }`}
               >
                 <div
-                  className={`w-full h-full rounded-[18%] bg-[#fbf4e4] shadow-[inset_0_2px_6px_rgba(0,0,0,0.18)] grid grid-cols-2 grid-rows-2 place-items-center p-2 sm:p-3 gap-1.5 sm:gap-2.5 border-2 ${
+                  className={`relative w-full h-full rounded-[18%] bg-[#fbf4e4] shadow-[inset_0_2px_6px_rgba(0,0,0,0.16)] border-2 ${
                     isTurnYard
                       ? 'border-white ring-4 ring-white/60'
                       : 'border-[#c5b089]'
                   }`}
                 >
-                  {[0, 1, 2, 3].map((slot) => (
+                  {[
+                    { left: '28%', top: '28%' },
+                    { left: '72%', top: '28%' },
+                    { left: '28%', top: '72%' },
+                    { left: '72%', top: '72%' },
+                  ].map((pos, slot) => (
                     <div
                       key={slot}
-                      className={`w-[72%] aspect-square rounded-full border-[2.5px] ${style.padBorder} ${style.padBg} shadow-inner`}
+                      style={{
+                        left: pos.left,
+                        top: pos.top,
+                        transform: 'translate(-50%, -50%)',
+                      }}
+                      className={`absolute w-[29%] aspect-square rounded-full border-[2px] ${style.padBorder} ${style.padBg} shadow-inner`}
                     />
                   ))}
                 </div>
@@ -662,7 +706,7 @@ export function LudoBoard({
                 player.seatIndex === activePlayer.seatIndex &&
                 state.legalPieceIndices.includes(piece.index);
 
-              const topPct = ((coord.row + 0.42) / 15) * 100 + offsetY;
+              const topPct = ((coord.row + 0.5) / 15) * 100 + offsetY;
               const leftPct = ((coord.col + 0.5) / 15) * 100 + offsetX;
 
               return (
@@ -675,13 +719,15 @@ export function LudoBoard({
                   style={{
                     top: `${topPct}%`,
                     left: `${leftPct}%`,
-                    transform: `translate(-50%, -62%) scale(${
-                      isMovable ? 1.24 : stackCount > 1 ? 0.78 : 1.02
+                    transform: `translate(-50%, ${isMovable ? '-66%' : '-58%'}) scale(${
+                      isMovable ? 1.16 : stackCount > 1 ? 0.8 : 1.04
                     })`,
                     zIndex: isMovable ? 35 : 12 + Math.round(coord.row),
                   }}
-                  className={`absolute pointer-events-auto w-[6.6%] h-[8.2%] min-w-[20px] min-h-[25px] transition-all duration-200 flex items-center justify-center ${
-                    isMovable ? 'cursor-pointer animate-bounce' : 'cursor-default'
+                  className={`absolute pointer-events-auto w-[7.2%] h-[8.8%] min-w-[22px] min-h-[26px] transition-all duration-200 flex items-center justify-center ${
+                    isMovable
+                      ? 'cursor-pointer drop-shadow-[0_4px_8px_rgba(250,204,21,0.75)]'
+                      : 'cursor-default'
                   }`}
                 >
                   <Ludo3DPawnSvg color={player.color} isMovable={isMovable} />

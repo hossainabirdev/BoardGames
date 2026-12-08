@@ -39,64 +39,93 @@ export function Connect4Board({
 
   return (
     <div className="w-full select-none">
-      {/* Top Preview Ghost Disc Rail */}
-      <div className="grid grid-cols-7 gap-1.5 sm:gap-2.5 px-2.5 sm:px-3.5 mb-1.5 h-8 sm:h-10 items-center">
+      {/* Persistent Column Tap Header — steady targets without tap-blink or turn flash */}
+      <div className="grid grid-cols-7 gap-1.5 sm:gap-2 px-2.5 sm:px-3.5 mb-2">
         {Array.from({ length: CONNECT4_COLS }).map((_, col) => {
-          const canDrop = interactive && getDropRowForColumn(board, col) !== -1;
-          const isHovered = hoveredCol === col && canDrop;
+          const isColFull = getDropRowForColumn(board, col) === -1;
+          const canDrop = interactive && !isColFull;
 
           return (
-            <div key={col} className="flex items-center justify-center h-full">
-              {isHovered ? (
-                <motion.div
-                  initial={{ y: -6, opacity: 0.7 }}
-                  animate={{ y: 0, opacity: 1 }}
-                  className={`w-7 h-7 sm:w-9 sm:h-9 rounded-full shadow-md border-2 border-white/85 flex items-center justify-center ${
-                    currentTurn === 1
-                      ? 'bg-gradient-to-b from-red-400 via-red-600 to-red-800 text-white'
-                      : 'bg-gradient-to-b from-yellow-200 via-yellow-400 to-amber-500 text-amber-950'
-                  }`}
-                >
-                  <ChevronDown size={14} strokeWidth={2.5} />
-                </motion.div>
+            <button
+              key={col}
+              type="button"
+              disabled={isColFull}
+              aria-disabled={!canDrop}
+              onPointerEnter={(e) => {
+                if (e.pointerType === 'mouse' && canDrop) setHoveredCol(col);
+              }}
+              onPointerLeave={(e) => {
+                if (e.pointerType === 'mouse') {
+                  setHoveredCol((prev) => (prev === col ? null : prev));
+                }
+              }}
+              onClick={() => {
+                if (!canDrop) return;
+                setHoveredCol(null);
+                onDropColumn(col);
+              }}
+              aria-label={`Drop disc in column ${col + 1}`}
+              className={`h-9 sm:h-10 w-full rounded-xl flex items-center justify-center border ${
+                isColFull
+                  ? 'bg-slate-200/60 dark:bg-slate-800/50 text-slate-400 dark:text-slate-600 border-transparent opacity-45 cursor-default'
+                  : currentTurn === 1
+                    ? `bg-red-500/12 dark:bg-red-500/18 text-red-600 dark:text-red-300 border-red-400/40 ${
+                        canDrop
+                          ? 'cursor-pointer [@media(hover:hover)]:hover:bg-red-500/22'
+                          : 'cursor-default pointer-events-none'
+                      }`
+                    : `bg-amber-400/15 dark:bg-amber-400/20 text-amber-700 dark:text-amber-300 border-amber-400/45 ${
+                        canDrop
+                          ? 'cursor-pointer [@media(hover:hover)]:hover:bg-amber-400/28'
+                          : 'cursor-default pointer-events-none'
+                      }`
+              }`}
+            >
+              {isColFull ? (
+                <span className="text-[10px] font-mono font-bold">{col + 1}</span>
               ) : (
-                canDrop && (
-                  <button
-                    type="button"
-                    onClick={() => onDropColumn(col)}
-                    aria-label={`Drop disc in column ${col + 1}`}
-                    className="w-6 h-6 rounded-full text-[11px] font-mono font-bold text-slate-400 hover:text-blue-600 dark:hover:text-blue-400 transition-colors cursor-pointer"
-                  >
-                    {col + 1}
-                  </button>
-                )
+                <ChevronDown size={18} strokeWidth={2.75} />
               )}
-            </div>
+            </button>
           );
         })}
       </div>
 
-      {/* Royal Cobalt Glossy Molded Rack (matching Connect 4 Card Art) */}
-      <div className="relative rounded-2xl sm:rounded-3xl p-2.5 sm:p-3.5 bg-gradient-to-b from-[#2066ef] via-[#1347bd] to-[#0a2f8a] shadow-[0_16px_38px_rgba(15,43,128,0.42)] border-2 border-[#60a5fa]/50">
-        <div className="grid grid-cols-7 gap-1.5 sm:gap-2.5">
+      {/* Royal Cobalt Glossy Molded Rack with Straight Vertical Chutes */}
+      <div className="relative rounded-2xl sm:rounded-3xl p-2.5 sm:p-3.5 bg-gradient-to-b from-[#1e5ee0] via-[#1344b5] to-[#0a2d82] shadow-[0_16px_38px_rgba(15,43,128,0.42)] border-2 border-[#60a5fa]/45">
+        <div className="grid grid-cols-7 gap-1.5 sm:gap-2">
           {Array.from({ length: CONNECT4_COLS }).map((_, col) => {
             const dropRow = getDropRowForColumn(board, col);
-            const colInteractive = interactive && dropRow !== -1;
+            const isColFull = dropRow === -1;
+            const colInteractive = interactive && !isColFull;
+            const isColFocused = colInteractive && hoveredCol === col;
 
             return (
               <button
                 key={col}
                 type="button"
-                disabled={!colInteractive}
-                onMouseEnter={() => setHoveredCol(col)}
-                onMouseLeave={() => setHoveredCol((prev) => (prev === col ? null : prev))}
-                onFocus={() => setHoveredCol(col)}
+                disabled={isColFull}
+                aria-disabled={!colInteractive}
+                onPointerEnter={(e) => {
+                  if (e.pointerType === 'mouse' && colInteractive) setHoveredCol(col);
+                }}
+                onPointerLeave={(e) => {
+                  if (e.pointerType === 'mouse') {
+                    setHoveredCol((prev) => (prev === col ? null : prev));
+                  }
+                }}
                 onBlur={() => setHoveredCol((prev) => (prev === col ? null : prev))}
-                onClick={() => colInteractive && onDropColumn(col)}
+                onClick={() => {
+                  if (!colInteractive) return;
+                  setHoveredCol(null);
+                  onDropColumn(col);
+                }}
                 aria-label={`Column ${col + 1}${colInteractive ? '' : ' (full or unavailable)'}`}
-                className={`group flex flex-col gap-1.5 sm:gap-2.5 rounded-xl p-0.5 transition-colors focus-visible:outline-2 focus-visible:outline-white ${
+                className={`relative overflow-hidden flex flex-col gap-1.5 sm:gap-2 rounded-xl p-1 focus-visible:outline-2 focus-visible:outline-white ${
                   colInteractive
-                    ? 'cursor-pointer hover:bg-white/10 active:bg-white/15'
+                    ? isColFocused
+                      ? 'cursor-pointer bg-white/15 ring-1 ring-white/35'
+                      : 'cursor-pointer [@media(hover:hover)]:hover:bg-white/10'
                     : 'cursor-default'
                 }`}
               >
@@ -112,14 +141,14 @@ export function Connect4Board({
                   return (
                     <div
                       key={row}
-                      className="relative aspect-square w-full rounded-full bg-[#e8eef9] dark:bg-[#091224] shadow-[inset_0_4px_7px_rgba(8,22,68,0.55)] border-2 border-[#0e39a1] flex items-center justify-center overflow-visible"
+                      className="relative aspect-square w-full rounded-full bg-[#e8eef9] dark:bg-[#091224] shadow-[inset_0_4px_7px_rgba(8,22,68,0.55)] border-2 border-[#0e39a1] flex items-center justify-center"
                     >
                       {cell === 0 && isPreviewTarget && (
                         <span
-                          className={`w-[86%] h-[86%] rounded-full border-2 border-dashed ${
+                          className={`w-[84%] h-[84%] rounded-full border-2 border-dashed ${
                             currentTurn === 1
-                              ? 'border-red-500/80 bg-red-500/20'
-                              : 'border-yellow-400/90 bg-yellow-400/25'
+                              ? 'border-red-500/85 bg-red-500/20'
+                              : 'border-amber-400/90 bg-amber-400/25'
                           }`}
                         />
                       )}
@@ -129,17 +158,18 @@ export function Connect4Board({
                           key={`${row}-${col}-${cell}`}
                           initial={
                             isLastDropped
-                              ? { y: `${-(row + 1.5) * 115}%`, scale: 0.96 }
+                              ? { x: 0, y: `${-(row + 1) * 114}%` }
                               : false
                           }
-                          animate={{ y: '0%', scale: isWinCell ? 1.05 : 1 }}
+                          animate={{ x: 0, y: '0%', scale: isWinCell ? 1.05 : 1 }}
                           transition={{
-                            type: 'spring',
-                            stiffness: 430,
-                            damping: 24,
-                            mass: 0.9,
+                            y: {
+                              duration: Math.min(0.4, 0.14 + row * 0.044),
+                              ease: [0.22, 0.82, 0.36, 1],
+                            },
+                            scale: { duration: 0.2 },
                           }}
-                          className={`w-[93%] h-[93%] rounded-full shadow-[inset_0_-3px_5px_rgba(0,0,0,0.34),0_2px_4px_rgba(0,0,0,0.3)] flex items-center justify-center transition-opacity ${
+                          className={`w-[92%] h-[92%] rounded-full shadow-[inset_0_-3px_5px_rgba(0,0,0,0.34),0_2px_4px_rgba(0,0,0,0.28)] flex items-center justify-center transition-opacity ${
                             cell === 1
                               ? 'bg-gradient-to-b from-red-400 via-red-600 to-red-800 border-2 border-red-200/85'
                               : 'bg-gradient-to-b from-yellow-200 via-yellow-400 to-amber-500 border-2 border-yellow-50/95'
@@ -150,7 +180,7 @@ export function Connect4Board({
                           } ${dimNonWinning ? 'opacity-55' : 'opacity-100'}`}
                         >
                           <span
-                            className={`w-[64%] h-[64%] rounded-full border-2 shadow-inner ${
+                            className={`w-[62%] h-[62%] rounded-full border-2 shadow-inner ${
                               cell === 1
                                 ? 'border-red-300/45 bg-red-700/35'
                                 : 'border-amber-600/30 bg-yellow-300/40'
@@ -167,7 +197,7 @@ export function Connect4Board({
         </div>
       </div>
 
-      {/* Signature Yellow Bottom Release Bar + Cobalt Stand Feet */}
+      {/* Signature Bottom Release Bar + Cobalt Stand Feet */}
       <div className="mx-3 h-2 rounded-b-lg bg-gradient-to-r from-amber-500 via-yellow-300 to-amber-500 border-x border-b border-amber-700/40 shadow-sm" />
       <div className="flex justify-between px-4 sm:px-6">
         <div className="w-10 sm:w-14 h-2.5 sm:h-3 rounded-b-xl bg-[#0e39a1] border-x border-b border-blue-400/35 shadow-sm" />

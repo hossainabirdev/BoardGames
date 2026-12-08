@@ -97,31 +97,66 @@ export function LudoGameScreen({
     createInitialLudoState(config.format, buildPlayersSetup(config, profile)),
   );
   const [rolling, setRolling] = useState(false);
+  const [settlingDiceValue, setSettlingDiceValue] = useState<number | null>(null);
   const [isPaused, setIsPaused] = useState(false);
   const [newlyUnlockedIds, setNewlyUnlockedIds] = useState<string[]>([]);
   const recordedMatchRef = useRef(false);
   const trailedRef = useRef(false);
+  const rollInFlightRef = useRef(false);
+  const rollSpinTimerRef = useRef<number | null>(null);
+  const rollSettleTimerRef = useRef<number | null>(null);
 
   const activePlayer = gameState.players[gameState.currentTurnIndex];
+  const isSettlingDice = settlingDiceValue !== null;
   const isHumanTurn =
-    gameState.phase !== 'finished' && !isPaused && !activePlayer.isBot;
+    gameState.phase !== 'finished' &&
+    !isPaused &&
+    !activePlayer.isBot &&
+    !rolling &&
+    !isSettlingDice;
+
+  const clearRollTimers = useCallback(() => {
+    if (rollSpinTimerRef.current !== null) {
+      window.clearTimeout(rollSpinTimerRef.current);
+      rollSpinTimerRef.current = null;
+    }
+    if (rollSettleTimerRef.current !== null) {
+      window.clearTimeout(rollSettleTimerRef.current);
+      rollSettleTimerRef.current = null;
+    }
+    rollInFlightRef.current = false;
+  }, []);
+
+  useEffect(() => clearRollTimers, [clearRollTimers]);
 
   const executeRoll = useCallback(() => {
+    if (rollInFlightRef.current) return;
+    rollInFlightRef.current = true;
+
+    const rolledValue = rollLudoDiceValue();
+    setSettlingDiceValue(null);
     setRolling(true);
     soundService.playDiceRoll();
-    hapticService.tap();
+    hapticService.diceRoll();
 
-    const timer = window.setTimeout(() => {
+    // 1. Tumble animation (350ms), then land cleanly on the true rolled face
+    rollSpinTimerRef.current = window.setTimeout(() => {
+      rollSpinTimerRef.current = null;
       setRolling(false);
-      setGameState((prev) => {
-        if (prev.phase !== 'awaiting_roll') return prev;
-        const value = rollLudoDiceValue();
-        const { nextState } = applyLudoRoll(prev, value);
-        return nextState;
-      });
-    }, 440);
+      setSettlingDiceValue(rolledValue);
 
-    return () => window.clearTimeout(timer);
+      // 2. Hold settled dice face completely stable (620ms) so player & AI turns clearly show result first
+      rollSettleTimerRef.current = window.setTimeout(() => {
+        rollSettleTimerRef.current = null;
+        rollInFlightRef.current = false;
+        setSettlingDiceValue(null);
+        setGameState((prev) => {
+          if (prev.phase !== 'awaiting_roll') return prev;
+          const { nextState } = applyLudoRoll(prev, rolledValue);
+          return nextState;
+        });
+      }, 620);
+    }, 350);
   }, []);
 
   const executeMove = useCallback((pieceIndex: 0 | 1 | 2 | 3) => {
@@ -136,6 +171,7 @@ export function LudoGameScreen({
         hapticService.success();
       } else {
         soundService.playTokenMove();
+        hapticService.move();
       }
       return nextState;
     });
@@ -143,12 +179,12 @@ export function LudoGameScreen({
 
   useEffect(() => {
     if (gameState.phase === 'finished' || isPaused) return;
-    if (!activePlayer.isBot || rolling) return;
+    if (!activePlayer.isBot || rolling || isSettlingDice) return;
 
     if (gameState.phase === 'awaiting_roll') {
       const timer = window.setTimeout(() => {
         executeRoll();
-      }, 450);
+      }, 420);
       return () => window.clearTimeout(timer);
     }
 
@@ -157,7 +193,7 @@ export function LudoGameScreen({
       const timer = window.setTimeout(() => {
         const chosenPiece = chooseLudoMove(gameState, difficulty);
         executeMove(chosenPiece);
-      }, 520);
+      }, 420);
       return () => window.clearTimeout(timer);
     }
   }, [
@@ -167,6 +203,7 @@ export function LudoGameScreen({
     executeRoll,
     gameState,
     isPaused,
+    isSettlingDice,
     rolling,
   ]);
 
@@ -230,11 +267,13 @@ export function LudoGameScreen({
 
   const handleRematch = () => {
     soundService.playClick();
+    clearRollTimers();
     recordedMatchRef.current = false;
     trailedRef.current = false;
     setIsPaused(false);
     setNewlyUnlockedIds([]);
     setRolling(false);
+    setSettlingDiceValue(null);
     setGameState(
       createInitialLudoState(config.format, buildPlayersSetup(config, profile)),
     );
@@ -344,20 +383,28 @@ export function LudoGameScreen({
             {activePlayer.name.replace(/\s+Bot$/i, '')}
           </p>
           <p className="text-xs text-slate-600 dark:text-slate-400 line-clamp-2">
-            {gameState.lastActionSummary}
+            {rolling
+              ? `${activePlayer.name.replace(/\s+Bot$/i, '')} rolling dice...`
+              : isSettlingDice
+                ? `${activePlayer.name.replace(/\s+Bot$/i, '')} rolled ${settlingDiceValue}`
+                : gameState.lastActionSummary}
           </p>
         </div>
 
         <div className="shrink-0 flex items-center gap-3">
           <span className="hidden sm:inline text-xs font-medium text-slate-500 dark:text-slate-400">
-            {isHumanTurn && gameState.phase === 'awaiting_roll'
-              ? 'Tap Dice'
-              : gameState.phase === 'awaiting_move'
-                ? 'Tap Pawn'
-                : 'Thinking...'}
+            {rolling
+              ? 'Rolling...'
+              : isSettlingDice
+                ? `Rolled ${settlingDiceValue}`
+                : isHumanTurn && gameState.phase === 'awaiting_roll'
+                  ? 'Tap Dice'
+                  : gameState.phase === 'awaiting_move'
+                    ? 'Tap Pawn'
+                    : 'Thinking...'}
           </span>
           <LudoDice
-            value={gameState.diceValue}
+            value={settlingDiceValue ?? gameState.diceValue}
             rolling={rolling}
             canRoll={isHumanTurn && gameState.phase === 'awaiting_roll'}
             activeColor={activePlayer.color}

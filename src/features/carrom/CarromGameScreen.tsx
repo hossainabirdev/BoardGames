@@ -167,7 +167,7 @@ export function CarromGameScreen({
 
       const { nextState, resolution } = applyCarromShot(gameState, shot, true);
       soundService.playCarromStrike();
-      hapticService.tap();
+      hapticService.strike();
 
       if (resolution.frames.length === 0) {
         setGameState(nextState);
@@ -175,23 +175,22 @@ export function CarromGameScreen({
         return;
       }
 
-      let frameIdx = 0;
-      let lastTick = performance.now();
-      let playedCollisionSound = false;
       const frames = resolution.frames;
+      const frameDurationMs = 1000 / 60;
+      const startTime = performance.now();
+      let playedCollisionSound = false;
 
       const stepFrame = (now: number) => {
-        if (now - lastTick >= 15) {
-          lastTick = now;
-          frameIdx += 1;
-        }
+        const elapsed = Math.max(0, now - startTime);
+        const exactIdx = elapsed / frameDurationMs;
+        const i0 = Math.floor(exactIdx);
 
-        if (!playedCollisionSound && resolution.collisionCount > 0 && frameIdx >= 3) {
+        if (!playedCollisionSound && resolution.collisionCount > 0 && i0 >= 2) {
           playedCollisionSound = true;
           soundService.playCarromCollision();
         }
 
-        if (frameIdx >= frames.length) {
+        if (i0 >= frames.length - 1) {
           setAnimatedCoins(null);
           rafRef.current = null;
 
@@ -212,7 +211,23 @@ export function CarromGameScreen({
           return;
         }
 
-        setAnimatedCoins(frames[frameIdx]);
+        const i1 = i0 + 1;
+        const alpha = exactIdx - i0;
+        const f0 = frames[i0];
+        const f1 = frames[i1];
+        const interp = f0.map((c0, idx) => {
+          const c1 = f1[idx];
+          if (!c1 || c0.pocketed || c1.pocketed) {
+            return c1 ?? c0;
+          }
+          return {
+            ...c0,
+            x: c0.x + (c1.x - c0.x) * alpha,
+            y: c0.y + (c1.y - c0.y) * alpha,
+          };
+        });
+
+        setAnimatedCoins(interp);
         rafRef.current = requestAnimationFrame(stepFrame);
       };
 

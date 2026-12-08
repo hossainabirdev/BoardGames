@@ -4,6 +4,8 @@ import crypto from 'node:crypto';
 import {
   AD_FREE_PLANS,
   COIN_ECONOMY,
+  PAID_MONTHLY_PASSES,
+  formatCurrencyPrice,
   getAiBotWinReward,
   normalizeCountryCode,
 } from '../src/shared/constants/economy';
@@ -13,11 +15,14 @@ import type {
   AvatarKey,
   CoinTransaction,
   CoinTransactionType,
+  CurrencyCode,
   FriendEntry,
   GameId,
   LeaderboardEntry,
   LeaderboardGameBreakdown,
   LeaderboardResponse,
+  PaidPassId,
+  PaymentMethodKind,
   WalletSnapshot,
 } from '../src/shared/types/domain';
 
@@ -30,6 +35,7 @@ export interface StoredUserAccount {
   countryCode: string;
   passwordSalt: string;
   passwordHash: string;
+  recoveryEmail?: string;
   createdAt: number;
   updatedAt: number;
 }
@@ -123,18 +129,20 @@ function getDailyNoonScheduleWindow(
   const year = shifted.getUTCFullYear();
   const month = shifted.getUTCMonth();
   const day = shifted.getUTCDate();
-  const noonShiftedToday = Date.UTC(year, month, day, 12, 0, 0, 0);
-  const noonUtcToday = noonShiftedToday - offsetMs;
+  const hour = shifted.getUTCHours();
+  const slotHour = hour >= 12 ? 12 : 0;
 
-  const cycleStartMs = nowMs >= noonUtcToday ? noonUtcToday : noonUtcToday - 86_400_000;
-  const nextUpdateAt = cycleStartMs + 86_400_000;
-  const cycleShifted = new Date(cycleStartMs + offsetMs);
-  const cy = cycleShifted.getUTCFullYear();
-  const cm = String(cycleShifted.getUTCMonth() + 1).padStart(2, '0');
-  const cd = String(cycleShifted.getUTCDate()).padStart(2, '0');
+  const cycleStartMs = Date.UTC(year, month, day, slotHour, 0, 0, 0) - offsetMs;
+  const TWELVE_HOURS_MS = 12 * 3600_000;
+  const nextUpdateAt = cycleStartMs + TWELVE_HOURS_MS;
+
+  const cy = year;
+  const cm = String(month + 1).padStart(2, '0');
+  const cd = String(day).padStart(2, '0');
+  const ch = String(slotHour).padStart(2, '0');
 
   return {
-    cycleKey: `${cy}-${cm}-${cd}T12:00`,
+    cycleKey: `${cy}-${cm}-${cd}T${ch}:00`,
     cycleStartMs,
     nextUpdateAt,
   };
@@ -319,9 +327,16 @@ class PersistenceStore {
 
   async findUserByEmail(email: string): Promise<StoredUserAccount | null> {
     const db = await this.ensureLoaded();
-    const userId = db.emailToUserId[email.toLowerCase()];
-    if (!userId) return null;
-    return db.users[userId] ?? null;
+    const normalized = email.toLowerCase();
+    const userId = db.emailToUserId[normalized];
+    if (userId && db.users[userId]) return db.users[userId];
+    return (
+      Object.values(db.users).find(
+        (u) =>
+          u.email.toLowerCase() === normalized ||
+          u.recoveryEmail?.toLowerCase() === normalized,
+      ) ?? null
+    );
   }
 
   async findUserByUsername(username: string): Promise<StoredUserAccount | null> {
@@ -363,7 +378,10 @@ class PersistenceStore {
 
   async createUser(account: StoredUserAccount): Promise<WalletSnapshot> {
     const db = await this.ensureLoaded();
-    db.users[account.userId] = account;
+    db.users[account.userId] = {
+      ...account,
+      recoveryEmail: account.recoveryEmail ?? account.email,
+    };
     db.emailToUserId[account.email.toLowerCase()] = account.userId;
     db.usernameToUserId[account.username.toLowerCase()] = account.userId;
     const wallet = this.ensureWalletSync(db, account.userId, false);
@@ -849,6 +867,109 @@ class PersistenceStore {
     return this.toWalletSnapshot(wallet, now);
   }
 
+  async purchaseMonthlyPassPackage(input: {
+    userId: string;
+    isGuest: boolean;
+    passId: PaidPassId;
+    paymentMethod: PaymentMethodKind;
+    currencyCode: CurrencyCode;
+    idempotencyKey: string;
+  }): Promise<{
+    wallet: WalletSnapshot;
+    receipt: {
+      receiptId: string;
+      passId: PaidPassId;
+      label: string;
+      usdPrice: number;
+      localPriceFormatted: string;
+      currencyCode: CurrencyCode;
+      paymentMethod: PaymentMethodKind;
+      bonusCoins: number;
+      adFreeDays: number;
+      createdAt: number;
+    };
+  }> {
+    if (input.isGuest) {
+      throw new WalletMutationError(
+        'CLOUD_ACCOUNT_REQUIRED',
+        'Please sign in with your BoardVerse account or Google before purchasing a Monthly Pass so your pass & coins save safely.',
+        403,
+      );
+    }
+
+    const pass = PAID_MONTHLY_PASSES.find((p) => p.id === input.passId);
+    if (!pass) {
+      throw new WalletMutationError('INVALID_PLAN', 'Unknown Monthly Pass package.', 400);
+    }
+
+    const cleanIdem = input.idempotencyKey.trim();
+    if (!cleanIdem || cleanIdem.length < 8 || cleanIdem.length > 100) {
+      throw new WalletMutationError('INVALID_CHECKOUT_ID', 'Invalid checkout idempotency token.', 400);
+    }
+
+    const db = await this.ensureLoaded();
+    const now = Date.now();
+    const wallet = this.ensureWalletSync(db, input.userId, false);
+    const localized = formatCurrencyPrice(pass.usdPrice, input.currencyCode);
+    const txIdemKey = `mpass_${input.userId}_${cleanIdem}`;
+
+    const existingTx = wallet.transactions.find((tx) => tx.idempotencyKey === txIdemKey);
+    if (existingTx) {
+      return {
+        wallet: this.toWalletSnapshot(wallet, now),
+        receipt: {
+          receiptId: existingTx.id,
+          passId: pass.id,
+          label: pass.label,
+          usdPrice: pass.usdPrice,
+          localPriceFormatted: localized.formatted,
+          currencyCode: localized.currency.code,
+          paymentMethod: input.paymentMethod,
+          bonusCoins: pass.bonusCoins,
+          adFreeDays: pass.durationDays,
+          createdAt: existingTx.createdAt,
+        },
+      };
+    }
+
+    const methodLabel =
+      input.paymentMethod === 'google_pay'
+        ? 'Google Pay'
+        : input.paymentMethod === 'card'
+          ? 'Card'
+          : 'Bank Transfer';
+
+    this.appendCredit(
+      wallet,
+      txIdemKey,
+      pass.bonusCoins,
+      'monthly_pass_purchase',
+      `${pass.label} (${methodLabel} · ${localized.formatted}) — Ad-Free ${pass.durationDays}d + ${pass.bonusCoins} coins`,
+      now,
+    );
+
+    const baseTime = Math.max(now, wallet.adFreeUntil ?? 0);
+    wallet.adFreeUntil = baseTime + pass.durationDays * 24 * 60 * 60 * 1000;
+
+    await this.persist();
+    const createdTx = wallet.transactions[0];
+    return {
+      wallet: this.toWalletSnapshot(wallet, now),
+      receipt: {
+        receiptId: createdTx?.id ?? `rcpt_${crypto.randomUUID()}`,
+        passId: pass.id,
+        label: pass.label,
+        usdPrice: pass.usdPrice,
+        localPriceFormatted: localized.formatted,
+        currencyCode: localized.currency.code,
+        paymentMethod: input.paymentMethod,
+        bonusCoins: pass.bonusCoins,
+        adFreeDays: pass.durationDays,
+        createdAt: now,
+      },
+    };
+  }
+
   async redeemReferralLink(
     claimerUserId: string,
     isGuest: boolean,
@@ -949,12 +1070,72 @@ class PersistenceStore {
     return accepted;
   }
 
+  private resolveCanonicalUidFromDb(db: PersistedDatabase, rawUid: string): string {
+    const acc = db.users[rawUid];
+    if (!acc) return rawUid;
+    const emailKey = acc.email.trim().toLowerCase();
+    for (const candidate of Object.values(db.users)) {
+      if (candidate.email.trim().toLowerCase() === emailKey) {
+        return candidate.userId;
+      }
+    }
+    return rawUid;
+  }
+
   async recordCompletedOnlineMatch(record: StoredOnlineMatchRecord): Promise<void> {
     const db = await this.ensureLoaded();
+    const firstTimeOnlineUids = new Set<string>();
+
+    for (const rawId of record.playerUserIds) {
+      const canonicalId = this.resolveCanonicalUidFromDb(db, rawId);
+      const hadPriorOnlineMatch = db.matches.some((m) =>
+        m.playerUserIds.some(
+          (p) => this.resolveCanonicalUidFromDb(db, p) === canonicalId,
+        ),
+      );
+      if (!hadPriorOnlineMatch) {
+        firstTimeOnlineUids.add(canonicalId);
+      }
+    }
+
     db.matches.unshift(record);
     if (db.matches.length > 500) {
       db.matches = db.matches.slice(0, 500);
     }
+
+    // Auto-sync a player once immediately upon finishing their 1st online match into any cached 12h cycle snapshots
+    if (firstTimeOnlineUids.size > 0) {
+      const cats: (GameId | 'all')[] = ['all', record.gameId];
+      for (const cat of cats) {
+        const snapshot = db.leaderboardSnapshots[cat];
+        if (!snapshot) continue;
+        const { ranked } = this.computeRankedLeaderboardEntries(db, cat, null);
+        const existingMap = new Map<string, LeaderboardEntry>(
+          snapshot.ranked.map((entry) => [entry.userId, entry]),
+        );
+        let changed = false;
+        for (const fresh of ranked) {
+          if (firstTimeOnlineUids.has(fresh.userId)) {
+            existingMap.set(fresh.userId, fresh);
+            changed = true;
+          }
+        }
+        if (changed) {
+          const merged = Array.from(existingMap.values()).sort((a, b) => {
+            if (b.points !== a.points) return b.points - a.points;
+            if (b.wins !== a.wins) return b.wins - a.wins;
+            if (b.winRate !== a.winRate) return b.winRate - a.winRate;
+            if (b.coinsBalance !== a.coinsBalance) return b.coinsBalance - a.coinsBalance;
+            return a.displayName.localeCompare(b.displayName);
+          });
+          snapshot.ranked = merged.map((entry, idx) => ({
+            ...entry,
+            rank: idx + 1,
+          }));
+        }
+      }
+    }
+
     await this.persist();
   }
 
@@ -974,6 +1155,72 @@ class PersistenceStore {
         isCloudUser: true,
       };
     });
+  }
+
+  async searchPlayersByHandle(
+    requesterUserId: string,
+    rawQuery: string,
+  ): Promise<FriendEntry[]> {
+    const cleaned = rawQuery.trim().replace(/^@+/, '').toLowerCase();
+    if (cleaned.length < 2) {
+      return [];
+    }
+
+    const db = await this.ensureLoaded();
+    const friendIds = new Set((db.friendsByUser[requesterUserId] ?? []).map((f) => f.userId));
+    const seenUsernames = new Set<string>();
+    const matches: Array<{ score: number; entry: FriendEntry }> = [];
+
+    for (const user of Object.values(db.users)) {
+      if (user.userId === requesterUserId) continue;
+      const usernameLower = user.username.toLowerCase();
+      const displayLower = user.displayName.toLowerCase();
+      if (!usernameLower.includes(cleaned) && !displayLower.includes(cleaned)) continue;
+      if (seenUsernames.has(usernameLower)) continue;
+      seenUsernames.add(usernameLower);
+
+      const exactPrefix =
+        usernameLower.startsWith(cleaned) || displayLower.startsWith(cleaned) ? 0 : 1;
+      matches.push({
+        score: exactPrefix,
+        entry: {
+          userId: user.userId,
+          username: user.username,
+          displayName: user.displayName,
+          avatarKey: user.avatarKey,
+          countryCode: user.countryCode,
+          addedAt: user.createdAt,
+          isCloudUser: true,
+          alreadyFriend: friendIds.has(user.userId),
+        },
+      });
+    }
+
+    matches.sort((a, b) => {
+      if (a.score !== b.score) return a.score - b.score;
+      return a.entry.displayName.localeCompare(b.entry.displayName);
+    });
+
+    return matches.slice(0, 8).map((m) => m.entry);
+  }
+
+  async getUserPublicSummary(userId: string): Promise<{
+    userId: string;
+    username: string;
+    displayName: string;
+    avatarKey: AvatarKey;
+    countryCode: string;
+  } | null> {
+    const db = await this.ensureLoaded();
+    const user = db.users[userId];
+    if (!user) return null;
+    return {
+      userId: user.userId,
+      username: user.username,
+      displayName: user.displayName,
+      avatarKey: user.avatarKey,
+      countryCode: user.countryCode,
+    };
   }
 
   async addFriendByHandle(userId: string, rawQuery: string): Promise<FriendEntry> {
@@ -1181,11 +1428,7 @@ class PersistenceStore {
       const wallet = db.wallets[uid];
       const isCurrent =
         currentUser?.userId !== undefined && resolveCanonicalUid(currentUser.userId) === uid;
-      if (gameId === 'all') {
-        if (!cloud && !isCurrent && agg.total.matchesPlayed === 0) continue;
-      } else {
-        if (agg.total.matchesPlayed === 0 && !isCurrent) continue;
-      }
+      if (agg.total.matchesPlayed === 0 && !isCurrent) continue;
 
       const displayName =
         cloud?.displayName ?? (isCurrent ? currentUser.displayName : 'Guest Player');
@@ -1302,14 +1545,22 @@ class PersistenceStore {
       const myRank = canonicalCurrentId
         ? snapshot.ranked.find((e) => e.userId === canonicalCurrentId) ?? null
         : null;
+      const hasCompletedOnlineMatch = canonicalCurrentId
+        ? db.matches.some((m) =>
+            m.playerUserIds.some(
+              (p) => this.resolveCanonicalUidFromDb(db, p) === canonicalCurrentId,
+            ),
+          )
+        : false;
 
       return {
         gameId,
         entries: snapshot.ranked.slice(0, 50),
         myRank,
+        hasCompletedOnlineMatch,
         updatedAt: snapshot.generatedAt,
         nextUpdateAt: snapshot.nextUpdateAt,
-        scheduleLabel: 'Daily 12:00 PM Noon',
+        scheduleLabel: 'Every 12 Hours (12 AM / 12 PM)',
       };
     }
 
@@ -1325,14 +1576,20 @@ class PersistenceStore {
     const myRank = canonicalCurrentId
       ? ranked.find((e) => e.userId === canonicalCurrentId) ?? null
       : null;
+    const hasCompletedOnlineMatch = canonicalCurrentId
+      ? db.matches.some((m) =>
+          m.playerUserIds.some((p) => resolveCanonicalUid(p) === canonicalCurrentId),
+        )
+      : false;
 
     return {
       gameId,
       entries: ranked.slice(0, 50),
       myRank,
+      hasCompletedOnlineMatch,
       updatedAt: nowMs,
       nextUpdateAt: windowInfo.nextUpdateAt,
-      scheduleLabel: 'Daily 12:00 PM Noon',
+      scheduleLabel: 'Every 12 Hours (12 AM / 12 PM)',
     };
   }
 }

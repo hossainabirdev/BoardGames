@@ -100,6 +100,22 @@ export type WsClientMessage =
   | { type: 'room:chat'; roomId: string; text: string }
   | { type: 'game:action'; roomId: string; action: OnlineGameAction };
 
+export interface DirectRoomInvite {
+  inviteId: string;
+  roomId: string;
+  roomCode: string;
+  gameId: GameId;
+  matchFormat: string;
+  fromUserId: string;
+  fromUsername: string;
+  fromDisplayName: string;
+  fromAvatarKey: AvatarKey;
+  fromCountryCode?: string;
+  toUserId: string;
+  createdAt: number;
+  expiresAt: number;
+}
+
 export type WsServerMessage =
   | { type: 'auth:ok'; userId: string }
   | { type: 'auth:error'; message: string }
@@ -113,5 +129,14 @@ export type WsServerMessage =
   | { type: 'matchmaking:matched'; ticketId: string; room: OnlineRoomSnapshot }
   | { type: 'room:state'; room: OnlineRoomSnapshot }
   | { type: 'room:chat'; roomId: string; message: MatchChatMessage }
-  | { type: 'room:error'; roomId: string; code: string; message: string };
+  | { type: 'room:error'; roomId: string; code: string; message: string }
+  | { type: 'invite:received'; invite: DirectRoomInvite }
+  | {
+      type: 'invite:declined';
+      inviteId: string;
+      declinedByUserId: string;
+      declinedByName: string;
+      roomId: string;
+    }
+  | { type: 'invite:cancelled'; inviteId: string };
 

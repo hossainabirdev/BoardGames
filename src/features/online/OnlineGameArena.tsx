@@ -10,6 +10,9 @@ import {
   Link2,
   Play,
   RotateCcw,
+  Search,
+  Send,
+  UserPlus,
   Users,
   Wifi,
 } from 'lucide-react';
@@ -38,7 +41,7 @@ import { hapticService } from '../../services/haptics/hapticService';
 import { ACHIEVEMENT_CATALOG } from '../../shared/constants/achievements';
 import { getGameById } from '../../shared/constants/games';
 import { buildShareUrl } from '../../shared/utils/appUrl';
-import type { PlayerProfile } from '../../shared/types/domain';
+import type { FriendEntry, PlayerProfile } from '../../shared/types/domain';
 import type {
   MatchChatMessage,
   OnlineGameAction,
@@ -69,6 +72,19 @@ export function OnlineGameArena({
   const [copiedType, setCopiedType] = useState<'code' | 'link' | null>(null);
   const [newlyUnlockedIds, setNewlyUnlockedIds] = useState<string[]>([]);
   const [latestChatMsg, setLatestChatMsg] = useState<MatchChatMessage | null>(null);
+  const [floatingReaction, setFloatingReaction] = useState<{
+    id: string;
+    senderName: string;
+    emoji: string;
+  } | null>(null);
+
+  // Direct Invite Controls in Waiting Lobby
+  const [lobbyFriends, setLobbyFriends] = useState<FriendEntry[]>([]);
+  const [lobbySearch, setLobbySearch] = useState('');
+  const [lobbySearchResults, setLobbySearchResults] = useState<FriendEntry[]>([]);
+  const [sentInviteIds, setSentInviteIds] = useState<Record<string, boolean>>({});
+  const [sendingInviteId, setSendingInviteId] = useState<string | null>(null);
+  const [inviteStatusNote, setInviteStatusNote] = useState<string | null>(null);
 
   // Chess interactive state
   const [selectedSquare, setSelectedSquare] = useState<Square | null>(null);
@@ -108,6 +124,14 @@ export function OnlineGameArena({
     const unsubChat = realtimeClient.onRoomChat((roomId, chatMsg) => {
       if (roomId !== room.roomId) return;
       setLatestChatMsg(chatMsg);
+      const quickSet = ['👍', '👏', '🔥', '😮', '😄'];
+      if (quickSet.includes(chatMsg.text.trim())) {
+        setFloatingReaction({
+          id: chatMsg.id,
+          senderName: chatMsg.senderName,
+          emoji: chatMsg.text.trim(),
+        });
+      }
     });
 
     const unsubErr = realtimeClient.onError((err) => {
@@ -116,13 +140,54 @@ export function OnlineGameArena({
       }
     });
 
+    const unsubDeclined = realtimeClient.onInviteDeclined((ev) => {
+      if (ev.roomId !== room.roomId) return;
+      setInviteStatusNote(`${ev.declinedByName} declined the room invite.`);
+      setSentInviteIds((prev) => {
+        const copy = { ...prev };
+        delete copy[ev.declinedByUserId];
+        return copy;
+      });
+    });
+
     return () => {
       unsubRoom();
       unsubChat();
       unsubErr();
+      unsubDeclined();
       realtimeClient.unsubscribeRoom(room.roomId);
     };
   }, [room.roomId]);
+
+  useEffect(() => {
+    if (room.status !== 'waiting' || room.mode !== 'online_private') return;
+    void backendAdapter.getFriends().then((res) => {
+      if (res.ok && res.data) {
+        setLobbyFriends(res.data);
+      }
+    });
+  }, [room.status, room.mode]);
+
+  useEffect(() => {
+    if (room.status !== 'waiting' || room.mode !== 'online_private') return;
+    const cleaned = lobbySearch.trim().replace(/^@+/, '');
+    if (cleaned.length < 2) {
+      setLobbySearchResults([]);
+      return;
+    }
+    let cancelled = false;
+    const timer = window.setTimeout(() => {
+      void backendAdapter.searchPlayers(cleaned).then((res) => {
+        if (!cancelled && res.ok && res.data) {
+          setLobbySearchResults(res.data);
+        }
+      });
+    }, 240);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [lobbySearch, room.status, room.mode]);
 
   // Reset Chess selection when FEN changes
   const chessFen =
@@ -133,7 +198,14 @@ export function OnlineGameArena({
     setPendingPromotion(null);
   }, [chessFen]);
 
-  // Animate Carrom shot frames whenever server sends new frames
+  // Clear floating reaction toast after brief display
+  useEffect(() => {
+    if (!floatingReaction) return;
+    const timer = window.setTimeout(() => setFloatingReaction(null), 2200);
+    return () => window.clearTimeout(timer);
+  }, [floatingReaction]);
+
+  // Animate Carrom shot frames smoothly at constant 60fps time-step with interpolation
   useEffect(() => {
     if (room.gameEnvelope?.gameId !== 'carrom') return;
     const frames = room.gameEnvelope.lastShotFrames;
@@ -142,18 +214,44 @@ export function OnlineGameArena({
     }
     lastPlaybackSeqRef.current = room.seq;
     setIsAnimatingShot(true);
-    let idx = 0;
     let rafId = 0;
-    const step = () => {
-      if (idx < frames.length) {
-        setAnimCoins(frames[idx]);
-        idx += 1;
-        rafId = window.requestAnimationFrame(step);
-      } else {
+    const startTime = performance.now();
+    const frameDurationMs = 1000 / 60;
+    let pocketNotified = false;
+
+    const step = (now: number) => {
+      const elapsedFrames = (now - startTime) / frameDurationMs;
+      const i0 = Math.floor(elapsedFrames);
+      const i1 = i0 + 1;
+      const alpha = elapsedFrames - i0;
+
+      if (i0 >= frames.length - 1) {
         setAnimCoins(null);
         setIsAnimatingShot(false);
+        return;
       }
+
+      const f0 = frames[i0];
+      const f1 = frames[Math.min(i1, frames.length - 1)];
+      const interpolated = f0.map((c, idx) => {
+        const nextC = f1[idx];
+        if (nextC && !c.pocketed && nextC.pocketed && c.kind !== 'striker' && !pocketNotified) {
+          pocketNotified = true;
+          soundService.playCarromPocket();
+          hapticService.tap();
+        }
+        if (!nextC || nextC.id !== c.id || nextC.pocketed) return c;
+        return {
+          ...c,
+          x: c.x + (nextC.x - c.x) * alpha,
+          y: c.y + (nextC.y - c.y) * alpha,
+        };
+      });
+
+      setAnimCoins(interpolated);
+      rafId = window.requestAnimationFrame(step);
     };
+
     rafId = window.requestAnimationFrame(step);
     return () => window.cancelAnimationFrame(rafId);
   }, [room.gameEnvelope, room.seq]);
@@ -232,6 +330,23 @@ export function OnlineGameArena({
     } catch {
       setActionError(`Share ${type === 'code' ? 'Code' : 'Link'}: ${text}`);
     }
+  };
+
+  const handleSendDirectLobbyInvite = async (target: FriendEntry) => {
+    soundService.playClick();
+    hapticService.tap();
+    setActionError(null);
+    setInviteStatusNote(null);
+    setSendingInviteId(target.userId);
+    const res = await backendAdapter.sendRoomInvite(room.roomId, target.userId);
+    setSendingInviteId(null);
+    if (!res.ok) {
+      setActionError(res.error?.message ?? 'Could not send invite.');
+      return;
+    }
+    hapticService.success();
+    setSentInviteIds((prev) => ({ ...prev, [target.userId]: true }));
+    setInviteStatusNote(`Popup invite sent to ${target.displayName} (@${target.username}).`);
   };
 
   // WAITING LOBBY (Online Private Room)
@@ -345,6 +460,108 @@ export function OnlineGameArena({
               })}
             </div>
           </div>
+
+          {/* Direct Friend & Username Invite Panel inside Private Waiting Lobby */}
+          {room.mode === 'online_private' && !allJoined && (
+            <div className="p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-900/70 border border-slate-200 dark:border-slate-800 space-y-2.5">
+              <div className="flex items-center justify-between gap-2">
+                <span className="inline-flex items-center gap-1.5 text-xs font-bold text-slate-800 dark:text-slate-100">
+                  <UserPlus size={14} className="text-emerald-500" />
+                  Send Direct Popup Invite
+                </span>
+                <span className="text-[10px] text-slate-500 dark:text-slate-400">
+                  No code needed
+                </span>
+              </div>
+
+              <div className="relative">
+                <Search
+                  size={13}
+                  className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none"
+                />
+                <input
+                  type="text"
+                  value={lobbySearch}
+                  onChange={(e) => setLobbySearch(e.target.value)}
+                  placeholder="Search @username to invite directly..."
+                  className="w-full min-h-[34px] pl-8 pr-3 rounded-xl bg-white dark:bg-[#0f172a] border border-slate-300 dark:border-slate-700 text-xs text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-500"
+                />
+              </div>
+
+              {(() => {
+                const seatedIds = new Set(room.seats.map((s) => s.userId));
+                const list =
+                  lobbySearch.trim().replace(/^@+/, '').length >= 2
+                    ? lobbySearchResults
+                    : lobbyFriends;
+                const invitable = list.filter((p) => !seatedIds.has(p.userId)).slice(0, 6);
+
+                if (invitable.length === 0) {
+                  return (
+                    <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                      {lobbySearch.trim().length >= 2
+                        ? 'No matching players available to invite.'
+                        : 'Type a friend’s @username above to send an instant invite popup.'}
+                    </p>
+                  );
+                }
+
+                return (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-40 overflow-y-auto pr-0.5">
+                    {invitable.map((player) => {
+                      const alreadySent = Boolean(sentInviteIds[player.userId]);
+                      const busy = sendingInviteId === player.userId;
+                      return (
+                        <div
+                          key={player.userId}
+                          className="p-2 rounded-xl bg-white dark:bg-[#10192b] border border-slate-200/80 dark:border-slate-800 flex items-center justify-between gap-2"
+                        >
+                          <div className="flex items-center gap-2 min-w-0">
+                            <div className="relative shrink-0">
+                              <Avatar avatarKey={player.avatarKey} size="sm" />
+                              <span
+                                className={`absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 rounded-full border-2 border-white dark:border-[#10192b] ${
+                                  player.isOnline ? 'bg-emerald-500' : 'bg-slate-400'
+                                }`}
+                              />
+                            </div>
+                            <div className="min-w-0">
+                              <p className="text-xs font-bold text-slate-900 dark:text-slate-100 truncate">
+                                {player.displayName}
+                              </p>
+                              <p className="text-[10px] font-mono text-slate-500 dark:text-slate-400 truncate">
+                                @{player.username}
+                              </p>
+                            </div>
+                          </div>
+
+                          <button
+                            type="button"
+                            disabled={busy || alreadySent}
+                            onClick={() => void handleSendDirectLobbyInvite(player)}
+                            className={`min-h-[28px] px-2.5 rounded-lg text-[11px] font-bold inline-flex items-center gap-1 shrink-0 transition-colors cursor-pointer disabled:cursor-default ${
+                              alreadySent
+                                ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
+                                : 'bg-emerald-600 hover:bg-emerald-500 text-white'
+                            }`}
+                          >
+                            {alreadySent ? <Check size={11} /> : <Send size={11} />}
+                            <span>{busy ? '...' : alreadySent ? 'Sent' : 'Invite'}</span>
+                          </button>
+                        </div>
+                      );
+                    })}
+                  </div>
+                );
+              })()}
+
+              {inviteStatusNote && (
+                <p className="text-[11px] font-semibold text-emerald-600 dark:text-emerald-400">
+                  {inviteStatusNote}
+                </p>
+              )}
+            </div>
+          )}
 
           {actionError && (
             <p className="text-xs text-rose-600 dark:text-rose-400">{actionError}</p>
@@ -499,6 +716,7 @@ export function OnlineGameArena({
                 }
                 onSelectPiece={(pieceIndex) => {
                   soundService.playClick();
+                  hapticService.move();
                   void dispatchAction({ type: 'ludo:move', pieceIndex });
                 }}
               />
@@ -515,6 +733,7 @@ export function OnlineGameArena({
                 activeColor={envelope.state.players[envelope.state.currentTurnIndex].color}
                 onRoll={() => {
                   soundService.playDiceRoll();
+                  hapticService.diceRoll();
                   void dispatchAction({ type: 'ludo:roll' });
                 }}
               />
@@ -544,6 +763,12 @@ export function OnlineGameArena({
                 return;
               }
               soundService.playChessMove(target.isCapture);
+              const testMove = chessHelper.move({ from: selectedSquare, to: square });
+              if (testMove && chessHelper.inCheck()) {
+                hapticService.check();
+              } else {
+                hapticService.move();
+              }
               void dispatchAction({
                 type: 'chess:move',
                 from: selectedSquare,
@@ -659,6 +884,7 @@ export function OnlineGameArena({
                   onTapBaseline={(offset) => setStrikerOffset(offset)}
                   onShoot={(shot: CarromShotParams) => {
                     soundService.playCarromStrike();
+                    hapticService.strike();
                     void dispatchAction({ type: 'carrom:shot', shot });
                   }}
                 />
@@ -718,6 +944,7 @@ export function OnlineGameArena({
                 interactive={isMyTurn}
                 onDropColumn={(col) => {
                   soundService.playDiscDrop();
+                  hapticService.move();
                   void dispatchAction({ type: 'connect4:drop', col });
                 }}
               />
@@ -797,7 +1024,39 @@ export function OnlineGameArena({
         </div>
       )}
 
-      {/* Ephemeral Corner Match Chat (vanishes on rematch or exit) */}
+      {/* Floating Reaction Pop-Up + Always-Reachable 5 Quick Reactions & Chat */}
+      {!isFinished && floatingReaction && (
+        <div
+          key={floatingReaction.id}
+          className="fixed bottom-24 left-1/2 -translate-x-1/2 z-40 pointer-events-none px-3.5 py-1.5 rounded-full bg-white/95 dark:bg-[#11192a]/95 border border-slate-200 dark:border-slate-700 shadow-lg flex items-center gap-2 animate-bounce"
+        >
+          <span className="text-lg leading-none">{floatingReaction.emoji}</span>
+          <span className="text-xs font-semibold text-slate-700 dark:text-slate-200 max-w-[140px] truncate">
+            {floatingReaction.senderName}
+          </span>
+        </div>
+      )}
+
+      {!isFinished && (
+        <div className="fixed bottom-3 left-3 sm:bottom-5 sm:left-5 z-40 flex items-center gap-1 px-2 py-1.5 rounded-2xl bg-white/92 dark:bg-[#11192a]/92 backdrop-blur-md border border-slate-200 dark:border-slate-700/80 shadow-lg">
+          {(['👍', '👏', '🔥', '😮', '😄'] as const).map((emoji) => (
+            <button
+              key={emoji}
+              type="button"
+              onClick={() => {
+                soundService.playClick();
+                hapticService.tap();
+                realtimeClient.sendRoomChat(room.roomId, emoji);
+              }}
+              aria-label={`Send reaction ${emoji}`}
+              className="w-8 h-8 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 active:scale-90 transition-transform text-base flex items-center justify-center cursor-pointer"
+            >
+              {emoji}
+            </button>
+          ))}
+        </div>
+      )}
+
       {!isFinished && (
         <MatchChatBox
           resetKey={`${room.roomId}:${room.startedAt ?? room.createdAt}`}

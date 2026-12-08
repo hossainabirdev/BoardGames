@@ -1,101 +1,229 @@
-import { useEffect, useState } from 'react';
-import { CheckCircle2, Coins, Crown, PlayCircle, Sparkles, X } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import {
+  AlertCircle,
+  CheckCircle2,
+  Coins,
+  Crown,
+  PauseCircle,
+  PlayCircle,
+  ShieldCheck,
+  Sparkles,
+  X,
+} from 'lucide-react';
 import { Button } from '../../design-system/components/Button';
+import {
+  backendAdapter,
+  type RewardedAdTicketClient,
+} from '../../services/backend/backendAdapter';
 import { COIN_ECONOMY } from '../../shared/constants/economy';
 
 interface RewardedAdModalProps {
   isOpen: boolean;
-  onComplete: (adSessionId: string) => Promise<void>;
+  onComplete: (
+    adSessionId: string,
+    signature: string,
+  ) => Promise<{ ok: boolean; errorMessage?: string }>;
   onCancel: () => void;
 }
-
-const REWARDED_DURATION_SEC = 5;
 
 export function RewardedAdModal({
   isOpen,
   onComplete,
   onCancel,
 }: RewardedAdModalProps) {
-  const [secondsLeft, setSecondsLeft] = useState(REWARDED_DURATION_SEC);
+  const [ticket, setTicket] = useState<RewardedAdTicketClient | null>(null);
+  const [loadingTicket, setLoadingTicket] = useState(false);
+  const [ticketError, setTicketError] = useState<string | null>(null);
+  const [secondsLeft, setSecondsLeft] = useState<number>(
+    COIN_ECONOMY.REWARDED_AD_DURATION_SECONDS,
+  );
+  const [pausedByTab, setPausedByTab] = useState(false);
   const [claiming, setClaiming] = useState(false);
-  const [adSessionId, setAdSessionId] = useState('');
+  const [claimError, setClaimError] = useState<string | null>(null);
+  const activeRunIdRef = useRef(0);
 
   useEffect(() => {
     if (!isOpen) return;
-    setSecondsLeft(REWARDED_DURATION_SEC);
-    setClaiming(false);
-    setAdSessionId(`ad_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`);
+    const runId = ++activeRunIdRef.current;
 
+    setTicket(null);
+    setLoadingTicket(true);
+    setTicketError(null);
+    setClaimError(null);
+    setClaiming(false);
+    setPausedByTab(
+      typeof document !== 'undefined' && document.visibilityState === 'hidden',
+    );
+    setSecondsLeft(COIN_ECONOMY.REWARDED_AD_DURATION_SECONDS);
+
+    void backendAdapter.startRewardedAdSession().then((res) => {
+      if (activeRunIdRef.current !== runId) return;
+      setLoadingTicket(false);
+      if (res.ok && res.data) {
+        setTicket(res.data);
+        setSecondsLeft(res.data.minWatchSeconds);
+      } else {
+        setTicketError(
+          res.error?.message ?? 'Unable to load Google AdMob rewarded ad right now.',
+        );
+      }
+    });
+  }, [isOpen]);
+
+  useEffect(() => {
+    if (!isOpen || !ticket) return;
+
+    const handleVisibility = () => {
+      const hidden = document.visibilityState === 'hidden';
+      setPausedByTab(hidden);
+    };
+
+    document.addEventListener('visibilitychange', handleVisibility);
     const timer = window.setInterval(() => {
+      if (document.visibilityState === 'hidden') return;
       setSecondsLeft((prev) => (prev > 0 ? prev - 1 : 0));
     }, 1000);
-    return () => window.clearInterval(timer);
-  }, [isOpen]);
+
+    return () => {
+      document.removeEventListener('visibilitychange', handleVisibility);
+      window.clearInterval(timer);
+    };
+  }, [isOpen, ticket]);
 
   if (!isOpen) return null;
 
-  const readyToClaim = secondsLeft === 0;
-  const progressPct =
-    ((REWARDED_DURATION_SEC - secondsLeft) / REWARDED_DURATION_SEC) * 100;
+  const totalSeconds = ticket?.minWatchSeconds ?? COIN_ECONOMY.REWARDED_AD_DURATION_SECONDS;
+  const readyToClaim = Boolean(ticket) && secondsLeft === 0 && !loadingTicket && !ticketError;
+  const progressPct = ticket
+    ? Math.min(100, Math.max(0, ((totalSeconds - secondsLeft) / totalSeconds) * 100))
+    : 0;
 
   return (
-    <div className="fixed inset-0 z-50 bg-slate-950/75 backdrop-blur-sm flex items-center justify-center p-4">
+    <div
+      className="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="admob-rewarded-title"
+    >
       <div className="w-full max-w-md rounded-3xl bg-white dark:bg-[#11192a] border border-slate-200 dark:border-slate-800 shadow-2xl overflow-hidden">
         <div className="px-5 py-3.5 bg-gradient-to-r from-amber-500 via-orange-500 to-rose-500 text-white flex items-center justify-between gap-3">
           <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider">
             <PlayCircle size={16} />
-            <span>Sponsored Rewarded Ad</span>
+            <span>{ticket?.adNetwork ?? 'Google AdMob Rewarded'}</span>
           </div>
           <span className="text-xs font-mono font-bold tabular-nums bg-black/25 px-2.5 py-0.5 rounded-lg">
-            {readyToClaim ? 'Reward Ready' : `${secondsLeft}s`}
+            {loadingTicket
+              ? 'Loading...'
+              : ticketError
+                ? 'Unavailable'
+                : readyToClaim
+                  ? 'Reward Ready'
+                  : `${secondsLeft}s`}
           </span>
         </div>
 
         <div className="p-6 space-y-5 text-center">
-          <div className="p-5 rounded-2xl bg-gradient-to-br from-blue-50 via-indigo-50 to-amber-50 dark:from-slate-900 dark:via-slate-800 dark:to-slate-900 border border-slate-200 dark:border-slate-700 space-y-2.5">
-            <div className="w-12 h-12 mx-auto rounded-2xl bg-amber-500/15 text-amber-600 dark:text-amber-400 flex items-center justify-center">
-              <Coins size={26} />
+          {ticketError ? (
+            <div className="p-5 rounded-2xl bg-rose-50 dark:bg-rose-950/30 border border-rose-200 dark:border-rose-900/50 space-y-2.5">
+              <div className="w-11 h-11 mx-auto rounded-2xl bg-rose-500/15 text-rose-600 dark:text-rose-400 flex items-center justify-center">
+                <AlertCircle size={22} />
+              </div>
+              <h2
+                id="admob-rewarded-title"
+                className="text-base font-bold text-slate-900 dark:text-slate-100"
+              >
+                Ad Session Unavailable
+              </h2>
+              <p className="text-xs text-rose-700 dark:text-rose-300 leading-relaxed">
+                {ticketError}
+              </p>
             </div>
-            <h2 className="text-lg font-bold text-slate-900 dark:text-slate-100">
-              Earn +{COIN_ECONOMY.REWARDED_AD_COINS} Virtual Coins
-            </h2>
-            <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
-              Play BoardVerse Ludo, Chess, Carrom, and Connect 4 across online tables or invite friends for +200 coins.
-            </p>
-          </div>
+          ) : (
+            <div className="p-5 rounded-2xl bg-gradient-to-br from-blue-50 via-indigo-50 to-amber-50 dark:from-slate-900 dark:via-slate-800 dark:to-slate-900 border border-slate-200 dark:border-slate-700 space-y-2.5">
+              <div className="w-12 h-12 mx-auto rounded-2xl bg-amber-500/15 text-amber-600 dark:text-amber-400 flex items-center justify-center">
+                <Coins size={26} />
+              </div>
+              <h2
+                id="admob-rewarded-title"
+                className="text-lg font-bold text-slate-900 dark:text-slate-100"
+              >
+                Earn +{COIN_ECONOMY.REWARDED_AD_COINS} Virtual Coins
+              </h2>
+              <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
+                Play Ludo, Chess, Carrom &amp; Connect 4 online or get a Monthly Pass for uninterrupted ad-free matches + bonus coins.
+              </p>
+              {ticket && (
+                <p className="text-[11px] font-mono text-slate-500 dark:text-slate-400 truncate">
+                  Unit: {ticket.adUnitId}
+                </p>
+              )}
+            </div>
+          )}
 
-          <div className="space-y-1.5">
-            <div className="h-2 w-full rounded-full bg-slate-200 dark:bg-slate-800 overflow-hidden">
-              <div
-                className="h-full rounded-full bg-emerald-500 transition-all duration-500"
-                style={{ width: `${progressPct}%` }}
-              />
+          {!ticketError && (
+            <div className="space-y-2">
+              <div className="h-2 w-full rounded-full bg-slate-200 dark:bg-slate-800 overflow-hidden">
+                <div
+                  className="h-full rounded-full bg-emerald-500 transition-all duration-500"
+                  style={{ width: `${progressPct}%` }}
+                />
+              </div>
+
+              {pausedByTab ? (
+                <p className="text-xs font-medium text-amber-600 dark:text-amber-400 flex items-center justify-center gap-1.5">
+                  <PauseCircle size={14} />
+                  <span>Timer paused while window is inactive</span>
+                </p>
+              ) : (
+                <p className="text-[11px] text-slate-500 dark:text-slate-400 tabular-nums">
+                  {loadingTicket
+                    ? 'Requesting verified AdMob session...'
+                    : readyToClaim
+                      ? `Full ${totalSeconds}s ad completed — tap Claim to credit +${COIN_ECONOMY.REWARDED_AD_COINS} coins.`
+                      : `Watch full ad (${secondsLeft}s left). Closing early forfeits the reward.`}
+                </p>
+              )}
+
+              <div className="flex items-center justify-center gap-1.5 text-[11px] text-slate-500 dark:text-slate-400">
+                <ShieldCheck size={13} className="text-emerald-600 dark:text-emerald-400" />
+                <span>Server-verified watch duration · {COIN_ECONOMY.REWARDED_AD_DAILY_LIMIT} ads/day max</span>
+              </div>
             </div>
-            <p className="text-[11px] text-slate-500 dark:text-slate-400 tabular-nums">
-              {readyToClaim
-                ? 'Ad completed — claim your +40 coin reward now.'
-                : `Please watch for ${secondsLeft} more second${secondsLeft === 1 ? '' : 's'}...`}
-            </p>
-          </div>
+          )}
+
+          {claimError && (
+            <div className="px-3 py-2 rounded-xl bg-rose-500/10 border border-rose-500/30 text-xs font-medium text-rose-700 dark:text-rose-300">
+              {claimError}
+            </div>
+          )}
 
           <div className="flex flex-col sm:flex-row gap-2.5">
             <Button variant="ghost" fullWidth onClick={onCancel} disabled={claiming}>
               <X size={15} />
-              Close
+              {readyToClaim || ticketError ? 'Close' : 'Skip (0 Coins)'}
             </Button>
-            <Button
-              variant="gold"
-              fullWidth
-              disabled={!readyToClaim || claiming}
-              onClick={async () => {
-                setClaiming(true);
-                await onComplete(adSessionId);
-                setClaiming(false);
-              }}
-            >
-              <CheckCircle2 size={15} />
-              {claiming ? 'Crediting...' : `Claim +${COIN_ECONOMY.REWARDED_AD_COINS} Coins`}
-            </Button>
+            {!ticketError && (
+              <Button
+                variant="gold"
+                fullWidth
+                disabled={!readyToClaim || claiming}
+                onClick={async () => {
+                  if (!ticket) return;
+                  setClaimError(null);
+                  setClaiming(true);
+                  const result = await onComplete(ticket.adSessionId, ticket.signature);
+                  setClaiming(false);
+                  if (!result.ok) {
+                    setClaimError(
+                      result.errorMessage ?? 'Unable to verify ad completion. Please try again.',
+                    );
+                  }
+                }}
+              >
+                <CheckCircle2 size={15} />
+                {claiming ? 'Verifying...' : `Claim +${COIN_ECONOMY.REWARDED_AD_COINS} Coins`}
+              </Button>
+            )}
           </div>
         </div>
       </div>
@@ -154,7 +282,7 @@ export function PostMatchInterstitialModal({
               Skip All Match-End Ads
             </h2>
             <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
-              Sign in with a Cloud ID for a free 2-day Ad-Free trial, or unlock 7-day, 1-month, and 3-month Ad-Free passes in Wallet.
+              Upgrade to a Monthly Pass starting at $2 USD in Wallet for ad-free play plus bonus coins, or redeem coins for Ad-Free days.
             </p>
           </div>
 

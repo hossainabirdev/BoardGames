@@ -119,14 +119,14 @@ export function LudoDice({
   const baseRot = FACE_ORIENTATION[targetFace] ?? FACE_ORIENTATION[6];
   const tray = TRAY_THEME[activeColor];
 
-  // Add extra full 360deg spins each roll so the 3D cube visibly tumbles across all 6 faces
+  // Spin monotonically forward so landing never reverses backward on settle
   const spinX = rolling
-    ? rollCycle * 540 + 215
-    : rollCycle * 360 + baseRot.x;
+    ? rollCycle * 720 - 190
+    : rollCycle * 720 + baseRot.x;
   const spinY = rolling
-    ? rollCycle * 720 + 165
-    : rollCycle * 360 + baseRot.y;
-  const spinZ = rolling ? (rollCycle % 2 === 0 ? 35 : -35) : 0;
+    ? rollCycle * 720 - 150
+    : rollCycle * 720 + baseRot.y;
+  const spinZ = rolling ? (rollCycle % 2 === 0 ? 28 : -28) : 0;
 
   const cubeTransform = prefersReduced
     ? `rotateX(${baseRot.x}deg) rotateY(${baseRot.y}deg)`
@@ -134,7 +134,7 @@ export function LudoDice({
 
   return (
     <div
-      className={`p-2 rounded-2xl bg-gradient-to-b ${tray.trayBg} shadow-lg border ${tray.border} ${
+      className={`relative p-2 rounded-2xl bg-gradient-to-b ${tray.trayBg} shadow-lg border ${tray.border} ${
         canRoll && !rolling ? `ring-4 ${tray.ringGlow}` : 'opacity-95'
       }`}
     >
@@ -155,8 +155,8 @@ export function LudoDice({
             transformStyle: 'preserve-3d',
             transform: cubeTransform,
             transition: rolling
-              ? 'transform 420ms cubic-bezier(0.25, 0.85, 0.35, 1)'
-              : 'transform 320ms cubic-bezier(0.16, 1, 0.3, 1)',
+              ? 'transform 340ms cubic-bezier(0.28, 0.78, 0.35, 1)'
+              : 'transform 220ms cubic-bezier(0.18, 0.96, 0.32, 1)',
           }}
           className="relative w-12 h-12"
         >
@@ -169,6 +169,15 @@ export function LudoDice({
           <DiceFace faceValue={4} transform="rotateX(-90deg) translateZ(24px)" />
         </div>
       </button>
+
+      {!rolling && value !== null && (
+        <span
+          aria-hidden="true"
+          className="absolute -top-2 -right-2 min-w-[20px] h-5 px-1 rounded-full bg-slate-900 text-white border border-white/80 text-[10px] font-mono font-bold flex items-center justify-center shadow-sm tabular-nums"
+        >
+          {value}
+        </span>
+      )}
     </div>
   );
 }

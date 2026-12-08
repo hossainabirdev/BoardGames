@@ -2,15 +2,20 @@ import type {
   AdFreePlanId,
   AiDifficulty,
   AvatarKey,
+  CurrencyCode,
   FriendEntry,
   GameId,
   LeaderboardResponse,
   OnlineAvailabilityStatus,
+  PaidPassId,
+  PaymentMethodKind,
   PlayerProfile,
   SyncQueueItem,
   WalletSnapshot,
 } from '../../shared/types/domain';
+import { COIN_ECONOMY } from '../../shared/constants/economy';
 import type {
+  DirectRoomInvite,
   MatchmakingTicketStatus,
   OnlineGameAction,
   OnlineRoomSnapshot,
@@ -22,6 +27,40 @@ import type {
   PrivateRoomSummary,
 } from '../../../workers/shared-contracts';
 import { socialAuthProvider } from '../auth/socialAuthProvider';
+
+export interface PaymentGatewayConfig {
+  livePaymentConfigured: boolean;
+  billingMode: 'live_gateway' | 'sandbox_preview';
+  admobConfigured: boolean;
+  admobUnitId: string;
+  supportedMethods: PaymentMethodKind[];
+  dailyAdLimit: number;
+  adDurationSeconds: number;
+  rewardPerAd: number;
+}
+
+export interface RewardedAdTicketClient {
+  adSessionId: string;
+  signature: string;
+  issuedAt: number;
+  expiresAt: number;
+  minWatchSeconds: number;
+  adNetwork: string;
+  adUnitId: string;
+}
+
+export interface MonthlyPassReceipt {
+  receiptId: string;
+  passId: PaidPassId;
+  label: string;
+  usdPrice: number;
+  localPriceFormatted: string;
+  currencyCode: CurrencyCode;
+  paymentMethod: PaymentMethodKind;
+  bonusCoins: number;
+  adFreeDays: number;
+  createdAt: number;
+}
 
 export interface BackendSessionUser {
   userId: string;
@@ -40,7 +79,7 @@ const OFFLINE_WALLET_FALLBACK: WalletSnapshot = {
   totalEarned: null,
   totalSpent: null,
   dailyAdClaimsUsed: 0,
-  dailyAdClaimsLimit: 5,
+  dailyAdClaimsLimit: COIN_ECONOMY.REWARDED_AD_DAILY_LIMIT,
   lastDailyClaimAt: null,
   canClaimDaily: false,
   nextDailyClaimAt: null,
@@ -71,6 +110,7 @@ export interface IBackendAdapter {
     username?: string;
     avatarKey?: AvatarKey;
     countryCode?: string;
+    website?: string;
   }): Promise<ApiResponse<{ token: string; user: BackendSessionUser; wallet?: WalletSnapshot }>>;
   loginAccount(input: {
     email: string;
@@ -105,14 +145,28 @@ export interface IBackendAdapter {
   getOnlineAvailability(gameId?: GameId): Promise<OnlineAvailabilityStatus>;
   getLeaderboard(gameId?: GameId | 'all'): Promise<ApiResponse<LeaderboardResponse>>;
   getAuthoritativeWallet(): Promise<WalletSnapshot>;
+  getPaymentConfig(): Promise<ApiResponse<PaymentGatewayConfig>>;
+  startRewardedAdSession(): Promise<ApiResponse<RewardedAdTicketClient>>;
   claimDailyReward(): Promise<ApiResponse<WalletSnapshot>>;
-  claimRewardedAd(adSessionId: string): Promise<ApiResponse<WalletSnapshot>>;
+  claimRewardedAd(adSessionId: string, signature: string): Promise<ApiResponse<WalletSnapshot>>;
   claimAiBotWin(
     matchId: string,
     gameId: GameId,
     aiDifficulty?: AiDifficulty,
   ): Promise<ApiResponse<WalletSnapshot>>;
   purchaseAdFreePlan(planId: AdFreePlanId): Promise<ApiResponse<WalletSnapshot>>;
+  purchaseMonthlyPassCheckout(input: {
+    passId: PaidPassId;
+    paymentMethod: PaymentMethodKind;
+    currencyCode: CurrencyCode;
+    idempotencyKey: string;
+  }): Promise<
+    ApiResponse<{
+      wallet: WalletSnapshot;
+      receipt: MonthlyPassReceipt;
+      billingMode: 'live_gateway' | 'sandbox_preview';
+    }>
+  >;
   redeemReferralCode(
     referralCode: string,
   ): Promise<ApiResponse<{ wallet: WalletSnapshot; referrerRewarded: boolean }>>;
@@ -135,8 +189,15 @@ export interface IBackendAdapter {
   requestRematch(roomId: string): Promise<ApiResponse<OnlineRoomSnapshot>>;
   performRoomAction(roomId: string, action: OnlineGameAction): Promise<ApiResponse<OnlineRoomSnapshot>>;
   getFriends(): Promise<ApiResponse<FriendEntry[]>>;
+  searchPlayers(query: string): Promise<ApiResponse<FriendEntry[]>>;
   addFriend(query: string): Promise<ApiResponse<FriendEntry>>;
   removeFriend(friendId: string): Promise<ApiResponse<FriendEntry[]>>;
+  sendRoomInvite(roomId: string, targetUserId: string): Promise<ApiResponse<DirectRoomInvite>>;
+  getPendingInvites(): Promise<ApiResponse<DirectRoomInvite[]>>;
+  respondToRoomInvite(
+    inviteId: string,
+    action: 'accept' | 'decline',
+  ): Promise<ApiResponse<{ room?: OnlineRoomSnapshot; invite?: DirectRoomInvite }>>;
   syncOfflineEvents(events: SyncQueueItem[]): Promise<ApiResponse<{ acceptedIds: string[] }>>;
   deleteCloudAccount(): Promise<ApiResponse<null>>;
 }
@@ -205,15 +266,38 @@ class HttpBackendAdapter implements IBackendAdapter {
     }
   }
 
+  private getClientDeviceId(): string | null {
+    if (typeof window === 'undefined') return null;
+    try {
+      const key = 'bv_device_id';
+      const existing = window.localStorage.getItem(key);
+      if (existing && /^[a-zA-Z0-9_-]{8,80}$/.test(existing)) {
+        return existing;
+      }
+      const generated =
+        typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+          ? `dev_${crypto.randomUUID()}`
+          : `dev_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
+      window.localStorage.setItem(key, generated);
+      return generated;
+    } catch {
+      return null;
+    }
+  }
+
   private async requestJson<T>(
     url: string,
     options: RequestInit = {},
     withAuth = true,
   ): Promise<ApiResponse<T>> {
-    try {
+    const deviceId = this.getClientDeviceId();
+    const attemptFetch = async (): Promise<Response> => {
       const headers = new Headers(options.headers);
       if (!headers.has('X-Requested-With')) {
         headers.set('X-Requested-With', 'BoardVerse');
+      }
+      if (deviceId && !headers.has('X-Device-Id')) {
+        headers.set('X-Device-Id', deviceId);
       }
       if (options.body && !headers.has('Content-Type')) {
         headers.set('Content-Type', 'application/json');
@@ -222,24 +306,65 @@ class HttpBackendAdapter implements IBackendAdapter {
         headers.set('Authorization', `Bearer ${this.sessionToken}`);
       }
 
-      const res = await fetch(url, {
+      return fetch(url, {
         ...options,
         headers,
         credentials: 'same-origin',
       });
-      this.reachabilityConfirmed = true;
-      const body = (await res.json()) as ApiResponse<T>;
-      return body;
-    } catch {
-      this.reachabilityConfirmed = false;
-      return {
-        ok: false,
-        error: {
-          code: 'NETWORK_UNREACHABLE',
-          message: 'Unable to reach BoardVerse multiplayer server. Offline AI & Pass-and-Play remain ready.',
-        },
-      };
+    };
+
+    for (let attempt = 0; attempt < 2; attempt += 1) {
+      try {
+        const res = await attemptFetch();
+        const contentType = res.headers.get('content-type') ?? '';
+        const isTransient = res.status === 502 || res.status === 503 || res.status === 504;
+
+        if (!contentType.includes('application/json')) {
+          if (attempt === 0 && (isTransient || res.status >= 500)) {
+            await new Promise((r) => setTimeout(r, 350));
+            continue;
+          }
+          this.reachabilityConfirmed = false;
+          return {
+            ok: false,
+            error: {
+              code: 'SERVER_WAKING_UP',
+              message: 'Server is waking up — please try again in a moment.',
+            },
+          };
+        }
+
+        const body = (await res.json()) as ApiResponse<T>;
+        if (isTransient && attempt === 0) {
+          await new Promise((r) => setTimeout(r, 350));
+          continue;
+        }
+        this.reachabilityConfirmed = true;
+        return body;
+      } catch {
+        if (attempt === 0) {
+          await new Promise((r) => setTimeout(r, 350));
+          continue;
+        }
+        this.reachabilityConfirmed = false;
+        return {
+          ok: false,
+          error: {
+            code: 'NETWORK_UNREACHABLE',
+            message: 'Unable to reach BoardVerse multiplayer server. Offline AI & Pass-and-Play remain ready.',
+          },
+        };
+      }
     }
+
+    this.reachabilityConfirmed = false;
+    return {
+      ok: false,
+      error: {
+        code: 'NETWORK_UNREACHABLE',
+        message: 'Unable to reach BoardVerse multiplayer server. Offline AI & Pass-and-Play remain ready.',
+      },
+    };
   }
 
   async ensureOnlineSession(
@@ -339,6 +464,7 @@ class HttpBackendAdapter implements IBackendAdapter {
     username?: string;
     avatarKey?: AvatarKey;
     countryCode?: string;
+    website?: string;
   }): Promise<ApiResponse<{ token: string; user: BackendSessionUser; wallet?: WalletSnapshot }>> {
     const res = await this.requestJson<{
       token: string;
@@ -509,6 +635,22 @@ class HttpBackendAdapter implements IBackendAdapter {
     return OFFLINE_WALLET_FALLBACK;
   }
 
+  async getPaymentConfig(): Promise<ApiResponse<PaymentGatewayConfig>> {
+    return this.requestJson<PaymentGatewayConfig>(
+      '/api/wallet/payment-config',
+      { method: 'GET' },
+      false,
+    );
+  }
+
+  async startRewardedAdSession(): Promise<ApiResponse<RewardedAdTicketClient>> {
+    return this.requestJson<RewardedAdTicketClient>(
+      '/api/wallet/ad-session/start',
+      { method: 'POST' },
+      true,
+    );
+  }
+
   async claimDailyReward(): Promise<ApiResponse<WalletSnapshot>> {
     const res = await this.requestJson<WalletSnapshot>(
       '/api/wallet/daily-claim',
@@ -521,12 +663,15 @@ class HttpBackendAdapter implements IBackendAdapter {
     return res;
   }
 
-  async claimRewardedAd(adSessionId: string): Promise<ApiResponse<WalletSnapshot>> {
+  async claimRewardedAd(
+    adSessionId: string,
+    signature: string,
+  ): Promise<ApiResponse<WalletSnapshot>> {
     const res = await this.requestJson<WalletSnapshot>(
       '/api/wallet/ad-reward',
       {
         method: 'POST',
-        body: JSON.stringify({ adSessionId }),
+        body: JSON.stringify({ adSessionId, signature }),
       },
       true,
     );
@@ -572,6 +717,36 @@ class HttpBackendAdapter implements IBackendAdapter {
     );
     if (res.ok && res.data) {
       this.setWallet(res.data);
+    }
+    return res;
+  }
+
+  async purchaseMonthlyPassCheckout(input: {
+    passId: PaidPassId;
+    paymentMethod: PaymentMethodKind;
+    currencyCode: CurrencyCode;
+    idempotencyKey: string;
+  }): Promise<
+    ApiResponse<{
+      wallet: WalletSnapshot;
+      receipt: MonthlyPassReceipt;
+      billingMode: 'live_gateway' | 'sandbox_preview';
+    }>
+  > {
+    const res = await this.requestJson<{
+      wallet: WalletSnapshot;
+      receipt: MonthlyPassReceipt;
+      billingMode: 'live_gateway' | 'sandbox_preview';
+    }>(
+      '/api/wallet/checkout',
+      {
+        method: 'POST',
+        body: JSON.stringify(input),
+      },
+      true,
+    );
+    if (res.ok && res.data?.wallet) {
+      this.setWallet(res.data.wallet);
     }
     return res;
   }
@@ -779,6 +954,14 @@ class HttpBackendAdapter implements IBackendAdapter {
     return this.requestJson<FriendEntry[]>('/api/friends', { method: 'GET' }, true);
   }
 
+  async searchPlayers(query: string): Promise<ApiResponse<FriendEntry[]>> {
+    return this.requestJson<FriendEntry[]>(
+      `/api/friends/search?q=${encodeURIComponent(query)}`,
+      { method: 'GET' },
+      true,
+    );
+  }
+
   async addFriend(query: string): Promise<ApiResponse<FriendEntry>> {
     return this.requestJson<FriendEntry>(
       '/api/friends/add',
@@ -794,6 +977,42 @@ class HttpBackendAdapter implements IBackendAdapter {
     return this.requestJson<FriendEntry[]>(
       `/api/friends/${encodeURIComponent(friendId)}`,
       { method: 'DELETE' },
+      true,
+    );
+  }
+
+  async sendRoomInvite(
+    roomId: string,
+    targetUserId: string,
+  ): Promise<ApiResponse<DirectRoomInvite>> {
+    return this.requestJson<DirectRoomInvite>(
+      `/api/rooms/${encodeURIComponent(roomId)}/invite`,
+      {
+        method: 'POST',
+        body: JSON.stringify({ targetUserId }),
+      },
+      true,
+    );
+  }
+
+  async getPendingInvites(): Promise<ApiResponse<DirectRoomInvite[]>> {
+    return this.requestJson<DirectRoomInvite[]>(
+      '/api/invites/pending',
+      { method: 'GET' },
+      true,
+    );
+  }
+
+  async respondToRoomInvite(
+    inviteId: string,
+    action: 'accept' | 'decline',
+  ): Promise<ApiResponse<{ room?: OnlineRoomSnapshot; invite?: DirectRoomInvite }>> {
+    return this.requestJson<{ room?: OnlineRoomSnapshot; invite?: DirectRoomInvite }>(
+      `/api/invites/${encodeURIComponent(inviteId)}/respond`,
+      {
+        method: 'POST',
+        body: JSON.stringify({ action }),
+      },
       true,
     );
   }

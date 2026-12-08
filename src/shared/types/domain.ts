@@ -154,7 +154,8 @@ export type CoinTransactionType =
   | 'profile_name_change'
   | 'profile_username_change'
   | 'referral_reward'
-  | 'subscription_purchase';
+  | 'subscription_purchase'
+  | 'monthly_pass_purchase';
 
 export interface CoinTransaction {
   id: string;
@@ -167,6 +168,22 @@ export interface CoinTransaction {
 }
 
 export type AdFreePlanId = '7d' | '30d' | '90d';
+export type PaidPassId = 'monthly_starter' | 'monthly_pro' | 'season_royal';
+export type PaymentMethodKind = 'google_pay' | 'card' | 'international_bank';
+export type CurrencyCode =
+  | 'USD'
+  | 'BDT'
+  | 'INR'
+  | 'EUR'
+  | 'GBP'
+  | 'SAR'
+  | 'AED'
+  | 'CAD'
+  | 'AUD'
+  | 'MYR'
+  | 'SGD'
+  | 'IDR'
+  | 'JPY';
 
 export interface WalletSnapshot {
   isConnectedToAuthority: boolean;
@@ -211,6 +228,8 @@ export interface FriendEntry {
   countryCode: string;
   addedAt: number;
   isCloudUser: boolean;
+  isOnline?: boolean;
+  alreadyFriend?: boolean;
 }
 
 export interface LeaderboardGameBreakdown {
@@ -243,6 +262,7 @@ export interface LeaderboardResponse {
   gameId: GameId | 'all';
   entries: LeaderboardEntry[];
   myRank: LeaderboardEntry | null;
+  hasCompletedOnlineMatch?: boolean;
   updatedAt: number;
   nextUpdateAt?: number;
   scheduleLabel?: string;

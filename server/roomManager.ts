@@ -39,6 +39,7 @@ import type {
   OnlineAvailabilityStatus,
 } from '../src/shared/types/domain';
 import type {
+  DirectRoomInvite,
   MatchmakingTicketStatus,
   OnlineChessRoomState,
   OnlineGameAction,
@@ -108,8 +109,10 @@ export interface RoomActionError {
 type RoomListener = (room: OnlineRoomSnapshot) => void;
 type TicketMatchedListener = (userId: string, ticketId: string, room: OnlineRoomSnapshot) => void;
 type MatchFinishedListener = (room: OnlineRoomSnapshot) => void;
+type InviteCancelledListener = (invite: DirectRoomInvite) => void;
 
 const PRIVATE_ROOM_TTL_MS = 30 * 60 * 1000;
+const DIRECT_INVITE_TTL_MS = 5 * 60 * 1000;
 const ROOM_CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 
 function resolveRequiredPlayers(gameId: GameId, matchFormat: string): {
@@ -133,9 +136,11 @@ export class MultiplayerRoomManager {
   private tickets = new Map<string, QueueTicket>();
   private userToActiveTicket = new Map<string, string>();
   private connectedUsers = new Set<string>();
+  private invites = new Map<string, DirectRoomInvite>();
   private roomListeners: RoomListener[] = [];
   private ticketMatchedListeners: TicketMatchedListener[] = [];
   private matchFinishedListeners: MatchFinishedListener[] = [];
+  private inviteCancelledListeners: InviteCancelledListener[] = [];
 
   onRoomState(listener: RoomListener): () => void {
     this.roomListeners.push(listener);
@@ -156,6 +161,17 @@ export class MultiplayerRoomManager {
     return () => {
       this.matchFinishedListeners = this.matchFinishedListeners.filter((l) => l !== listener);
     };
+  }
+
+  onInviteCancelled(listener: InviteCancelledListener): () => void {
+    this.inviteCancelledListeners.push(listener);
+    return () => {
+      this.inviteCancelledListeners = this.inviteCancelledListeners.filter((l) => l !== listener);
+    };
+  }
+
+  isUserConnected(userId: string): boolean {
+    return this.connectedUsers.has(userId);
   }
 
   setUserConnected(userId: string, connected: boolean): void {
@@ -550,8 +566,163 @@ export class MultiplayerRoomManager {
     room.seq += 1;
 
     const snapshot = this.toSnapshot(room);
+    if (room.seats.length >= room.maxPlayers) {
+      this.cancelInvitesForRoom(room.roomId);
+    } else {
+      for (const inv of this.invites.values()) {
+        if (inv.roomId === room.roomId && inv.toUserId === input.player.userId) {
+          this.invites.delete(inv.inviteId);
+          this.emitInviteCancelled(inv);
+        }
+      }
+    }
     this.emitRoomSnapshot(room);
     return { room: snapshot };
+  }
+
+  createDirectInvite(input: {
+    roomId: string;
+    fromUser: PlayerIdentity & { username: string };
+    toUserId: string;
+  }): { invite?: DirectRoomInvite; error?: RoomActionError } {
+    this.purgeExpiredRooms();
+    const room = this.rooms.get(input.roomId);
+    if (!room || room.status !== 'waiting' || !room.roomCode) {
+      return {
+        error: {
+          code: 'ROOM_NOT_AVAILABLE',
+          message: 'Private room is no longer open for invites.',
+        },
+      };
+    }
+
+    const senderInRoom = room.seats.some(
+      (s) => !s.isBot && s.userId === input.fromUser.userId,
+    );
+    if (!senderInRoom) {
+      return {
+        error: {
+          code: 'NOT_A_PARTICIPANT',
+          message: 'You must be inside the room to invite friends.',
+        },
+      };
+    }
+
+    if (room.seats.length >= room.maxPlayers) {
+      return {
+        error: {
+          code: 'ROOM_FULL',
+          message: 'This room already has all seats filled.',
+        },
+      };
+    }
+
+    if (input.toUserId === input.fromUser.userId) {
+      return {
+        error: {
+          code: 'SELF_INVITE_BLOCKED',
+          message: 'You cannot invite yourself.',
+        },
+      };
+    }
+
+    if (room.seats.some((s) => !s.isBot && s.userId === input.toUserId)) {
+      return {
+        error: {
+          code: 'ALREADY_IN_ROOM',
+          message: 'This player is already seated in your room.',
+        },
+      };
+    }
+
+    // Deduplicate: replace any active invite for the same (roomId, toUserId)
+    for (const [id, existing] of this.invites.entries()) {
+      if (existing.roomId === room.roomId && existing.toUserId === input.toUserId) {
+        this.invites.delete(id);
+      }
+    }
+
+    const now = Date.now();
+    const invite: DirectRoomInvite = {
+      inviteId: `inv_${crypto.randomUUID()}`,
+      roomId: room.roomId,
+      roomCode: room.roomCode,
+      gameId: room.gameId,
+      matchFormat: room.matchFormat,
+      fromUserId: input.fromUser.userId,
+      fromUsername: input.fromUser.username,
+      fromDisplayName: input.fromUser.displayName,
+      fromAvatarKey: input.fromUser.avatarKey,
+      fromCountryCode: input.fromUser.countryCode ?? 'GLOBAL',
+      toUserId: input.toUserId,
+      createdAt: now,
+      expiresAt: Math.min(room.expiresAt, now + DIRECT_INVITE_TTL_MS),
+    };
+
+    this.invites.set(invite.inviteId, invite);
+    return { invite };
+  }
+
+  listPendingInvitesForUser(userId: string): DirectRoomInvite[] {
+    this.purgeExpiredRooms();
+    const out: DirectRoomInvite[] = [];
+    for (const inv of this.invites.values()) {
+      if (inv.toUserId !== userId) continue;
+      const room = this.rooms.get(inv.roomId);
+      if (
+        !room ||
+        room.status !== 'waiting' ||
+        room.seats.length >= room.maxPlayers ||
+        room.seats.some((s) => !s.isBot && s.userId === userId)
+      ) {
+        this.invites.delete(inv.inviteId);
+        continue;
+      }
+      out.push(inv);
+    }
+    out.sort((a, b) => b.createdAt - a.createdAt);
+    return out;
+  }
+
+  respondToDirectInvite(
+    inviteId: string,
+    responder: PlayerIdentity,
+    action: 'accept' | 'decline',
+  ): { room?: OnlineRoomSnapshot; invite?: DirectRoomInvite; error?: RoomActionError } {
+    this.purgeExpiredRooms();
+    const invite = this.invites.get(inviteId);
+    if (!invite) {
+      return {
+        error: {
+          code: 'INVITE_EXPIRED',
+          message: 'This room invite has expired or was already handled.',
+        },
+      };
+    }
+
+    if (invite.toUserId !== responder.userId) {
+      return {
+        error: {
+          code: 'FORBIDDEN_INVITE',
+          message: 'This invite belongs to another player.',
+        },
+      };
+    }
+
+    this.invites.delete(inviteId);
+
+    if (action === 'decline') {
+      return { invite };
+    }
+
+    const joined = this.joinPrivateRoomByCode({
+      player: responder,
+      roomCode: invite.roomCode,
+    });
+    if (joined.error) {
+      return { error: joined.error, invite };
+    }
+    return { room: joined.room, invite };
   }
 
   getRoomSnapshot(roomId: string, requesterUserId?: string): OnlineRoomSnapshot | null {
@@ -626,6 +797,7 @@ export class MultiplayerRoomManager {
     room.status = 'active';
     room.startedAt = Date.now();
     room.seq += 1;
+    this.cancelInvitesForRoom(room.roomId);
 
     const snapshot = this.toSnapshot(room);
     this.emitRoomSnapshot(room);
@@ -652,6 +824,7 @@ export class MultiplayerRoomManager {
       if (room.seats.length === 0) {
         room.status = 'closed';
         if (room.roomCode) this.roomCodeToId.delete(room.roomCode);
+        this.cancelInvitesForRoom(room.roomId);
       } else if (room.hostUserId === userId) {
         room.hostUserId = room.seats[0].userId;
         room.seats[0].ready = true;
@@ -1182,6 +1355,15 @@ export class MultiplayerRoomManager {
     return `BV${crypto.randomInt(1000, 9999)}`;
   }
 
+  private cancelInvitesForRoom(roomId: string): void {
+    for (const [id, invite] of this.invites.entries()) {
+      if (invite.roomId === roomId) {
+        this.invites.delete(id);
+        this.emitInviteCancelled(invite);
+      }
+    }
+  }
+
   private purgeExpiredRooms(): void {
     const now = Date.now();
     for (const room of this.rooms.values()) {
@@ -1190,6 +1372,14 @@ export class MultiplayerRoomManager {
         if (room.roomCode) {
           this.roomCodeToId.delete(room.roomCode);
         }
+        this.cancelInvitesForRoom(room.roomId);
+      }
+    }
+    for (const [id, invite] of this.invites.entries()) {
+      const room = this.rooms.get(invite.roomId);
+      if (invite.expiresAt < now || !room || room.status !== 'waiting') {
+        this.invites.delete(id);
+        this.emitInviteCancelled(invite);
       }
     }
   }
@@ -1210,6 +1400,12 @@ export class MultiplayerRoomManager {
   private emitMatchFinished(room: OnlineRoomSnapshot): void {
     for (const listener of this.matchFinishedListeners) {
       listener(room);
+    }
+  }
+
+  private emitInviteCancelled(invite: DirectRoomInvite): void {
+    for (const listener of this.inviteCancelledListeners) {
+      listener(invite);
     }
   }
 }

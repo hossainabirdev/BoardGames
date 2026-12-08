@@ -62,6 +62,7 @@ interface RaycastResult {
   endY: number;
   hitCoin: CarromFrameCoin | null;
   targetPathEnd: { x: number; y: number } | null;
+  targetEntersPocket: { x: number; y: number } | null;
   strikerDeflectEnd: { x: number; y: number } | null;
   bounceEnd: { x: number; y: number } | null;
 }
@@ -75,7 +76,7 @@ function raycastPreview(
   const dx = Math.cos(angleRad);
   const dy = Math.sin(angleRad);
 
-  let minT = 760;
+  let minT = 820;
   let wallNormalX = 0;
   let wallNormalY = 0;
 
@@ -137,6 +138,7 @@ function raycastPreview(
   const endY = startY + dy * minT;
 
   let targetPathEnd: { x: number; y: number } | null = null;
+  let targetEntersPocket: { x: number; y: number } | null = null;
   let strikerDeflectEnd: { x: number; y: number } | null = null;
   let bounceEnd: { x: number; y: number } | null = null;
 
@@ -146,9 +148,24 @@ function raycastPreview(
     const nLen = Math.hypot(nx, ny) || 1;
     const ux = nx / nLen;
     const uy = ny / nLen;
+
+    let maxObjT = 260;
+    for (const pocket of POCKETS) {
+      const px = pocket.x - hitCoin.x;
+      const py = pocket.y - hitCoin.y;
+      const proj = px * ux + py * uy;
+      if (proj > 0 && proj < maxObjT) {
+        const perp = Math.abs(px * uy - py * ux);
+        if (perp <= POCKET_RADIUS * 0.92) {
+          maxObjT = proj;
+          targetEntersPocket = pocket;
+        }
+      }
+    }
+
     targetPathEnd = {
-      x: hitCoin.x + ux * 190,
-      y: hitCoin.y + uy * 190,
+      x: hitCoin.x + ux * maxObjT,
+      y: hitCoin.y + uy * maxObjT,
     };
 
     const dot = dx * ux + dy * uy;
@@ -157,16 +174,16 @@ function raycastPreview(
     const tLen = Math.hypot(tx, ty);
     if (tLen > 0.12) {
       strikerDeflectEnd = {
-        x: endX + (tx / tLen) * 85,
-        y: endY + (ty / tLen) * 85,
+        x: endX + (tx / tLen) * 90,
+        y: endY + (ty / tLen) * 90,
       };
     }
   } else if (wallNormalX !== 0 || wallNormalY !== 0) {
     const rdx = wallNormalX !== 0 ? -dx : dx;
     const rdy = wallNormalY !== 0 ? -dy : dy;
     bounceEnd = {
-      x: endX + rdx * 170,
-      y: endY + rdy * 170,
+      x: endX + rdx * 175,
+      y: endY + rdy * 175,
     };
   }
 
@@ -175,6 +192,7 @@ function raycastPreview(
     endY,
     hitCoin,
     targetPathEnd,
+    targetEntersPocket,
     strikerDeflectEnd,
     bounceEnd,
   };
@@ -188,13 +206,14 @@ function drawBoard(
   interactive: boolean,
   showAimGuide: boolean,
   aim: AimDragState | null,
+  strikerTrail: readonly { x: number; y: number }[],
 ) {
   ctx.clearRect(0, 0, BOARD_SIZE, BOARD_SIZE);
 
   // 1. Rich Rosewood Cabinet Outer Frame
   const frameGrad = ctx.createLinearGradient(0, 0, BOARD_SIZE, BOARD_SIZE);
-  frameGrad.addColorStop(0, '#4f2414');
-  frameGrad.addColorStop(0.45, '#2b1208');
+  frameGrad.addColorStop(0, '#532615');
+  frameGrad.addColorStop(0.5, '#2b1208');
   frameGrad.addColorStop(1, '#472011');
   ctx.fillStyle = frameGrad;
   ctx.beginPath();
@@ -202,7 +221,7 @@ function drawBoard(
   ctx.fill();
 
   // Warm Gold Bevel Edge around Playing Surface
-  ctx.strokeStyle = 'rgba(244, 198, 122, 0.55)';
+  ctx.strokeStyle = 'rgba(244, 198, 122, 0.58)';
   ctx.lineWidth = 3.5;
   ctx.beginPath();
   ctx.roundRect(
@@ -214,38 +233,38 @@ function drawBoard(
   );
   ctx.stroke();
 
-  // 2. Lacquered Amber-Mahogany Playing Surface (matching Carrom Card Art)
+  // 2. Smooth Tournament Maple-Amber Playing Surface
   const surfaceGrad = ctx.createRadialGradient(
     BOARD_SIZE / 2,
     BOARD_SIZE / 2,
     40,
     BOARD_SIZE / 2,
     BOARD_SIZE / 2,
-    BOARD_SIZE * 0.68,
+    BOARD_SIZE * 0.72,
   );
-  surfaceGrad.addColorStop(0, '#d98a4a');
-  surfaceGrad.addColorStop(0.55, '#bd642d');
-  surfaceGrad.addColorStop(1, '#8d3f18');
+  surfaceGrad.addColorStop(0, '#f2cfa0');
+  surfaceGrad.addColorStop(0.62, '#e2b578');
+  surfaceGrad.addColorStop(1, '#c58e52');
   ctx.fillStyle = surfaceGrad;
   ctx.beginPath();
   ctx.roundRect(INNER_MIN, INNER_MIN, INNER_MAX - INNER_MIN, INNER_MAX - INNER_MIN, 18);
   ctx.fill();
 
-  // Subtle Mahogany Wood-Grain Streaks
+  // Subtle Natural Wood-Grain Lines
   ctx.save();
   ctx.beginPath();
   ctx.roundRect(INNER_MIN, INNER_MIN, INNER_MAX - INNER_MIN, INNER_MAX - INNER_MIN, 18);
   ctx.clip();
-  ctx.strokeStyle = 'rgba(65, 22, 6, 0.14)';
-  ctx.lineWidth = 2;
+  ctx.strokeStyle = 'rgba(115, 62, 22, 0.08)';
+  ctx.lineWidth = 1.8;
   for (let y = INNER_MIN + 18; y < INNER_MAX; y += 22) {
     ctx.beginPath();
     ctx.moveTo(INNER_MIN, y);
     ctx.bezierCurveTo(
       BOARD_SIZE * 0.33,
-      y + (y % 44 === 0 ? 5 : -5),
+      y + (y % 44 === 0 ? 4 : -4),
       BOARD_SIZE * 0.66,
-      y - (y % 44 === 0 ? 5 : -5),
+      y - (y % 44 === 0 ? 4 : -4),
       INNER_MAX,
       y,
     );
@@ -257,23 +276,22 @@ function drawBoard(
   const cx = BOARD_SIZE / 2;
   const cy = BOARD_SIZE / 2;
 
-  // Soft amber glow behind Queen pit
   const centerGlow = ctx.createRadialGradient(cx, cy, 4, cx, cy, 94);
-  centerGlow.addColorStop(0, 'rgba(255, 226, 165, 0.38)');
-  centerGlow.addColorStop(1, 'rgba(255, 226, 165, 0)');
+  centerGlow.addColorStop(0, 'rgba(255, 240, 200, 0.45)');
+  centerGlow.addColorStop(1, 'rgba(255, 240, 200, 0)');
   ctx.fillStyle = centerGlow;
   ctx.beginPath();
   ctx.arc(cx, cy, 94, 0, Math.PI * 2);
   ctx.fill();
 
-  ctx.strokeStyle = '#1f120b';
+  ctx.strokeStyle = '#3b1d0d';
   ctx.lineWidth = 2.6;
   ctx.beginPath();
   ctx.arc(cx, cy, 86, 0, Math.PI * 2);
   ctx.stroke();
 
-  ctx.strokeStyle = '#fbe3b5';
-  ctx.lineWidth = 1.6;
+  ctx.strokeStyle = '#991b1b';
+  ctx.lineWidth = 1.5;
   ctx.beginPath();
   ctx.arc(cx, cy, 79, 0, Math.PI * 2);
   ctx.stroke();
@@ -283,7 +301,7 @@ function drawBoard(
     const a = (i * Math.PI) / 4;
     const aNext = a + Math.PI / 8;
     const outerR = i % 2 === 0 ? 78 : 56;
-    ctx.fillStyle = i % 2 === 0 ? '#be123c' : '#1f120b';
+    ctx.fillStyle = i % 2 === 0 ? '#be123c' : '#26140b';
     ctx.beginPath();
     ctx.moveTo(cx, cy);
     ctx.lineTo(cx + Math.cos(a) * outerR, cy + Math.sin(a) * outerR);
@@ -311,8 +329,19 @@ function drawBoard(
     isActive: boolean,
   ) => {
     const bandHalf = 14;
-    ctx.strokeStyle = isActive ? '#fef08a' : '#26140c';
-    ctx.lineWidth = isActive ? 3.2 : 2.2;
+    if (isActive) {
+      ctx.fillStyle = 'rgba(250, 204, 21, 0.18)';
+      ctx.beginPath();
+      if (isHorizontal) {
+        ctx.roundRect(x1 - 12, y1 - bandHalf - 4, x2 - x1 + 24, (bandHalf + 4) * 2, 18);
+      } else {
+        ctx.roundRect(x1 - bandHalf - 4, y1 - 12, (bandHalf + 4) * 2, y2 - y1 + 24, 18);
+      }
+      ctx.fill();
+    }
+
+    ctx.strokeStyle = isActive ? '#b45309' : '#3a1f12';
+    ctx.lineWidth = isActive ? 3 : 2.2;
 
     if (isHorizontal) {
       ctx.beginPath();
@@ -334,11 +363,11 @@ function drawBoard(
       { x: x1, y: y1 },
       { x: x2, y: y2 },
     ]) {
-      ctx.fillStyle = isActive ? '#facc15' : '#dc2626';
+      ctx.fillStyle = isActive ? '#f59e0b' : '#dc2626';
       ctx.beginPath();
       ctx.arc(pt.x, pt.y, bandHalf, 0, Math.PI * 2);
       ctx.fill();
-      ctx.strokeStyle = isActive ? '#fef9c3' : '#1c0f08';
+      ctx.strokeStyle = isActive ? '#fef08a' : '#2b130a';
       ctx.lineWidth = 2;
       ctx.stroke();
     }
@@ -349,8 +378,8 @@ function drawBoard(
   drawBaseline(BASELINE_OFFSET, BASELINE_MIN, BASELINE_OFFSET, BASELINE_MAX, false, activeSide === 'left');
   drawBaseline(BOARD_SIZE - BASELINE_OFFSET, BASELINE_MIN, BOARD_SIZE - BASELINE_OFFSET, BASELINE_MAX, false, activeSide === 'right');
 
-  // Diagonal arrows pointing toward corner pockets
-  ctx.strokeStyle = 'rgba(28, 15, 8, 0.72)';
+  // Diagonal foul arrows pointing toward corner pockets
+  ctx.strokeStyle = 'rgba(58, 31, 18, 0.55)';
   ctx.lineWidth = 2;
   for (const p of POCKETS) {
     const dirX = p.x < cx ? -1 : 1;
@@ -366,18 +395,18 @@ function drawBoard(
 
     ctx.beginPath();
     ctx.arc(ax2, ay2, 4.5, 0, Math.PI * 2);
-    ctx.fillStyle = '#fef3c7';
+    ctx.fillStyle = '#fff7e6';
     ctx.fill();
-    ctx.strokeStyle = '#1c0f08';
+    ctx.strokeStyle = '#3a1f12';
     ctx.lineWidth = 1.5;
     ctx.stroke();
   }
 
   // 5. Four Corner Pockets with Woven Mesh Texture
   for (const p of POCKETS) {
-    ctx.fillStyle = '#1d0d06';
+    ctx.fillStyle = '#291208';
     ctx.beginPath();
-    ctx.arc(p.x, p.y, POCKET_RADIUS + 4, 0, Math.PI * 2);
+    ctx.arc(p.x, p.y, POCKET_RADIUS + 5, 0, Math.PI * 2);
     ctx.fill();
 
     const pGrad = ctx.createRadialGradient(p.x - 4, p.y - 4, 3, p.x, p.y, POCKET_RADIUS);
@@ -389,12 +418,11 @@ function drawBoard(
     ctx.arc(p.x, p.y, POCKET_RADIUS, 0, Math.PI * 2);
     ctx.fill();
 
-    // Subtle pocket net mesh lines
     ctx.save();
     ctx.beginPath();
     ctx.arc(p.x, p.y, POCKET_RADIUS - 2, 0, Math.PI * 2);
     ctx.clip();
-    ctx.strokeStyle = 'rgba(180, 145, 110, 0.22)';
+    ctx.strokeStyle = 'rgba(180, 145, 110, 0.24)';
     ctx.lineWidth = 1;
     for (let d = -POCKET_RADIUS; d <= POCKET_RADIUS; d += 7) {
       ctx.beginPath();
@@ -407,13 +435,13 @@ function drawBoard(
     ctx.restore();
   }
 
-  // 6. Lathe-Turned Glossy Coins (Ivory White, Deep Walnut Black, Glowing Ruby Queen)
+  // 6. Lathe-Turned Glossy Coins
   for (const c of coins) {
     if (c.pocketed || c.kind === 'striker') continue;
 
-    ctx.fillStyle = 'rgba(15, 7, 3, 0.36)';
+    ctx.fillStyle = 'rgba(20, 10, 4, 0.34)';
     ctx.beginPath();
-    ctx.arc(c.x + 2.8, c.y + 4, COIN_RADIUS, 0, Math.PI * 2);
+    ctx.arc(c.x + 2.5, c.y + 3.5, COIN_RADIUS, 0, Math.PI * 2);
     ctx.fill();
 
     const coinGrad = ctx.createRadialGradient(
@@ -453,7 +481,6 @@ function drawBoard(
     ctx.lineWidth = 1.6;
     ctx.stroke();
 
-    // Inner lathe rings
     ctx.strokeStyle =
       c.kind === 'white'
         ? 'rgba(160, 120, 68, 0.5)'
@@ -476,21 +503,66 @@ function drawBoard(
   const sx = animatedStriker ? animatedStriker.x : strikerPos.x;
   const sy = animatedStriker ? animatedStriker.y : strikerPos.y;
 
-  // 8. Carrom-Pool Precision Target Aim & Deflection Preview
+  // Smooth striker motion wake during shot playback so collisions read clearly
+  if (animatedStriker && !animatedStriker.pocketed && strikerTrail.length > 1) {
+    for (let i = 0; i < strikerTrail.length - 1; i++) {
+      const pt = strikerTrail[i];
+      const frac = (i + 1) / strikerTrail.length;
+      ctx.fillStyle = `rgba(96, 165, 250, ${(frac * 0.24).toFixed(3)})`;
+      ctx.beginPath();
+      ctx.arc(pt.x, pt.y, STRIKER_RADIUS * (0.42 + frac * 0.48), 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+
+  // 8. Carrom-Pool Precision Target Aim & Range Gauge
   if (aim && interactive) {
     const powerColor =
-      aim.power > 0.78 ? '#fb7185' : aim.power > 0.45 ? '#facc15' : '#34d399';
+      aim.power > 0.78 ? '#f43f5e' : aim.power > 0.45 ? '#f59e0b' : '#10b981';
 
-    const gaugeRadius = STRIKER_RADIUS + 20 + aim.power * 26;
-    ctx.strokeStyle = 'rgba(255, 255, 255, 0.22)';
-    ctx.lineWidth = 6;
+    // Outer calibrated range boundary ring (shows max pull range)
+    ctx.save();
+    ctx.strokeStyle = 'rgba(15, 23, 42, 0.28)';
+    ctx.lineWidth = 2;
+    ctx.setLineDash([6, 6]);
     ctx.beginPath();
-    ctx.arc(sx, sy, gaugeRadius, 0, Math.PI * 2);
+    ctx.arc(sx, sy, MAX_PULL_DISTANCE, 0, Math.PI * 2);
     ctx.stroke();
+    ctx.setLineDash([]);
+
+    // Inner cancel zone ring
+    ctx.fillStyle = aim.isValidShot
+      ? 'rgba(15, 23, 42, 0.10)'
+      : 'rgba(244, 63, 94, 0.18)';
+    ctx.beginPath();
+    ctx.arc(sx, sy, STRIKER_RADIUS + 14, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Graded directional power wedge along pull direction
+    const gaugeRadius = STRIKER_RADIUS + 26 + aim.power * 34;
+    const powerGrad = ctx.createRadialGradient(sx, sy, STRIKER_RADIUS + 10, sx, sy, MAX_PULL_DISTANCE);
+    powerGrad.addColorStop(0, 'rgba(16, 185, 129, 0.28)');
+    powerGrad.addColorStop(0.55, 'rgba(245, 158, 11, 0.24)');
+    powerGrad.addColorStop(1, 'rgba(244, 63, 94, 0.30)');
 
     if (aim.isValidShot) {
+      const pullAngle = Math.atan2(aim.pullY - sy, aim.pullX - sx);
+      ctx.fillStyle = powerGrad;
+      ctx.beginPath();
+      ctx.moveTo(sx, sy);
+      ctx.arc(sx, sy, Math.min(MAX_PULL_DISTANCE, Math.hypot(aim.pullX - sx, aim.pullY - sy)), pullAngle - 0.36, pullAngle + 0.36);
+      ctx.closePath();
+      ctx.fill();
+
+      // Dynamic circular power progress ring around striker
+      ctx.strokeStyle = 'rgba(15, 23, 42, 0.35)';
+      ctx.lineWidth = 7;
+      ctx.beginPath();
+      ctx.arc(sx, sy, gaugeRadius, 0, Math.PI * 2);
+      ctx.stroke();
+
       ctx.strokeStyle = powerColor;
-      ctx.lineWidth = 6;
+      ctx.lineWidth = 7;
       ctx.lineCap = 'round';
       ctx.beginPath();
       ctx.arc(
@@ -503,153 +575,111 @@ function drawBoard(
       ctx.stroke();
       ctx.lineCap = 'butt';
     }
+    ctx.restore();
 
-    const perpX = -Math.sin(aim.angleRad) * (STRIKER_RADIUS * 0.65);
-    const perpY = Math.cos(aim.angleRad) * (STRIKER_RADIUS * 0.65);
-    ctx.strokeStyle = aim.isValidShot ? 'rgba(254, 240, 138, 0.75)' : 'rgba(226, 232, 240, 0.45)';
-    ctx.lineWidth = 2.4;
+    // Single clean pull tether from striker center to pull handle
+    ctx.strokeStyle = aim.isValidShot ? powerColor : 'rgba(100, 116, 139, 0.65)';
+    ctx.lineWidth = 3;
+    ctx.lineCap = 'round';
     ctx.beginPath();
-    ctx.moveTo(sx + perpX, sy + perpY);
-    ctx.lineTo(aim.pullX, aim.pullY);
-    ctx.moveTo(sx - perpX, sy - perpY);
+    ctx.moveTo(sx, sy);
     ctx.lineTo(aim.pullX, aim.pullY);
     ctx.stroke();
+    ctx.lineCap = 'butt';
 
-    ctx.fillStyle = aim.isValidShot ? powerColor : '#94a3b8';
-    ctx.beginPath();
-    ctx.arc(aim.pullX, aim.pullY, 12, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.strokeStyle = '#ffffff';
-    ctx.lineWidth = 2.5;
-    ctx.stroke();
-
+    // Precision Forward Aim Ray & Contact Ring (no post-impact arrows/extra rays)
     if (aim.isValidShot) {
       if (showAimGuide) {
         const preview = raycastPreview(sx, sy, aim.angleRad, coins);
 
-        ctx.strokeStyle = 'rgba(255, 255, 255, 0.92)';
+        // Dark backdrop stroke + bright dashed beam so aim is crisp over wood surface
+        ctx.strokeStyle = 'rgba(15, 23, 42, 0.55)';
+        ctx.lineWidth = 6;
+        ctx.lineCap = 'round';
+        ctx.setLineDash([12, 8]);
+        ctx.beginPath();
+        ctx.moveTo(sx, sy);
+        ctx.lineTo(preview.endX, preview.endY);
+        ctx.stroke();
+
+        ctx.strokeStyle = preview.hitCoin ? '#fde047' : '#ffffff';
         ctx.lineWidth = 3.2;
-        ctx.setLineDash([10, 7]);
         ctx.beginPath();
         ctx.moveTo(sx, sy);
         ctx.lineTo(preview.endX, preview.endY);
         ctx.stroke();
         ctx.setLineDash([]);
+        ctx.lineCap = 'butt';
 
+        // Ghost striker contact circle
         ctx.fillStyle = preview.hitCoin
           ? 'rgba(250, 204, 21, 0.22)'
           : 'rgba(255, 255, 255, 0.14)';
-        ctx.strokeStyle = preview.hitCoin ? '#facc15' : 'rgba(255, 255, 255, 0.85)';
-        ctx.lineWidth = 2.4;
+        ctx.strokeStyle = preview.hitCoin ? '#fbbf24' : 'rgba(255, 255, 255, 0.88)';
+        ctx.lineWidth = 2.6;
         ctx.beginPath();
         ctx.arc(preview.endX, preview.endY, STRIKER_RADIUS, 0, Math.PI * 2);
         ctx.fill();
         ctx.stroke();
 
-        if (preview.hitCoin && preview.targetPathEnd) {
-          const hc = preview.hitCoin;
-          ctx.strokeStyle = '#facc15';
-          ctx.lineWidth = 3;
+        // Subtle contact ring on targeted coin only (no post-hit trajectory indicator)
+        if (preview.hitCoin) {
+          ctx.strokeStyle = '#fbbf24';
+          ctx.lineWidth = 2.8;
           ctx.beginPath();
-          ctx.arc(hc.x, hc.y, COIN_RADIUS + 4, 0, Math.PI * 2);
+          ctx.arc(preview.hitCoin.x, preview.hitCoin.y, COIN_RADIUS + 4, 0, Math.PI * 2);
           ctx.stroke();
-
-          ctx.strokeStyle = '#fef08a';
-          ctx.lineWidth = 3.6;
-          ctx.beginPath();
-          ctx.moveTo(hc.x, hc.y);
-          ctx.lineTo(preview.targetPathEnd.x, preview.targetPathEnd.y);
-          ctx.stroke();
-
-          const tAng = Math.atan2(
-            preview.targetPathEnd.y - hc.y,
-            preview.targetPathEnd.x - hc.x,
-          );
-          ctx.fillStyle = '#fef08a';
-          ctx.beginPath();
-          ctx.moveTo(preview.targetPathEnd.x, preview.targetPathEnd.y);
-          ctx.lineTo(
-            preview.targetPathEnd.x - Math.cos(tAng - 0.45) * 14,
-            preview.targetPathEnd.y - Math.sin(tAng - 0.45) * 14,
-          );
-          ctx.lineTo(
-            preview.targetPathEnd.x - Math.cos(tAng + 0.45) * 14,
-            preview.targetPathEnd.y - Math.sin(tAng + 0.45) * 14,
-          );
-          ctx.closePath();
-          ctx.fill();
-
-          if (preview.strikerDeflectEnd) {
-            ctx.strokeStyle = 'rgba(255, 255, 255, 0.55)';
-            ctx.lineWidth = 2;
-            ctx.setLineDash([5, 5]);
-            ctx.beginPath();
-            ctx.moveTo(preview.endX, preview.endY);
-            ctx.lineTo(preview.strikerDeflectEnd.x, preview.strikerDeflectEnd.y);
-            ctx.stroke();
-            ctx.setLineDash([]);
-          }
-        } else if (preview.bounceEnd) {
-          ctx.strokeStyle = 'rgba(255, 255, 255, 0.58)';
-          ctx.lineWidth = 2.4;
-          ctx.setLineDash([6, 6]);
-          ctx.beginPath();
-          ctx.moveTo(preview.endX, preview.endY);
-          ctx.lineTo(preview.bounceEnd.x, preview.bounceEnd.y);
-          ctx.stroke();
-          ctx.setLineDash([]);
         }
       } else {
-        ctx.strokeStyle = 'rgba(255, 255, 255, 0.8)';
+        ctx.strokeStyle = 'rgba(255, 255, 255, 0.85)';
         ctx.lineWidth = 3.5;
         ctx.beginPath();
         ctx.moveTo(sx, sy);
         ctx.lineTo(
-          sx + Math.cos(aim.angleRad) * 78,
-          sy + Math.sin(aim.angleRad) * 78,
+          sx + Math.cos(aim.angleRad) * 84,
+          sy + Math.sin(aim.angleRad) * 84,
         );
         ctx.stroke();
       }
-
-      const pct = Math.round(aim.power * 100);
-      const badgeX = Math.max(46, Math.min(BOARD_SIZE - 46, sx + Math.cos(aim.angleRad) * 56));
-      const badgeY = Math.max(24, Math.min(BOARD_SIZE - 24, sy + Math.sin(aim.angleRad) * 56));
-      ctx.fillStyle = 'rgba(15, 23, 42, 0.92)';
-      ctx.beginPath();
-      ctx.roundRect(badgeX - 30, badgeY - 12, 60, 24, 9);
-      ctx.fill();
-      ctx.strokeStyle = powerColor;
-      ctx.lineWidth = 1.6;
-      ctx.stroke();
-      ctx.fillStyle = '#ffffff';
-      ctx.font = 'bold 12px "JetBrains Mono", monospace';
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.fillText(`${pct}%`, badgeX, badgeY);
-    } else {
-      ctx.fillStyle = 'rgba(15, 23, 42, 0.85)';
-      ctx.beginPath();
-      ctx.roundRect(sx - 56, sy - STRIKER_RADIUS - 38, 112, 22, 8);
-      ctx.fill();
-      ctx.fillStyle = '#e2e8f0';
-      ctx.font = 'bold 11px sans-serif';
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.fillText('Pull back to shoot', sx, sy - STRIKER_RADIUS - 27);
     }
+
+    // Pull Thumb Handle + Power Readout Badge
+    ctx.fillStyle = aim.isValidShot ? powerColor : '#64748b';
+    ctx.beginPath();
+    ctx.arc(aim.pullX, aim.pullY, 13, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = 3;
+    ctx.stroke();
+
+    const badgeX = Math.max(54, Math.min(BOARD_SIZE - 54, aim.pullX));
+    const badgeY = Math.max(26, Math.min(BOARD_SIZE - 26, aim.pullY + (aim.pullY > BOARD_SIZE - 90 ? -32 : 32)));
+    const pct = Math.round(aim.power * 100);
+    ctx.fillStyle = 'rgba(15, 23, 42, 0.92)';
+    ctx.beginPath();
+    ctx.roundRect(badgeX - 38, badgeY - 12, 76, 24, 9);
+    ctx.fill();
+    ctx.strokeStyle = aim.isValidShot ? powerColor : '#94a3b8';
+    ctx.lineWidth = 1.6;
+    ctx.stroke();
+    ctx.fillStyle = '#ffffff';
+    ctx.font = 'bold 11px "JetBrains Mono", monospace';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(aim.isValidShot ? `${pct}% PWR` : 'CANCEL', badgeX, badgeY);
   }
 
-  // 9. Metallic-Blue Pearl Tournament Striker (matching Carrom Card Art)
+  // 9. Metallic-Blue Pearl Tournament Striker
   if (shouldDrawStriker) {
     if (interactive && !aim) {
-      ctx.strokeStyle = 'rgba(254, 240, 138, 0.72)';
-      ctx.lineWidth = 3;
+      ctx.strokeStyle = 'rgba(250, 204, 21, 0.85)';
+      ctx.lineWidth = 3.2;
       ctx.beginPath();
       ctx.arc(sx, sy, STRIKER_RADIUS + 8, 0, Math.PI * 2);
       ctx.stroke();
     }
 
-    ctx.fillStyle = 'rgba(15, 7, 3, 0.38)';
+    ctx.fillStyle = 'rgba(15, 7, 3, 0.36)';
     ctx.beginPath();
     ctx.arc(sx + 3, sy + 4, STRIKER_RADIUS, 0, Math.PI * 2);
     ctx.fill();
@@ -697,6 +727,7 @@ export function CarromBoardCanvas({
   onShoot,
 }: CarromBoardCanvasProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const strikerTrailRef = useRef<{ x: number; y: number }[]>([]);
   const [aimState, setAimState] = useState<AimDragState | null>(null);
 
   useEffect(() => {
@@ -711,9 +742,32 @@ export function CarromBoardCanvas({
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
 
+    const activeStriker = coins.find((c) => c.kind === 'striker' && !c.pocketed);
+    if (activeStriker) {
+      const prev = strikerTrailRef.current;
+      const last = prev[prev.length - 1];
+      if (!last || Math.hypot(activeStriker.x - last.x, activeStriker.y - last.y) >= 3) {
+        strikerTrailRef.current = [
+          ...prev.slice(-6),
+          { x: activeStriker.x, y: activeStriker.y },
+        ];
+      }
+    } else {
+      strikerTrailRef.current = [];
+    }
+
     ctx.save();
     ctx.scale(dpr, dpr);
-    drawBoard(ctx, coins, strikerPos, activeSide, interactive, showAimGuide, aimState);
+    drawBoard(
+      ctx,
+      coins,
+      strikerPos,
+      activeSide,
+      interactive,
+      showAimGuide,
+      aimState,
+      strikerTrailRef.current,
+    );
     ctx.restore();
   }, [coins, strikerPos, activeSide, interactive, showAimGuide, aimState]);
 

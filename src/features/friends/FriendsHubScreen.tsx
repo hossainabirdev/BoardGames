@@ -4,6 +4,7 @@ import {
   Check,
   KeyRound,
   Lock,
+  Search,
   Send,
   Share2,
   ShieldCheck,
@@ -11,7 +12,9 @@ import {
   UserMinus,
   UserPlus,
   Users,
+  WifiOff,
 } from 'lucide-react';
+import { useOnlineStatus } from '../../pwa/OfflineIndicator';
 import { Avatar } from '../../design-system/components/Avatar';
 import { Button } from '../../design-system/components/Button';
 import { CountryFlag } from '../../design-system/components/CountryFlag';
@@ -36,6 +39,7 @@ interface FriendsHubScreenProps {
   initialGameId?: GameId;
   onEnterRoom: (room: OnlineRoomSnapshot) => void;
   onOpenAuth: () => void;
+  onPlayOffline?: () => void;
 }
 
 export function FriendsHubScreen({
@@ -44,7 +48,9 @@ export function FriendsHubScreen({
   initialGameId,
   onEnterRoom,
   onOpenAuth,
+  onPlayOffline,
 }: FriendsHubScreenProps) {
+  const isOnline = useOnlineStatus();
   const isCloudUser = profile.accountType === 'cloud_authenticated';
   const prefersReduced = useReducedMotion();
   const [selectedGame, setSelectedGame] = useState<GameId>(initialGameId ?? 'ludo');
@@ -63,6 +69,8 @@ export function FriendsHubScreen({
   const [friends, setFriends] = useState<FriendEntry[]>([]);
   const [loadingFriends, setLoadingFriends] = useState(true);
   const [friendQuery, setFriendQuery] = useState('');
+  const [searchResults, setSearchResults] = useState<FriendEntry[]>([]);
+  const [searchingPlayers, setSearchingPlayers] = useState(false);
   const [addingFriend, setAddingFriend] = useState(false);
   const [invitingFriendId, setInvitingFriendId] = useState<string | null>(null);
 
@@ -93,6 +101,36 @@ export function FriendsHubScreen({
   useEffect(() => {
     void hydrateFriends();
   }, [hydrateFriends]);
+
+  // Live @username / displayName player search
+  useEffect(() => {
+    if (!isCloudUser) return;
+    const cleaned = friendQuery.trim().replace(/^@+/, '');
+    if (cleaned.length < 2) {
+      setSearchResults([]);
+      setSearchingPlayers(false);
+      return;
+    }
+
+    let cancelled = false;
+    setSearchingPlayers(true);
+    const timer = window.setTimeout(() => {
+      void backendAdapter.searchPlayers(cleaned).then((res) => {
+        if (cancelled) return;
+        setSearchingPlayers(false);
+        if (res.ok && res.data) {
+          setSearchResults(res.data);
+        } else {
+          setSearchResults([]);
+        }
+      });
+    }, 240);
+
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [friendQuery, isCloudUser]);
 
   const gameMeta = GAME_CATALOG.find((g) => g.id === selectedGame) ?? GAME_CATALOG[0];
   const selectedTheme = GAME_VISUAL_THEMES[selectedGame];
@@ -242,6 +280,33 @@ export function FriendsHubScreen({
     }
   };
 
+  const handleQuickAddSearchResult = async (candidate: FriendEntry) => {
+    soundService.playClick();
+    setErrorMsg(null);
+    setNoticeMsg(null);
+    setAddingFriend(true);
+
+    const res = await backendAdapter.addFriend(candidate.username);
+    setAddingFriend(false);
+    if (!res.ok || !res.data) {
+      setErrorMsg(res.error?.message ?? 'Could not add player.');
+      return;
+    }
+
+    const added = res.data;
+    const nextList = [added, ...friends.filter((f) => f.userId !== added.userId)];
+    setFriends(nextList);
+    await localRepository.saveFriendsForUser(profile.playerId, nextList);
+    setSearchResults((prev) =>
+      prev.map((item) =>
+        item.userId === added.userId ? { ...item, alreadyFriend: true } : item,
+      ),
+    );
+    soundService.playChime();
+    hapticService.success();
+    setNoticeMsg(`${added.displayName} (@${added.username}) added to your Friend List.`);
+  };
+
   const handleInviteFriendToRoom = async (friend: FriendEntry) => {
     soundService.playClick();
     hapticService.tap();
@@ -256,21 +321,33 @@ export function FriendsHubScreen({
     }
     realtimeClient.ensureConnected();
 
+    // Auto-save to friends list if inviting directly from search results
+    if (!friends.some((f) => f.userId === friend.userId)) {
+      const addRes = await backendAdapter.addFriend(friend.username);
+      if (addRes.ok && addRes.data) {
+        const nextList = [addRes.data, ...friends];
+        setFriends(nextList);
+        await localRepository.saveFriendsForUser(profile.playerId, nextList);
+      }
+    }
+
     const res = await backendAdapter.createPrivateRoom({
       gameId: selectedGame,
       matchFormat: selectedFormat,
     });
-    setInvitingFriendId(null);
 
     if (!res.ok || !res.data) {
+      setInvitingFriendId(null);
       setErrorMsg(res.error?.message ?? 'Could not create private invite room.');
       return;
     }
 
     const room = res.data.room;
+    const inviteRes = await backendAdapter.sendRoomInvite(room.roomId, friend.userId);
+    setInvitingFriendId(null);
+
     const inviteCode = room.roomCode ?? '';
     const inviteUrl = buildShareUrl({ room: inviteCode }) || inviteCode;
-
     if (typeof navigator !== 'undefined' && navigator.clipboard) {
       try {
         await navigator.clipboard.writeText(inviteUrl);
@@ -282,10 +359,49 @@ export function FriendsHubScreen({
     soundService.playChime();
     hapticService.success();
     setNoticeMsg(
-      `Room ${inviteCode} created & invite link copied for ${friend.displayName}. Entering lobby...`,
+      inviteRes.ok
+        ? `Direct invite popup sent to @${friend.username}! Entering lobby...`
+        : `Room ${inviteCode} created. Entering lobby...`,
     );
     onEnterRoom(room);
   };
+
+  if (!isOnline) {
+    return (
+      <div className="space-y-4">
+        <section className="p-3.5 sm:p-4 rounded-2xl bg-white dark:bg-[#11192a] border border-slate-200/90 dark:border-slate-800 game-card flex items-center gap-3">
+          <CraftFriendsEmblem size={40} className="shrink-0 drop-shadow-xs" />
+          <div>
+            <h1 className="text-lg sm:text-xl font-bold tracking-tight">
+              Friends &amp; Private Tables
+            </h1>
+            <p className="text-xs text-slate-600 dark:text-slate-400">
+              Offline · Connect to the internet to invite friends
+            </p>
+          </div>
+        </section>
+
+        <section className="p-6 sm:p-8 rounded-2xl bg-white dark:bg-[#11192a] border border-amber-500/35 game-card text-center space-y-4">
+          <div className="w-12 h-12 mx-auto rounded-2xl bg-amber-500/15 border border-amber-500/30 text-amber-600 dark:text-amber-400 flex items-center justify-center">
+            <WifiOff size={22} />
+          </div>
+          <div className="max-w-md mx-auto space-y-1.5">
+            <h2 className="text-base sm:text-lg font-bold text-slate-900 dark:text-slate-100">
+              No Internet Connection
+            </h2>
+            <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
+              Friend invites and online private rooms are disabled while offline. Play <strong>Pass &amp; Play</strong> on one device or challenge <strong>AI Bots</strong> offline!
+            </p>
+          </div>
+          {onPlayOffline && (
+            <Button variant="primary" size="md" onClick={onPlayOffline}>
+              Play Offline (vs AI / Pass &amp; Play)
+            </Button>
+          )}
+        </section>
+      </div>
+    );
+  }
 
   if (!isCloudUser) {
     return (
@@ -311,7 +427,7 @@ export function FriendsHubScreen({
               Sign In to Play with Friends
             </h2>
             <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
-              Create or join private friend rooms and manage your personal Friend List with a free BoardVerse account. Offline <strong>vs AI</strong> and <strong>Pass &amp; Play</strong> need no login.
+              Create or join private tables with a free BoardVerse account.
             </p>
             {initialInviteCode && (
               <p className="mt-2 inline-block px-3 py-1.5 rounded-lg bg-blue-500/10 border border-blue-500/30 text-xs font-mono font-bold text-blue-600 dark:text-blue-400">
@@ -339,7 +455,7 @@ export function FriendsHubScreen({
               Friends & Private Tables
             </h1>
             <p className="text-xs text-slate-600 dark:text-slate-400">
-              Free private tables (0 Coins) · Personal Friend List for{' '}
+              Free private tables ·{' '}
               <span className="font-semibold text-slate-800 dark:text-slate-200">
                 @{profile.username}
               </span>
@@ -531,20 +647,26 @@ export function FriendsHubScreen({
                 My Friend List ({friends.length})
               </h2>
               <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                Private roster saved for <span className="font-semibold">@{profile.username}</span> · Share your handle so friends can add you
+                Friends for <span className="font-semibold">@{profile.username}</span>
               </p>
             </div>
           </div>
 
-          <form onSubmit={(e) => void handleAddFriend(e)} className="flex items-center gap-2 sm:w-80">
-            <input
-              type="text"
-              value={friendQuery}
-              onChange={(e) => setFriendQuery(e.target.value)}
-              placeholder="@username or Invite Code"
-              aria-label="Add friend by username or code"
-              className="flex-1 min-w-0 min-h-[38px] px-3 rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-xs text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-500"
-            />
+          <form onSubmit={(e) => void handleAddFriend(e)} className="flex items-center gap-2 sm:w-96">
+            <div className="relative flex-1 min-w-0">
+              <Search
+                size={14}
+                className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none"
+              />
+              <input
+                type="text"
+                value={friendQuery}
+                onChange={(e) => setFriendQuery(e.target.value)}
+                placeholder="Search @username or Invite Code"
+                aria-label="Search or add friend by username or code"
+                className="w-full min-h-[38px] pl-8 pr-3 rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-xs text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-500"
+              />
+            </div>
             <Button type="submit" variant="primary" size="sm" disabled={addingFriend || !friendQuery.trim()}>
               <UserPlus size={14} />
               {addingFriend ? 'Adding...' : 'Add'}
@@ -552,17 +674,95 @@ export function FriendsHubScreen({
           </form>
         </div>
 
+        {/* Live Search Matches Dropdown */}
+        {friendQuery.trim().replace(/^@+/, '').length >= 2 && (
+          <div className="p-3 rounded-xl bg-blue-500/5 dark:bg-blue-950/25 border border-blue-500/25 space-y-2">
+            <div className="flex items-center justify-between text-[11px] font-bold text-blue-700 dark:text-blue-300">
+              <span>Search Results for “{friendQuery.trim()}”</span>
+              {searchingPlayers && <span className="text-slate-400">Searching...</span>}
+            </div>
+
+            {!searchingPlayers && searchResults.length === 0 ? (
+              <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                No matching players found. Check the exact @username or add via referral code.
+              </p>
+            ) : (
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
+                {searchResults.map((candidate) => {
+                  const isAlreadyFriend =
+                    Boolean(candidate.alreadyFriend) ||
+                    friends.some((f) => f.userId === candidate.userId);
+                  return (
+                    <div
+                      key={candidate.userId}
+                      className="p-2.5 rounded-xl bg-white dark:bg-[#10192b] border border-slate-200/80 dark:border-slate-800 flex items-center justify-between gap-2"
+                    >
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        <div className="relative shrink-0">
+                          <Avatar avatarKey={candidate.avatarKey} size="sm" />
+                          <span
+                            title={candidate.isOnline ? 'Online now' : 'Offline'}
+                            className={`absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 rounded-full border-2 border-white dark:border-[#10192b] ${
+                              candidate.isOnline ? 'bg-emerald-500' : 'bg-slate-400'
+                            }`}
+                          />
+                        </div>
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-1">
+                            <span className="text-xs font-bold text-slate-900 dark:text-slate-100 truncate">
+                              {candidate.displayName}
+                            </span>
+                            <CountryFlag countryCode={candidate.countryCode} size="xs" />
+                          </div>
+                          <p className="text-[11px] font-mono text-slate-500 dark:text-slate-400 truncate">
+                            @{candidate.username}
+                          </p>
+                        </div>
+                      </div>
+
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        {!isAlreadyFriend && (
+                          <button
+                            type="button"
+                            disabled={addingFriend}
+                            onClick={() => void handleQuickAddSearchResult(candidate)}
+                            className="min-h-[30px] px-2.5 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-200 text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer transition-colors"
+                          >
+                            <UserPlus size={11} />
+                            <span>Add</span>
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          disabled={invitingFriendId === candidate.userId}
+                          onClick={() => void handleInviteFriendToRoom(candidate)}
+                          className="min-h-[30px] px-2.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer transition-colors disabled:opacity-50"
+                        >
+                          <Send size={11} />
+                          <span>
+                            {invitingFriendId === candidate.userId ? 'Sending...' : 'Invite'}
+                          </span>
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        )}
+
         {loadingFriends ? (
           <p className="text-xs text-slate-500 dark:text-slate-400 py-4 text-center">
-            Loading your friend roster...
+            Loading friends...
           </p>
         ) : friends.length === 0 ? (
           <div className="p-5 rounded-xl bg-slate-50 dark:bg-slate-900/60 border border-dashed border-slate-300 dark:border-slate-700 text-center space-y-1">
             <p className="text-xs font-bold text-slate-800 dark:text-slate-200">
-              Your Friend List is empty
+              No friends added yet
             </p>
             <p className="text-[11px] text-slate-500 dark:text-slate-400">
-              Enter a registered player’s <span className="font-mono">@username</span> or referral code above to add them for 1-tap room invites.
+              Search by <span className="font-mono">@username</span> above to add & send instant popup game invites.
             </p>
           </div>
         ) : (
@@ -573,7 +773,15 @@ export function FriendsHubScreen({
                 className="p-3 rounded-xl bg-slate-50 dark:bg-slate-900/75 border border-slate-200/80 dark:border-slate-800 flex items-center justify-between gap-2.5"
               >
                 <div className="flex items-center gap-2.5 min-w-0">
-                  <Avatar avatarKey={friend.avatarKey} size="sm" />
+                  <div className="relative shrink-0">
+                    <Avatar avatarKey={friend.avatarKey} size="sm" />
+                    <span
+                      title={friend.isOnline ? 'Online now' : 'Offline'}
+                      className={`absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 rounded-full border-2 border-white dark:border-slate-900 ${
+                        friend.isOnline ? 'bg-emerald-500' : 'bg-slate-400'
+                      }`}
+                    />
+                  </div>
                   <div className="min-w-0">
                     <div className="flex items-center gap-1.5">
                       <span className="text-xs font-bold text-slate-900 dark:text-slate-100 truncate">
@@ -583,6 +791,11 @@ export function FriendsHubScreen({
                     </div>
                     <p className="text-[11px] font-mono text-slate-500 dark:text-slate-400 truncate">
                       @{friend.username}
+                      {friend.isOnline ? (
+                        <span className="ml-1.5 text-emerald-600 dark:text-emerald-400 font-sans font-semibold">
+                          • Online
+                        </span>
+                      ) : null}
                     </p>
                   </div>
                 </div>
@@ -596,7 +809,7 @@ export function FriendsHubScreen({
                   >
                     <Send size={11} />
                     <span>
-                      {invitingFriendId === friend.userId ? 'Hosting...' : `Invite (${gameMeta.name})`}
+                      {invitingFriendId === friend.userId ? 'Inviting...' : `Invite (${gameMeta.name})`}
                     </span>
                   </button>
                   <button

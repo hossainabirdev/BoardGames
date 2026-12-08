@@ -1,4 +1,5 @@
 import type {
+  DirectRoomInvite,
   MatchChatMessage,
   OnlineGameAction,
   OnlineRoomSnapshot,
@@ -18,6 +19,14 @@ type MatchedListener = (ticketId: string, room: OnlineRoomSnapshot) => void;
 type PresenceListener = (presence: RealtimePresence) => void;
 type ErrorListener = (err: { roomId?: string; code?: string; message: string }) => void;
 type ChatListener = (roomId: string, message: MatchChatMessage) => void;
+type InviteReceivedListener = (invite: DirectRoomInvite) => void;
+type InviteCancelledListener = (inviteId: string) => void;
+type InviteDeclinedListener = (event: {
+  inviteId: string;
+  declinedByUserId: string;
+  declinedByName: string;
+  roomId: string;
+}) => void;
 
 class RealtimeClient {
   private socket: WebSocket | null = null;
@@ -32,6 +41,9 @@ class RealtimeClient {
   private presenceListeners = new Set<PresenceListener>();
   private errorListeners = new Set<ErrorListener>();
   private chatListeners = new Set<ChatListener>();
+  private inviteReceivedListeners = new Set<InviteReceivedListener>();
+  private inviteCancelledListeners = new Set<InviteCancelledListener>();
+  private inviteDeclinedListeners = new Set<InviteDeclinedListener>();
 
   constructor() {
     backendAdapter.onSessionChange((_user, token) => {
@@ -123,6 +135,32 @@ class RealtimeClient {
       if (msg.type === 'room:error') {
         for (const l of this.errorListeners) {
           l({ roomId: msg.roomId, code: msg.code, message: msg.message });
+        }
+        return;
+      }
+
+      if (msg.type === 'invite:received') {
+        for (const l of this.inviteReceivedListeners) {
+          l(msg.invite);
+        }
+        return;
+      }
+
+      if (msg.type === 'invite:cancelled') {
+        for (const l of this.inviteCancelledListeners) {
+          l(msg.inviteId);
+        }
+        return;
+      }
+
+      if (msg.type === 'invite:declined') {
+        for (const l of this.inviteDeclinedListeners) {
+          l({
+            inviteId: msg.inviteId,
+            declinedByUserId: msg.declinedByUserId,
+            declinedByName: msg.declinedByName,
+            roomId: msg.roomId,
+          });
         }
         return;
       }
@@ -250,6 +288,27 @@ class RealtimeClient {
     this.errorListeners.add(listener);
     return () => {
       this.errorListeners.delete(listener);
+    };
+  }
+
+  onInviteReceived(listener: InviteReceivedListener): () => void {
+    this.inviteReceivedListeners.add(listener);
+    return () => {
+      this.inviteReceivedListeners.delete(listener);
+    };
+  }
+
+  onInviteCancelled(listener: InviteCancelledListener): () => void {
+    this.inviteCancelledListeners.add(listener);
+    return () => {
+      this.inviteCancelledListeners.delete(listener);
+    };
+  }
+
+  onInviteDeclined(listener: InviteDeclinedListener): () => void {
+    this.inviteDeclinedListeners.add(listener);
+    return () => {
+      this.inviteDeclinedListeners.delete(listener);
     };
   }
 }
