@@ -1,4 +1,5 @@
 import { ACHIEVEMENT_CATALOG } from '../../shared/constants/achievements';
+import { detectCountryFromBrowserLocale } from '../../shared/constants/economy';
 import type {
   FriendEntry,
   GameId,
@@ -109,12 +110,13 @@ class LocalRepository implements ILocalRepository {
 
     const now = Date.now();
     const shortSuffix = Math.floor(1000 + Math.random() * 9000);
+    const detectedCountry = detectCountryFromBrowserLocale();
     const created: PlayerProfile = {
       playerId: generateLocalId('bv'),
       username: `player_${shortSuffix}`,
       displayName: `Player ${shortSuffix}`,
       avatarKey: 'royal_crown',
-      countryCode: 'GLOBAL',
+      countryCode: detectedCountry,
       accountType: 'local_guest',
       email: null,
       createdAt: now,

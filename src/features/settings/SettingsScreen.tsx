@@ -1,15 +1,20 @@
-import { useState } from 'react';
+import { useState, type FormEvent } from 'react';
 import {
+  Bug,
   Check,
   CheckCircle2,
   Cloud,
   Copy,
   FileText,
   Globe,
+  Info,
+  Mail,
   Palette,
   RefreshCw,
+  Send,
   Share2,
   ShieldAlert,
+  Sparkles,
   Trash2,
   Volume2,
 } from 'lucide-react';
@@ -53,7 +58,19 @@ interface SettingsScreenProps {
   onOpenAuth: () => void;
 }
 
-type SettingsCategory = 'all' | 'experience' | 'account' | 'sharing';
+type SettingsCategory = 'all' | 'experience' | 'account' | 'sharing' | 'about';
+type BugCategory = 'gameplay' | 'wallet' | 'account' | 'online' | 'other';
+
+const APP_VERSION = '1.4.0';
+const APP_OWNER_NAME = 'Md. Abir Hossain';
+const SUPPORT_EMAIL = 'hossainabirdev@gmail.com';
+
+const WHATS_NEW_ITEMS = [
+  'Weekly, 15-Day, Monthly, and Quarterly Passes with automatic local currency pricing.',
+  'Opt-in Free 2-Day Ad-Free Trial in Wallet, +10 daily bonus, and optional +20 video rewards.',
+  'Tactile haptics, legal-move glow highlights, and one-tap quick emoji reactions in live matches.',
+  'Upgraded login security, daily 12:00 PM leaderboard snapshots, and faster offline-to-cloud sync.',
+] as const;
 
 export function SettingsScreen({
   profile,
@@ -73,6 +90,20 @@ export function SettingsScreen({
   const [copiedLink, setCopiedLink] = useState(false);
   const [copiedAppUrl, setCopiedAppUrl] = useState(false);
 
+  // About & Bug Report State
+  const [bugModalOpen, setBugModalOpen] = useState(false);
+  const [bugCategory, setBugCategory] = useState<BugCategory>('gameplay');
+  const [bugSubject, setBugSubject] = useState('');
+  const [bugDescription, setBugDescription] = useState('');
+  const [bugReplyEmail, setBugReplyEmail] = useState(profile.email ?? '');
+  const [bugSubmitting, setBugSubmitting] = useState(false);
+  const [bugError, setBugError] = useState<string | null>(null);
+  const [bugSuccess, setBugSuccess] = useState<{
+    reportId: string;
+    mailtoHref: string;
+  } | null>(null);
+  const [copiedSupportEmail, setCopiedSupportEmail] = useState(false);
+
   const sessionUser = backendAdapter.getSessionUser();
   const isCloudSignedIn = Boolean(
     profile.accountType !== 'local_guest' || (sessionUser && !sessionUser.isGuest),
@@ -83,6 +114,63 @@ export function SettingsScreen({
     liveAppUrl && wallet?.referralCode
       ? buildShareUrl({ ref: wallet.referralCode })
       : '';
+
+  const buildBugMailtoHref = (cat: string, subj: string, desc: string, reply?: string) => {
+    const cleanSubject = `[BoardVerse Bug v${APP_VERSION}] [${cat.toUpperCase()}] ${subj.trim() || 'Issue Report'}`;
+    const bodyLines = [
+      `Category: ${cat}`,
+      `App Version: ${APP_VERSION}`,
+      `Player: @${profile.username}`,
+      reply?.trim() ? `Reply Email: ${reply.trim()}` : '',
+      '',
+      desc.trim() || 'Please describe what happened:',
+    ].filter(Boolean);
+    return `mailto:${SUPPORT_EMAIL}?subject=${encodeURIComponent(cleanSubject)}&body=${encodeURIComponent(bodyLines.join('\n'))}`;
+  };
+
+  const handleSubmitBugReport = async (e: FormEvent) => {
+    e.preventDefault();
+    soundService.playClick();
+    setBugError(null);
+
+    if (bugSubject.trim().length < 3) {
+      setBugError('Please write a short title (at least 3 characters).');
+      return;
+    }
+    if (bugDescription.trim().length < 10) {
+      setBugError('Please describe the bug in at least 10 characters.');
+      return;
+    }
+
+    setBugSubmitting(true);
+    const mailtoHref = buildBugMailtoHref(bugCategory, bugSubject, bugDescription, bugReplyEmail);
+    const res = await backendAdapter.submitBugReport({
+      category: bugCategory,
+      subject: bugSubject.trim(),
+      description: bugDescription.trim(),
+      replyEmail: bugReplyEmail.trim() || undefined,
+      appVersion: APP_VERSION,
+    });
+    setBugSubmitting(false);
+
+    if (res.ok && res.data) {
+      soundService.playChime();
+      setBugSuccess({ reportId: res.data.reportId, mailtoHref });
+    } else {
+      setBugError(res.error?.message ?? 'Could not submit report right now. You can still email us directly below.');
+    }
+  };
+
+  const handleCopySupportEmail = async () => {
+    soundService.playClick();
+    try {
+      await navigator.clipboard.writeText(SUPPORT_EMAIL);
+      setCopiedSupportEmail(true);
+      window.setTimeout(() => setCopiedSupportEmail(false), 2000);
+    } catch {
+      setCopiedSupportEmail(false);
+    }
+  };
 
   const handleCopyAppUrl = async () => {
     soundService.playClick();
@@ -155,6 +243,7 @@ export function SettingsScreen({
   const showExperience = category === 'all' || category === 'experience';
   const showAccount = category === 'all' || category === 'account';
   const showSharing = category === 'all' || category === 'sharing';
+  const showAbout = category === 'all' || category === 'about';
 
   return (
     <div className="space-y-4">
@@ -165,7 +254,7 @@ export function SettingsScreen({
           <div>
             <h1 className="text-base sm:text-lg font-bold tracking-tight">Settings</h1>
             <p className="text-[11px] text-slate-500 dark:text-slate-400">
-              Sound, display, account, and legal preferences
+              Sound, display, account, about &amp; support preferences
             </p>
           </div>
         </div>
@@ -177,6 +266,7 @@ export function SettingsScreen({
               { id: 'experience', label: 'Audio & Display' },
               { id: 'account', label: 'Account' },
               { id: 'sharing', label: 'Share & Legal' },
+              { id: 'about', label: 'About' },
             ] as const
           ).map((tab) => (
             <button
@@ -336,7 +426,7 @@ export function SettingsScreen({
           </div>
         )}
 
-        {(showAccount || showSharing) && (
+        {(showAccount || showSharing || showAbout) && (
           <div className={`${category === 'all' ? 'lg:col-span-5' : 'lg:col-span-12'} space-y-4`}>
             {showAccount && (
               <section className="p-4 rounded-2xl bg-white dark:bg-[#11192a] border border-slate-200 dark:border-slate-800 game-card space-y-3">
@@ -501,9 +591,236 @@ export function SettingsScreen({
                 </section>
               </>
             )}
+
+            {showAbout && (
+              <section className="p-4 rounded-2xl bg-white dark:bg-[#11192a] border border-slate-200 dark:border-slate-800 game-card space-y-3.5">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2.5">
+                    <span className="w-8 h-8 rounded-lg bg-amber-500/12 text-amber-600 dark:text-amber-400 flex items-center justify-center shrink-0">
+                      <Info size={17} />
+                    </span>
+                    <div>
+                      <h2 className="text-sm font-bold">About BoardVerse</h2>
+                      <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                        Version {APP_VERSION} · Tabletop Club
+                      </p>
+                    </div>
+                  </div>
+                  <span className="text-[11px] font-mono font-bold px-2 py-0.5 rounded-lg bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-300">
+                    v{APP_VERSION}
+                  </span>
+                </div>
+
+                <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
+                  BoardVerse brings Ludo, Chess, Carrom, and Connect 4 together in one place. Play offline against smart AI, share a single device with friends in Pass &amp; Play, or compete online with real players—your progress saves locally and syncs automatically whenever you go online.
+                </p>
+
+                <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-900/70 border border-slate-200/80 dark:border-slate-800 space-y-1.5">
+                  <div className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-blue-600 dark:text-blue-400">
+                    <Sparkles size={13} />
+                    <span>What&apos;s New in v{APP_VERSION}</span>
+                  </div>
+                  <ul className="space-y-1 text-[11px] text-slate-600 dark:text-slate-300 leading-snug list-disc pl-4">
+                    {WHATS_NEW_ITEMS.map((item) => (
+                      <li key={item}>{item}</li>
+                    ))}
+                  </ul>
+                </div>
+
+                <div className="pt-2.5 border-t border-slate-200/70 dark:border-slate-800/80 space-y-2.5">
+                  <div className="text-[11px] text-slate-600 dark:text-slate-400 space-y-0.5">
+                    <p className="font-semibold text-slate-800 dark:text-slate-200">
+                      Owner &amp; Creator: {APP_OWNER_NAME}
+                    </p>
+                    <p>
+                      Support Email:{' '}
+                      <a
+                        href={`mailto:${SUPPORT_EMAIL}`}
+                        className="font-mono text-blue-600 dark:text-blue-400 hover:underline"
+                      >
+                        {SUPPORT_EMAIL}
+                      </a>
+                    </p>
+                    <p className="text-[10px] text-slate-500 dark:text-slate-400 pt-0.5">
+                      &copy; {new Date().getFullYear()} BoardVerse · Owned &amp; Created by {APP_OWNER_NAME}. All rights reserved.
+                    </p>
+                  </div>
+
+                  <div className="flex flex-wrap gap-2">
+                    <Button
+                      variant="primary"
+                      size="sm"
+                      fullWidth
+                      onClick={() => {
+                        soundService.playClick();
+                        setBugError(null);
+                        setBugSuccess(null);
+                        setBugModalOpen(true);
+                      }}
+                    >
+                      <Bug size={14} />
+                      Report a Bug
+                    </Button>
+                  </div>
+                </div>
+              </section>
+            )}
           </div>
         )}
       </div>
+
+      {/* Report a Bug Modal */}
+      <Modal
+        isOpen={bugModalOpen}
+        onClose={() => {
+          if (bugSubmitting) return;
+          setBugModalOpen(false);
+        }}
+        title="Report a Bug"
+        subtitle={`Sent directly to ${APP_OWNER_NAME} (${SUPPORT_EMAIL})`}
+        maxWidthClass="max-w-lg"
+      >
+        {bugSuccess ? (
+          <div className="space-y-4">
+            <div className="p-4 rounded-2xl bg-emerald-500/10 border border-emerald-500/30 flex items-start gap-3">
+              <CheckCircle2 size={18} className="text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5" />
+              <div className="space-y-1 text-xs">
+                <p className="font-bold text-emerald-950 dark:text-emerald-100">
+                  Bug Report Logged (#{bugSuccess.reportId})
+                </p>
+                <p className="text-emerald-800 dark:text-emerald-300 leading-relaxed">
+                  Your report is saved. Tap below to open your email app with everything pre-filled directly to <span className="font-mono font-semibold">{SUPPORT_EMAIL}</span>.
+                </p>
+              </div>
+            </div>
+
+            <div className="flex flex-col sm:flex-row gap-2.5">
+              <a
+                href={bugSuccess.mailtoHref}
+                className="flex-1 min-h-[42px] px-4 rounded-xl bg-gradient-to-b from-blue-500 to-blue-600 text-white border border-blue-700 border-b-[3px] border-b-blue-800 text-xs font-semibold inline-flex items-center justify-center gap-2 hover:from-blue-400 hover:to-blue-600 transition-all"
+              >
+                <Mail size={15} />
+                Send via Email App
+              </a>
+              <Button variant="secondary" size="sm" onClick={() => void handleCopySupportEmail()}>
+                {copiedSupportEmail ? <Check size={14} /> : <Copy size={14} />}
+                {copiedSupportEmail ? 'Email Copied' : 'Copy Email'}
+              </Button>
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={() => {
+                  setBugModalOpen(false);
+                  setBugSubject('');
+                  setBugDescription('');
+                  setBugSuccess(null);
+                }}
+              >
+                Done
+              </Button>
+            </div>
+          </div>
+        ) : (
+          <form onSubmit={(e) => void handleSubmitBugReport(e)} className="space-y-3.5">
+            <div>
+              <label
+                htmlFor="bug-category"
+                className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1"
+              >
+                Where did the issue happen?
+              </label>
+              <select
+                id="bug-category"
+                value={bugCategory}
+                onChange={(e) => setBugCategory(e.target.value as BugCategory)}
+                className="w-full min-h-[40px] px-3 rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-xs focus:outline-none focus:ring-2 focus:ring-blue-500"
+              >
+                <option value="gameplay">Gameplay (Ludo, Chess, Carrom, Connect 4)</option>
+                <option value="wallet">Wallet, Coins &amp; Passes</option>
+                <option value="account">Sign In &amp; Account</option>
+                <option value="online">Online Match &amp; Invites</option>
+                <option value="other">Other / UI Issue</option>
+              </select>
+            </div>
+
+            <div>
+              <label
+                htmlFor="bug-subject"
+                className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1"
+              >
+                Short Title
+              </label>
+              <input
+                id="bug-subject"
+                type="text"
+                required
+                maxLength={100}
+                value={bugSubject}
+                onChange={(e) => setBugSubject(e.target.value)}
+                placeholder="e.g. Dice roll froze in 4P Ludo match"
+                className="w-full min-h-[40px] px-3 rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-xs focus:outline-none focus:ring-2 focus:ring-blue-500"
+              />
+            </div>
+
+            <div>
+              <label
+                htmlFor="bug-description"
+                className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1"
+              >
+                What happened?
+              </label>
+              <textarea
+                id="bug-description"
+                required
+                rows={4}
+                maxLength={1500}
+                value={bugDescription}
+                onChange={(e) => setBugDescription(e.target.value)}
+                placeholder="Tell us what you tapped and what you expected to happen..."
+                className="w-full p-3 rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-xs focus:outline-none focus:ring-2 focus:ring-blue-500 resize-y"
+              />
+            </div>
+
+            <div>
+              <label
+                htmlFor="bug-reply-email"
+                className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1"
+              >
+                Your Email (Optional, so we can reply)
+              </label>
+              <input
+                id="bug-reply-email"
+                type="email"
+                maxLength={160}
+                value={bugReplyEmail}
+                onChange={(e) => setBugReplyEmail(e.target.value)}
+                placeholder="you@example.com"
+                className="w-full min-h-[40px] px-3 rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-xs focus:outline-none focus:ring-2 focus:ring-blue-500"
+              />
+            </div>
+
+            {bugError && (
+              <p role="alert" className="text-xs text-rose-600 dark:text-rose-400">
+                {bugError}
+              </p>
+            )}
+
+            <div className="flex flex-col sm:flex-row gap-2 pt-1">
+              <Button type="submit" variant="primary" fullWidth disabled={bugSubmitting}>
+                <Send size={14} />
+                {bugSubmitting ? 'Sending Report...' : 'Submit Bug Report'}
+              </Button>
+              <a
+                href={buildBugMailtoHref(bugCategory, bugSubject, bugDescription, bugReplyEmail)}
+                className="min-h-[40px] px-3.5 rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-200 inline-flex items-center justify-center gap-1.5 hover:bg-slate-50 dark:hover:bg-slate-750 shrink-0"
+              >
+                <Mail size={14} />
+                Email Directly
+              </a>
+            </div>
+          </form>
+        )}
+      </Modal>
 
       {/* Legal Modal */}
       <Modal
@@ -527,7 +844,7 @@ export function SettingsScreen({
                 BoardVerse features Ludo, Chess, Carrom, and Connect 4 under standard international rules. Virtual coins are for in-game tables only and carry no monetary value.
               </p>
               <p>
-                Fair-play matchmaking, anti-bot limits, and password lockout protections help keep every room safe and enjoyable.
+                Fair-play matchmaking, anti-bot limits, and login rate protections help keep every room safe and enjoyable.
               </p>
             </>
           )}

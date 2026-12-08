@@ -150,7 +150,7 @@ export function RewardedAdModal({
                 Earn +{COIN_ECONOMY.REWARDED_AD_COINS} Virtual Coins
               </h2>
               <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
-                Play Ludo, Chess, Carrom &amp; Connect 4 online or get a Monthly Pass for uninterrupted ad-free matches + bonus coins.
+                Optional AdMob reward — earn +{COIN_ECONOMY.REWARDED_AD_COINS} coins anytime (even with an active Ad-Free subscription) for Online Matches &amp; upgrades.
               </p>
               {ticket && (
                 <p className="text-[11px] font-mono text-slate-500 dark:text-slate-400 truncate">
@@ -282,7 +282,7 @@ export function PostMatchInterstitialModal({
               Skip All Match-End Ads
             </h2>
             <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
-              Upgrade to a Monthly Pass starting at $2 USD in Wallet for ad-free play plus bonus coins, or redeem coins for Ad-Free days.
+              Upgrade to a Weekly, 15-Day, Monthly, or Quarterly Pass starting at $2 USD in Wallet for ad-free play plus bonus coins, or redeem coins directly.
             </p>
           </div>
 

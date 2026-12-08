@@ -1,8 +1,12 @@
 import { useState } from 'react';
-import { ShieldCheck, WifiOff, Users } from 'lucide-react';
 import { Button } from '../../design-system/components/Button';
 import { Modal } from '../../design-system/components/Modal';
-import { AVATAR_OPTIONS, Avatar } from '../../design-system/components/Avatar';
+import {
+  AVATAR_CATEGORIES,
+  AVATAR_OPTIONS,
+  Avatar,
+  type AvatarCategory,
+} from '../../design-system/components/Avatar';
 import { CountryFlag } from '../../design-system/components/CountryFlag';
 import { COUNTRY_OPTIONS } from '../../shared/constants/economy';
 import type { AvatarKey, PlayerProfile } from '../../shared/types/domain';
@@ -27,6 +31,7 @@ export function OnboardingModal({
 }: OnboardingModalProps) {
   const [displayName, setDisplayName] = useState(profile.displayName);
   const [avatarKey, setAvatarKey] = useState<AvatarKey>(profile.avatarKey);
+  const [avatarCategory, setAvatarCategory] = useState<AvatarCategory | 'All'>('All');
   const [countryCode, setCountryCode] = useState(profile.countryCode ?? 'GLOBAL');
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
@@ -53,41 +58,32 @@ export function OnboardingModal({
     }
   };
 
+  const selectedAvatarMeta =
+    AVATAR_OPTIONS.find((opt) => opt.key === avatarKey) ?? AVATAR_OPTIONS[0];
+
   return (
     <Modal
       isOpen={isOpen}
       onClose={() => void onSkip()}
       title="Welcome to BoardVerse"
-      subtitle="Configure your local tabletop profile or continue directly offline."
+      subtitle="Set up your player profile"
       maxWidthClass="max-w-lg"
     >
-      <div className="space-y-5">
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
-          <div className="p-3 rounded-xl bg-slate-100 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700/70">
-            <WifiOff size={16} className="text-blue-500 mb-1.5" />
-            <p className="font-semibold text-slate-900 dark:text-slate-100">
-              Offline Ready
+      <div className="space-y-4">
+        <div className="flex items-center gap-3.5 p-3.5 rounded-2xl bg-slate-100/90 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700/70">
+          <Avatar avatarKey={avatarKey} size="lg" />
+          <div className="min-w-0 flex-1">
+            <div className="flex items-center gap-2">
+              <p className="text-sm font-bold text-slate-900 dark:text-slate-100 truncate">
+                {displayName.trim() || 'Player'}
+              </p>
+              <CountryFlag countryCode={countryCode} size="sm" />
+            </div>
+            <p className="text-xs font-semibold text-blue-600 dark:text-blue-400 mt-0.5">
+              {selectedAvatarMeta.label} · {selectedAvatarMeta.role}
             </p>
-            <p className="mt-0.5 text-slate-600 dark:text-slate-400">
-              Play AI & pass-and-play locally without login.
-            </p>
-          </div>
-          <div className="p-3 rounded-xl bg-slate-100 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700/70">
-            <Users size={16} className="text-violet-500 mb-1.5" />
-            <p className="font-semibold text-slate-900 dark:text-slate-100">
-              Honest Opponents
-            </p>
-            <p className="mt-0.5 text-slate-600 dark:text-slate-400">
-              AI players are always clearly marked as AI.
-            </p>
-          </div>
-          <div className="p-3 rounded-xl bg-slate-100 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700/70">
-            <ShieldCheck size={16} className="text-amber-500 mb-1.5" />
-            <p className="font-semibold text-slate-900 dark:text-slate-100">
-              Fair Economy
-            </p>
-            <p className="mt-0.5 text-slate-600 dark:text-slate-400">
-              Private friend rooms remain free with zero entry fees.
+            <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
+              Pick your profile avatar below
             </p>
           </div>
         </div>
@@ -136,18 +132,42 @@ export function OnboardingModal({
         </div>
 
         <div>
-          <p className="text-xs font-medium text-slate-700 dark:text-slate-300 mb-2">
-            Select Emblem Avatar
-          </p>
-          <div className="grid grid-cols-4 gap-2.5">
-            {AVATAR_OPTIONS.map((opt) => {
+          <div className="flex items-center justify-between gap-2 mb-2">
+            <p className="text-xs font-medium text-slate-700 dark:text-slate-300">
+              Select Avatar ({AVATAR_OPTIONS.length} Styles)
+            </p>
+          </div>
+          <div className="flex flex-wrap gap-1.5 mb-2.5">
+            {(['All', ...AVATAR_CATEGORIES] as const).map((cat) => {
+              const active = avatarCategory === cat;
+              return (
+                <button
+                  key={cat}
+                  type="button"
+                  onClick={() => setAvatarCategory(cat)}
+                  className={`px-2 py-1 rounded-lg text-[10px] font-semibold border transition-colors cursor-pointer ${
+                    active
+                      ? 'bg-blue-600 text-white border-blue-600'
+                      : 'bg-slate-100 dark:bg-slate-900 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:bg-slate-200 dark:hover:bg-slate-800'
+                  }`}
+                >
+                  {cat}
+                </button>
+              );
+            })}
+          </div>
+          <div className="grid grid-cols-4 sm:grid-cols-6 gap-2 max-h-52 overflow-y-auto pr-1">
+            {AVATAR_OPTIONS.filter(
+              (opt) => avatarCategory === 'All' || opt.category === avatarCategory,
+            ).map((opt) => {
               const selected = opt.key === avatarKey;
               return (
                 <button
                   key={opt.key}
                   type="button"
+                  title={`${opt.label} — ${opt.role}`}
                   onClick={() => setAvatarKey(opt.key)}
-                  className={`flex flex-col items-center justify-center gap-1.5 p-2.5 rounded-xl border transition-all cursor-pointer min-h-[78px] ${
+                  className={`flex flex-col items-center justify-center gap-1 p-2 rounded-xl border transition-all cursor-pointer min-h-[72px] ${
                     selected
                       ? 'border-blue-500 bg-blue-500/10 ring-1 ring-blue-500/30'
                       : 'border-slate-200 dark:border-slate-800 hover:bg-slate-100 dark:hover:bg-slate-800/60'

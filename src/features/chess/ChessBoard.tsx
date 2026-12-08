@@ -83,7 +83,9 @@ export function ChessBoard({
                   style={bgStyle}
                   className={`relative w-full h-full flex items-center justify-center transition-all duration-100 ${
                     interactive ? 'cursor-pointer hover:brightness-105' : 'cursor-default'
-                  } ${isCheckedKing ? 'ring-2 ring-inset ring-rose-300/90' : ''}`}
+                  } ${isSelected ? 'ring-2 ring-inset ring-white/80 shadow-[inset_0_0_12px_rgba(255,255,255,0.35)]' : ''} ${
+                    isCheckedKing ? 'ring-2 ring-inset ring-rose-300/90' : ''
+                  }`}
                 >
                   {rankLabel && (
                     <span

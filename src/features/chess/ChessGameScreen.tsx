@@ -250,6 +250,8 @@ export function ChessGameScreen({
         setSelectedSquare(null);
         setLegalTargets([]);
       } else {
+        soundService.playClick();
+        hapticService.tap();
         setSelectedSquare(square);
         setLegalTargets(getLegalTargetsForSquare(chessRef.current, square));
       }

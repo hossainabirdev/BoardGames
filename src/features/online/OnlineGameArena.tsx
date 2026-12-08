@@ -99,6 +99,7 @@ export function OnlineGameArena({
   const [animCoins, setAnimCoins] = useState<CarromFrameCoin[] | null>(null);
   const [isAnimatingShot, setIsAnimatingShot] = useState(false);
   const lastPlaybackSeqRef = useRef<number>(initialRoom.seq);
+  const lastNotifiedCheckSeqRef = useRef<number>(-1);
   const recordedMatchKeyRef = useRef<string | null>(null);
 
   const sessionUser = backendAdapter.getSessionUser();
@@ -189,14 +190,34 @@ export function OnlineGameArena({
     };
   }, [lobbySearch, room.status, room.mode]);
 
-  // Reset Chess selection when FEN changes
+  // Reset Chess selection when FEN changes & vibrate when put in check by opponent
   const chessFen =
     room.gameEnvelope?.gameId === 'chess' ? room.gameEnvelope.state.snapshot.fen : null;
+  const chessCheckedSquare =
+    room.gameEnvelope?.gameId === 'chess'
+      ? room.gameEnvelope.state.snapshot.checkedKingSquare
+      : null;
+  const chessTurn =
+    room.gameEnvelope?.gameId === 'chess' ? room.gameEnvelope.state.snapshot.turn : null;
   useEffect(() => {
     setSelectedSquare(null);
     setLegalTargets([]);
     setPendingPromotion(null);
   }, [chessFen]);
+
+  useEffect(() => {
+    if (room.gameEnvelope?.gameId !== 'chess' || room.status === 'finished') return;
+    const myColor = (mySeat?.seatIndex ?? 0) === 0 ? 'w' : 'b';
+    if (
+      chessCheckedSquare &&
+      chessTurn === myColor &&
+      lastNotifiedCheckSeqRef.current !== room.seq
+    ) {
+      lastNotifiedCheckSeqRef.current = room.seq;
+      soundService.playChessCheck();
+      hapticService.check();
+    }
+  }, [room.gameEnvelope?.gameId, room.status, room.seq, chessCheckedSquare, chessTurn, mySeat?.seatIndex]);
 
   // Clear floating reaction toast after brief display
   useEffect(() => {
@@ -699,7 +720,7 @@ export function OnlineGameArena({
       )}
 
       {/* Main Board Canvas */}
-      <main className="flex-1 min-h-0 flex flex-col items-center justify-center p-3 sm:p-5 overflow-hidden">
+      <main className="flex-1 min-h-0 flex flex-col items-center justify-center p-3 pb-16 sm:p-5 overflow-hidden">
         {envelope?.gameId === 'ludo' && (
           <div className="w-full max-w-[min(92vw,520px)] flex flex-col items-center gap-3">
             <p className="text-xs font-medium text-slate-600 dark:text-slate-300 text-center">
@@ -779,6 +800,7 @@ export function OnlineGameArena({
             const piece = chessHelper.get(square);
             if (piece && piece.color === myColor) {
               soundService.playClick();
+              hapticService.tap();
               setSelectedSquare(square);
               setLegalTargets(getLegalTargetsForSquare(chessHelper, square));
             } else {
@@ -829,6 +851,18 @@ export function OnlineGameArena({
                       size="sm"
                       onClick={() => {
                         const promo = pendingPromotion;
+                        const testMove = chessHelper.move({
+                          from: promo.from,
+                          to: promo.to,
+                          promotion: p,
+                        });
+                        if (testMove && chessHelper.inCheck()) {
+                          soundService.playChessCheck();
+                          hapticService.check();
+                        } else {
+                          soundService.playChessMove(Boolean(testMove?.captured));
+                          hapticService.move();
+                        }
                         setPendingPromotion(null);
                         void dispatchAction({
                           type: 'chess:move',
@@ -881,7 +915,10 @@ export function OnlineGameArena({
                   activeSide={activePlayer.baselineSide}
                   interactive={isMyTurn}
                   showAimGuide
-                  onTapBaseline={(offset) => setStrikerOffset(offset)}
+                  onTapBaseline={(offset) => {
+                    hapticService.tap();
+                    setStrikerOffset(offset);
+                  }}
                   onShoot={(shot: CarromShotParams) => {
                     soundService.playCarromStrike();
                     hapticService.strike();

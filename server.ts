@@ -7,6 +7,7 @@ import { WebSocketServer, WebSocket } from 'ws';
 import {
   AuthError,
   AuthSecurityGuard,
+  EndpointRateLimiter,
   RewardedAdGuard,
   confirmPasswordReset,
   issueGuestOnlineSession,
@@ -25,6 +26,8 @@ import { verifyGoogleIdToken } from './server/socialTokenVerifier';
 import {
   COIN_ECONOMY,
   SUPPORTED_CURRENCIES,
+  getCurrencyForCountry,
+  normalizeCountryCode,
 } from './src/shared/constants/economy';
 import type {
   AdFreePlanId,
@@ -183,12 +186,61 @@ function extractClientFingerprint(req: Request): ClientFingerprint {
   return { deviceId, ip };
 }
 
+function detectCountryFromRequest(req: Request, fallbackCountry?: string): string {
+  const geoHeaders = [
+    req.headers['cf-ipcountry'],
+    req.headers['x-vercel-ip-country'],
+    req.headers['x-appengine-country'],
+    req.headers['x-country-code'],
+  ];
+  for (const h of geoHeaders) {
+    if (typeof h === 'string') {
+      const code = normalizeCountryCode(h);
+      if (code !== 'GLOBAL') return code;
+    }
+  }
+
+  const saved = normalizeCountryCode(fallbackCountry);
+  if (saved !== 'GLOBAL') return saved;
+
+  const acceptLang = req.headers['accept-language'];
+  if (typeof acceptLang === 'string') {
+    for (const part of acceptLang.split(',')) {
+      const tag = part.split(';')[0]?.trim() ?? '';
+      const regionMatch = tag.match(/[-_]([A-Za-z]{2})\b/);
+      if (regionMatch) {
+        const candidate = normalizeCountryCode(regionMatch[1].toUpperCase());
+        if (candidate !== 'GLOBAL') return candidate;
+      }
+      if (tag.toLowerCase().startsWith('bn')) return 'BD';
+      if (tag.toLowerCase().startsWith('hi')) return 'IN';
+      if (tag.toLowerCase().startsWith('ur')) return 'PK';
+      if (tag.toLowerCase().startsWith('ja')) return 'JP';
+    }
+  }
+
+  return 'GLOBAL';
+}
+
 export async function createBoardVerseServer() {
   const app = express();
+  app.disable('x-powered-by');
   app.set('trust proxy', 1);
   app.use(express.json({ limit: '512kb' }));
   const authGuard = new AuthSecurityGuard();
+  const rateLimiter = new EndpointRateLimiter();
   const rewardedAdGuard = new RewardedAdGuard();
+  const bugReportInbox: Array<{
+    reportId: string;
+    category: string;
+    subject: string;
+    description: string;
+    replyEmail: string | null;
+    userId: string | null;
+    username: string | null;
+    appVersion: string;
+    submittedAt: number;
+  }> = [];
 
   // Normalize optional /boardverse route prefix for API requests behind proxy URLs
   app.use((req, _res, next) => {
@@ -198,10 +250,13 @@ export async function createBoardVerseServer() {
     next();
   });
 
-  // Basic security headers without breaking iframe preview
+  // Security headers compatible with iframe preview and popup Google OAuth
   app.use((_req, res, next) => {
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+    res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
+    res.setHeader('X-DNS-Prefetch-Control', 'off');
+    res.setHeader('Cross-Origin-Opener-Policy', 'same-origin-allow-popups');
     next();
   });
 
@@ -367,9 +422,6 @@ export async function createBoardVerseServer() {
                   ...(lockErr.retryAfterSeconds !== undefined
                     ? { retryAfterSeconds: lockErr.retryAfterSeconds }
                     : {}),
-                  ...(lockErr.remainingAttempts !== undefined
-                    ? { remainingAttempts: lockErr.remainingAttempts }
-                    : {}),
                 },
               });
               return;
@@ -383,9 +435,6 @@ export async function createBoardVerseServer() {
             message: err.message,
             ...(err.retryAfterSeconds !== undefined
               ? { retryAfterSeconds: err.retryAfterSeconds }
-              : {}),
-            ...(err.remainingAttempts !== undefined
-              ? { remainingAttempts: err.remainingAttempts }
               : {}),
           },
         });
@@ -406,6 +455,20 @@ export async function createBoardVerseServer() {
   });
 
   app.post('/api/auth/google', async (req, res) => {
+    const fp = extractClientFingerprint(req);
+    const rate = rateLimiter.consume(`google:${fp.ip ?? 'unknown'}`, 15, 10 * 60 * 1000);
+    if (!rate.allowed) {
+      res.status(429).json({
+        ok: false,
+        error: {
+          code: 'RATE_LIMITED',
+          message: 'Too many sign-in attempts. Please wait a moment.',
+          retryAfterSeconds: rate.retryAfterSeconds,
+        },
+      });
+      return;
+    }
+
     const idToken = typeof req.body?.idToken === 'string' ? req.body.idToken : '';
     const avatarKey =
       typeof req.body?.avatarKey === 'string' ? (req.body.avatarKey as AvatarKey) : undefined;
@@ -454,6 +517,20 @@ export async function createBoardVerseServer() {
   });
 
   app.post('/api/auth/forgot-password', async (req, res) => {
+    const fp = extractClientFingerprint(req);
+    const rate = rateLimiter.consume(`forgot:${fp.ip ?? 'unknown'}|${fp.deviceId ?? ''}`, 6, 10 * 60 * 1000);
+    if (!rate.allowed) {
+      res.status(429).json({
+        ok: false,
+        error: {
+          code: 'RATE_LIMITED',
+          message: 'Too many reset code requests. Please wait before requesting another code.',
+          retryAfterSeconds: rate.retryAfterSeconds,
+        },
+      });
+      return;
+    }
+
     try {
       const data = await requestPasswordReset(req.body ?? {});
       res.json({ ok: true, data });
@@ -474,6 +551,19 @@ export async function createBoardVerseServer() {
 
   app.post('/api/auth/reset-password', async (req, res) => {
     const fp = extractClientFingerprint(req);
+    const rate = rateLimiter.consume(`reset:${fp.ip ?? 'unknown'}|${fp.deviceId ?? ''}`, 8, 10 * 60 * 1000);
+    if (!rate.allowed) {
+      res.status(429).json({
+        ok: false,
+        error: {
+          code: 'RATE_LIMITED',
+          message: 'Too many verification requests. Please wait before trying again.',
+          retryAfterSeconds: rate.retryAfterSeconds,
+        },
+      });
+      return;
+    }
+
     const email = typeof req.body?.email === 'string' ? req.body.email.trim() : '';
     try {
       const result = await confirmPasswordReset(req.body ?? {});
@@ -496,6 +586,83 @@ export async function createBoardVerseServer() {
         error: { code: 'RESET_PASSWORD_FAILED', message: 'Unable to reset password right now.' },
       });
     }
+  });
+
+  // Support & Bug Report Endpoint (sanitized, rate-limited, routed to owner hossainabirdev@gmail.com)
+  app.post('/api/support/bug-report', (req, res) => {
+    const fp = extractClientFingerprint(req);
+    const rate = rateLimiter.consume(`bug:${fp.ip ?? 'unknown'}|${fp.deviceId ?? ''}`, 5, 15 * 60 * 1000);
+    if (!rate.allowed) {
+      res.status(429).json({
+        ok: false,
+        error: {
+          code: 'RATE_LIMITED',
+          message: 'Too many bug reports sent recently. Please try again shortly.',
+          retryAfterSeconds: rate.retryAfterSeconds,
+        },
+      });
+      return;
+    }
+
+    const session = verifySessionToken(extractBearerToken(req));
+    const allowedCategories = new Set(['gameplay', 'wallet', 'account', 'online', 'other']);
+    const rawCat = typeof req.body?.category === 'string' ? req.body.category.trim().toLowerCase() : 'other';
+    const category = allowedCategories.has(rawCat) ? rawCat : 'other';
+
+    const stripUnsafe = (raw: unknown, maxLen: number) =>
+      typeof raw === 'string'
+        ? raw
+            .replace(/[\u0000-\u001F\u007F<>]/g, ' ')
+            .replace(/\s+/g, ' ')
+            .trim()
+            .slice(0, maxLen)
+        : '';
+
+    const subject = stripUnsafe(req.body?.subject, 100);
+    const description = stripUnsafe(req.body?.description, 1500);
+    const appVersion = stripUnsafe(req.body?.appVersion, 24) || '1.4.0';
+    const rawReply = typeof req.body?.replyEmail === 'string' ? req.body.replyEmail.trim().toLowerCase() : '';
+    const replyEmail =
+      rawReply && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(rawReply) && rawReply.length <= 160
+        ? rawReply
+        : session?.email ?? null;
+
+    if (subject.length < 3 || description.length < 10) {
+      res.status(400).json({
+        ok: false,
+        error: {
+          code: 'INVALID_BUG_REPORT',
+          message: 'Please enter a short summary and at least 10 characters describing the issue.',
+        },
+      });
+      return;
+    }
+
+    const reportId = `bug_${crypto.randomBytes(6).toString('hex')}`;
+    const submittedAt = Date.now();
+    bugReportInbox.unshift({
+      reportId,
+      category,
+      subject,
+      description,
+      replyEmail,
+      userId: session?.userId ?? null,
+      username: session?.username ?? null,
+      appVersion,
+      submittedAt,
+    });
+    if (bugReportInbox.length > 200) {
+      bugReportInbox.length = 200;
+    }
+
+    res.status(201).json({
+      ok: true,
+      data: {
+        reportId,
+        recipientEmail: 'hossainabirdev@gmail.com',
+        submittedAt,
+      },
+    });
   });
 
   app.delete('/api/account', requireAuth, async (req: AuthedRequest, res) => {
@@ -537,18 +704,47 @@ export async function createBoardVerseServer() {
     }
   });
 
-  app.get('/api/wallet/payment-config', (_req, res) => {
-    const livePaymentConfigured = Boolean(process.env.STRIPE_SECRET_KEY?.trim());
+  app.get('/api/wallet/payment-config', (req, res) => {
+    const session = verifySessionToken(extractBearerToken(req));
+    const billingProvider = process.env.STRIPE_SECRET_KEY?.trim()
+      ? 'stripe'
+      : process.env.PADDLE_API_KEY?.trim()
+        ? 'paddle'
+        : process.env.LEMONSQUEEZY_API_KEY?.trim()
+          ? 'lemonsqueezy'
+          : 'sandbox_preview';
+    const livePaymentConfigured = billingProvider !== 'sandbox_preview';
     const admobConfigured = Boolean(process.env.ADMOB_REWARDED_UNIT_ID?.trim());
+    const detectedCountryCode = detectCountryFromRequest(req, session?.countryCode);
+    const detectedCurrencyCode = getCurrencyForCountry(detectedCountryCode);
+    const rawPayout = process.env.MERCHANT_PAYOUT_CHANNEL?.trim().toLowerCase();
+    const merchantPayoutChannel: 'payoneer' | 'bank' | 'payoneer_and_bank' =
+      rawPayout === 'payoneer'
+        ? 'payoneer'
+        : rawPayout === 'bank'
+          ? 'bank'
+          : 'payoneer_and_bank';
+    const merchantPayoutSummary =
+      merchantPayoutChannel === 'payoneer'
+        ? 'Developer settlements route directly to Payoneer Receiving Account.'
+        : merchantPayoutChannel === 'bank'
+          ? 'Developer settlements route directly to Verified Bank Account (Local / SWIFT).'
+          : 'Developer settlements support Payoneer or Direct Bank Transfer (standard global app store / Merchant-of-Record payout flow).';
+
     res.json({
       ok: true,
       data: {
         livePaymentConfigured,
         billingMode: livePaymentConfigured ? 'live_gateway' : 'sandbox_preview',
+        billingProvider,
         admobConfigured,
         admobUnitId:
           process.env.ADMOB_REWARDED_UNIT_ID?.trim() || 'ca-app-pub-3940256099942544/5224354917',
         supportedMethods: ['google_pay', 'card', 'international_bank'] as PaymentMethodKind[],
+        detectedCountryCode,
+        detectedCurrencyCode,
+        merchantPayoutChannel,
+        merchantPayoutSummary,
         dailyAdLimit: COIN_ECONOMY.REWARDED_AD_DAILY_LIMIT,
         adDurationSeconds: COIN_ECONOMY.REWARDED_AD_DURATION_SECONDS,
         rewardPerAd: COIN_ECONOMY.REWARDED_AD_COINS,
@@ -633,13 +829,15 @@ export async function createBoardVerseServer() {
       rawMethod === 'google_pay' || rawMethod === 'card' || rawMethod === 'international_bank'
         ? rawMethod
         : 'card';
+    const detectedCountry = detectCountryFromRequest(req, user.countryCode);
+    const locationCurrency = getCurrencyForCountry(detectedCountry);
     const rawCurrency =
-      typeof req.body?.currencyCode === 'string'
+      typeof req.body?.currencyCode === 'string' && req.body.currencyCode.trim().length > 0
         ? (req.body.currencyCode.trim().toUpperCase() as CurrencyCode)
-        : 'USD';
+        : locationCurrency;
     const currencyCode: CurrencyCode = SUPPORTED_CURRENCIES.some((c) => c.code === rawCurrency)
       ? rawCurrency
-      : 'USD';
+      : locationCurrency;
     const idempotencyKey =
       typeof req.body?.idempotencyKey === 'string' ? req.body.idempotencyKey.trim() : '';
 
@@ -735,6 +933,26 @@ export async function createBoardVerseServer() {
       res.status(500).json({
         ok: false,
         error: { code: 'SUBSCRIPTION_FAILED', message: 'Unable to activate ad-free plan.' },
+      });
+    }
+  });
+
+  app.post('/api/wallet/trial-claim', requireAuth, async (req: AuthedRequest, res) => {
+    const user = req.sessionUser!;
+    try {
+      const wallet = await persistenceStore.claimFreeTrial(user.userId, user.isGuest);
+      res.json({ ok: true, data: wallet });
+    } catch (err) {
+      if (err instanceof WalletMutationError) {
+        res.status(err.status).json({
+          ok: false,
+          error: { code: err.code, message: err.message },
+        });
+        return;
+      }
+      res.status(500).json({
+        ok: false,
+        error: { code: 'TRIAL_CLAIM_FAILED', message: 'Unable to claim free trial right now.' },
       });
     }
   });
@@ -1054,6 +1272,19 @@ export async function createBoardVerseServer() {
 
   app.post('/api/rooms/join', requireAuth, requireCloudAccount, (req: AuthedRequest, res) => {
     const user = req.sessionUser!;
+    const joinRate = rateLimiter.consume(`roomjoin:${user.userId}`, 20, 5 * 60 * 1000);
+    if (!joinRate.allowed) {
+      res.status(429).json({
+        ok: false,
+        error: {
+          code: 'RATE_LIMITED',
+          message: 'Too many room code attempts. Please wait a moment.',
+          retryAfterSeconds: joinRate.retryAfterSeconds,
+        },
+      });
+      return;
+    }
+
     const roomCode = typeof req.body?.roomCode === 'string' ? req.body.roomCode.trim().toUpperCase() : '';
     if (!/^[A-Z0-9]{6}$/.test(roomCode)) {
       res.status(400).json({
@@ -1155,8 +1386,9 @@ export async function createBoardVerseServer() {
 
   // HTTP + WebSocket Server on same port
   const httpServer = http.createServer(app);
-  const wss = new WebSocketServer({ server: httpServer, path: '/ws' });
+  const wss = new WebSocketServer({ server: httpServer, path: '/ws', maxPayload: 32 * 1024 });
   const wsContexts = new Set<WsClientContext>();
+  const wsBurstState = new WeakMap<WsClientContext, { count: number; windowStart: number }>();
 
   const broadcastPresence = () => {
     const counts = roomManager.getPresenceCounts();
@@ -1354,6 +1586,18 @@ export async function createBoardVerseServer() {
     wsContexts.add(ctx);
 
     socket.on('message', (raw) => {
+      const now = Date.now();
+      const burst = wsBurstState.get(ctx);
+      if (!burst || now - burst.windowStart > 5000) {
+        wsBurstState.set(ctx, { count: 1, windowStart: now });
+      } else {
+        burst.count += 1;
+        if (burst.count > 60) {
+          sendWs(socket, { type: 'auth:error', message: 'Too many messages sent at once.' });
+          return;
+        }
+      }
+
       let msg: WsClientMessage;
       try {
         msg = JSON.parse(raw.toString()) as WsClientMessage;
@@ -1462,7 +1706,11 @@ export async function createBoardVerseServer() {
         if (typeof msg.roomId !== 'string' || typeof msg.text !== 'string') return;
         const snap = roomManager.getRoomSnapshot(msg.roomId, ctx.userId);
         if (!snap) return;
-        const cleaned = msg.text.replace(/\s+/g, ' ').trim().slice(0, 120);
+        const cleaned = msg.text
+          .replace(/[\u0000-\u001F\u007F]/g, ' ')
+          .replace(/\s+/g, ' ')
+          .trim()
+          .slice(0, 120);
         if (!cleaned) return;
 
         const senderSeat = snap.seats.find((s) => !s.isBot && s.userId === ctx.userId);

@@ -49,6 +49,7 @@ interface HomeDashboardProps {
   pendingSyncCount: number;
   onSelectGame: (gameId: GameId) => void;
   onNavigate: (dest: NavDestination) => void;
+  onOpenLeaderboard?: () => void;
   onClaimDaily: () => Promise<{ ok: boolean; message: string }>;
 }
 
@@ -59,6 +60,7 @@ export function HomeDashboard({
   achievements,
   onSelectGame,
   onNavigate,
+  onOpenLeaderboard,
   onClaimDaily,
 }: HomeDashboardProps) {
   const [failedCardImages, setFailedCardImages] = useState<Record<string, boolean>>({});
@@ -372,7 +374,11 @@ export function HomeDashboard({
               type="button"
               onClick={() => {
                 soundService.playClick();
-                onNavigate('online');
+                if (onOpenLeaderboard) {
+                  onOpenLeaderboard();
+                } else {
+                  onNavigate('online');
+                }
               }}
               className="min-h-[38px] px-3.5 rounded-xl bg-white/15 hover:bg-white/25 backdrop-blur-xs border border-white/25 text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer transition-colors whitespace-nowrap"
             >

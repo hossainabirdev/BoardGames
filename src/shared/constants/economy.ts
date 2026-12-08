@@ -20,8 +20,8 @@ export function getAiBotWinReward(difficulty?: AiDifficulty): number {
 export const COIN_ECONOMY = {
   STARTER_COINS_CLOUD: 100,
   STARTER_COINS_GUEST: 60,
-  DAILY_FREE_REWARD: 15,
-  REWARDED_AD_COINS: 40,
+  DAILY_FREE_REWARD: 10,
+  REWARDED_AD_COINS: 20,
   REWARDED_AD_DAILY_LIMIT: 10,
   REWARDED_AD_DURATION_SECONDS: 15,
   ONLINE_MATCH_ENTRY_FEE: 20,
@@ -49,15 +49,23 @@ export const AD_FREE_PLANS: readonly AdFreeSubscriptionPlan[] = [
     id: '7d',
     label: '7 Days Pass',
     durationDays: 7,
-    coinCost: 150,
+    coinCost: 250,
     badgeText: 'Weekly',
     description: 'Zero match-end ads across all 4 games for 7 full days.',
+  },
+  {
+    id: '15d',
+    label: '15 Days Pass',
+    durationDays: 15,
+    coinCost: 350,
+    badgeText: 'Bi-Weekly',
+    description: 'Two full weeks of uninterrupted ad-free gameplay across all 4 games.',
   },
   {
     id: '30d',
     label: '1 Month Pass',
     durationDays: 30,
-    coinCost: 450,
+    coinCost: 500,
     badgeText: 'Popular',
     description: 'Ad-free experience everywhere for 30 days.',
   },
@@ -83,30 +91,39 @@ export interface PaidMonthlyPassPackage {
 
 export const PAID_MONTHLY_PASSES: readonly PaidMonthlyPassPackage[] = [
   {
-    id: 'monthly_starter',
-    label: 'Monthly Starter Pass',
-    durationDays: 30,
+    id: 'weekly_pass',
+    label: 'Weekly Pass',
+    durationDays: 7,
     usdPrice: 2.0,
     bonusCoins: 300,
-    badgeText: 'Starts at $2',
-    description: '30 days completely ad-free + 300 coins delivered to your wallet.',
+    badgeText: 'Weekly',
+    description: '7 days completely ad-free + 300 coins delivered to your wallet.',
   },
   {
-    id: 'monthly_pro',
-    label: 'Monthly Pro Pass',
+    id: 'biweekly_pass',
+    label: '15 Days Pass',
+    durationDays: 15,
+    usdPrice: 3.5,
+    bonusCoins: 600,
+    badgeText: '15 Days',
+    description: '15 days completely ad-free + 600 bonus coins delivered to your wallet.',
+  },
+  {
+    id: 'monthly_pass',
+    label: 'Monthly Pass',
     durationDays: 30,
     usdPrice: 5.0,
-    bonusCoins: 900,
-    badgeText: 'Most Popular',
-    description: '30 days ad-free across every mode + 900 coins bonus bundle.',
+    bonusCoins: 1000,
+    badgeText: 'Popular',
+    description: '30 days ad-free across every mode + 1,000 coins bonus bundle.',
   },
   {
-    id: 'season_royal',
-    label: 'Season Royal Pass',
+    id: 'quarterly_pass',
+    label: 'Quarterly Pass',
     durationDays: 90,
     usdPrice: 9.0,
     bonusCoins: 2200,
-    badgeText: 'Best Value',
+    badgeText: 'Quarter',
     description: '90 days full ad-free status + 2,200 coins champion stash.',
   },
 ] as const;
@@ -123,6 +140,7 @@ export const SUPPORTED_CURRENCIES: readonly CurrencyConfig[] = [
   { code: 'USD', symbol: '$', name: 'US Dollar', rateFromUsd: 1, decimals: 2 },
   { code: 'BDT', symbol: '৳', name: 'Bangladeshi Taka', rateFromUsd: 120, decimals: 0 },
   { code: 'INR', symbol: '₹', name: 'Indian Rupee', rateFromUsd: 85, decimals: 0 },
+  { code: 'PKR', symbol: '₨', name: 'Pakistani Rupee', rateFromUsd: 278, decimals: 0 },
   { code: 'EUR', symbol: '€', name: 'Euro', rateFromUsd: 0.92, decimals: 2 },
   { code: 'GBP', symbol: '£', name: 'British Pound', rateFromUsd: 0.79, decimals: 2 },
   { code: 'SAR', symbol: '﷼', name: 'Saudi Riyal', rateFromUsd: 3.75, decimals: 2 },
@@ -133,11 +151,15 @@ export const SUPPORTED_CURRENCIES: readonly CurrencyConfig[] = [
   { code: 'SGD', symbol: 'S$', name: 'Singapore Dollar', rateFromUsd: 1.34, decimals: 2 },
   { code: 'IDR', symbol: 'Rp', name: 'Indonesian Rupiah', rateFromUsd: 15800, decimals: 0 },
   { code: 'JPY', symbol: '¥', name: 'Japanese Yen', rateFromUsd: 152, decimals: 0 },
+  { code: 'BRL', symbol: 'R$', name: 'Brazilian Real', rateFromUsd: 5.7, decimals: 2 },
+  { code: 'TRY', symbol: '₺', name: 'Turkish Lira', rateFromUsd: 34.5, decimals: 2 },
+  { code: 'NGN', symbol: '₦', name: 'Nigerian Naira', rateFromUsd: 1620, decimals: 0 },
 ] as const;
 
 const COUNTRY_TO_CURRENCY: Record<string, CurrencyCode> = {
   BD: 'BDT',
   IN: 'INR',
+  PK: 'PKR',
   US: 'USD',
   GB: 'GBP',
   DE: 'EUR',
@@ -152,7 +174,77 @@ const COUNTRY_TO_CURRENCY: Record<string, CurrencyCode> = {
   SG: 'SGD',
   ID: 'IDR',
   JP: 'JPY',
+  BR: 'BRL',
+  TR: 'TRY',
+  NG: 'NGN',
 };
+
+const TIMEZONE_TO_COUNTRY: Record<string, string> = {
+  'Asia/Dhaka': 'BD',
+  'Asia/Kolkata': 'IN',
+  'Asia/Calcutta': 'IN',
+  'Asia/Karachi': 'PK',
+  'Europe/London': 'GB',
+  'Asia/Riyadh': 'SA',
+  'Asia/Dubai': 'AE',
+  'Asia/Kuala_Lumpur': 'MY',
+  'Asia/Singapore': 'SG',
+  'Asia/Jakarta': 'ID',
+  'Asia/Makassar': 'ID',
+  'Asia/Jayapura': 'ID',
+  'Asia/Tokyo': 'JP',
+  'America/Sao_Paulo': 'BR',
+  'Europe/Istanbul': 'TR',
+  'Africa/Lagos': 'NG',
+  'Europe/Berlin': 'DE',
+  'Europe/Paris': 'FR',
+  'Europe/Madrid': 'ES',
+  'Europe/Rome': 'IT',
+  'America/Toronto': 'CA',
+  'America/Vancouver': 'CA',
+  'Australia/Sydney': 'AU',
+  'Australia/Melbourne': 'AU',
+  'America/New_York': 'US',
+  'America/Chicago': 'US',
+  'America/Denver': 'US',
+  'America/Los_Angeles': 'US',
+};
+
+export function detectCountryFromBrowserLocale(explicitCountryCode?: string): string {
+  const normalizedExplicit = normalizeCountryCode(explicitCountryCode);
+  if (normalizedExplicit !== 'GLOBAL') {
+    return normalizedExplicit;
+  }
+
+  try {
+    const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
+    if (tz && TIMEZONE_TO_COUNTRY[tz]) {
+      return TIMEZONE_TO_COUNTRY[tz];
+    }
+  } catch {
+    // Ignore Intl errors in restricted runtimes
+  }
+
+  if (typeof navigator !== 'undefined') {
+    const langs = Array.isArray(navigator.languages) && navigator.languages.length > 0
+      ? navigator.languages
+      : [navigator.language];
+    for (const lang of langs) {
+      if (!lang) continue;
+      const match = lang.match(/[-_]([A-Za-z]{2})\b/);
+      if (match) {
+        const candidate = normalizeCountryCode(match[1].toUpperCase());
+        if (candidate !== 'GLOBAL') return candidate;
+      }
+      if (lang.toLowerCase().startsWith('bn')) return 'BD';
+      if (lang.toLowerCase().startsWith('hi')) return 'IN';
+      if (lang.toLowerCase().startsWith('ur')) return 'PK';
+      if (lang.toLowerCase().startsWith('ja')) return 'JP';
+    }
+  }
+
+  return 'GLOBAL';
+}
 
 export function getCurrencyForCountry(countryCode?: string): CurrencyCode {
   if (!countryCode) return 'USD';

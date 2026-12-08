@@ -15,7 +15,12 @@ import {
   Trophy,
   User,
 } from 'lucide-react';
-import { AVATAR_OPTIONS, Avatar } from '../../design-system/components/Avatar';
+import {
+  AVATAR_CATEGORIES,
+  AVATAR_OPTIONS,
+  Avatar,
+  type AvatarCategory,
+} from '../../design-system/components/Avatar';
 import { Button } from '../../design-system/components/Button';
 import { CountryFlag } from '../../design-system/components/CountryFlag';
 import {
@@ -96,6 +101,7 @@ export function ProfileScreen({
 }: ProfileScreenProps) {
   const [editing, setEditing] = useState(false);
   const [avatarStudioOpen, setAvatarStudioOpen] = useState(false);
+  const [avatarCategory, setAvatarCategory] = useState<AvatarCategory | 'All'>('All');
   const [savingAvatar, setSavingAvatar] = useState(false);
   const [displayName, setDisplayName] = useState(profile.displayName);
   const [username, setUsername] = useState(profile.username);
@@ -284,9 +290,9 @@ export function ProfileScreen({
 
         {avatarStudioOpen && (
           <div className="mt-3.5 pt-3.5 border-t border-slate-200 dark:border-slate-800 space-y-2.5">
-            <div className="flex items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <p className="text-xs font-bold text-slate-900 dark:text-slate-100">
-                Select Avatar (Free Instant Equip)
+                Select Avatar ({AVATAR_OPTIONS.length} Styles · Free Equip)
               </p>
               {savingAvatar && (
                 <span className="text-[11px] font-semibold text-blue-600 dark:text-blue-400">
@@ -295,13 +301,36 @@ export function ProfileScreen({
               )}
             </div>
 
-            <div className="grid grid-cols-4 sm:grid-cols-8 gap-2">
-              {AVATAR_OPTIONS.map((opt) => {
+            <div className="flex flex-wrap gap-1.5">
+              {(['All', ...AVATAR_CATEGORIES] as const).map((cat) => {
+                const active = avatarCategory === cat;
+                return (
+                  <button
+                    key={cat}
+                    type="button"
+                    onClick={() => setAvatarCategory(cat)}
+                    className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold border transition-colors cursor-pointer ${
+                      active
+                        ? 'bg-blue-600 text-white border-blue-600'
+                        : 'bg-slate-50 dark:bg-slate-900 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800'
+                    }`}
+                  >
+                    {cat}
+                  </button>
+                );
+              })}
+            </div>
+
+            <div className="grid grid-cols-4 sm:grid-cols-6 gap-2 max-h-64 overflow-y-auto pr-1">
+              {AVATAR_OPTIONS.filter(
+                (opt) => avatarCategory === 'All' || opt.category === avatarCategory,
+              ).map((opt) => {
                 const selected = profile.avatarKey === opt.key;
                 return (
                   <button
                     key={opt.key}
                     type="button"
+                    title={`${opt.label} — ${opt.role}`}
                     disabled={savingAvatar}
                     onClick={() => void handleQuickAvatarSelect(opt.key)}
                     className={`p-2 rounded-xl border flex flex-col items-center gap-1 text-center cursor-pointer transition-all ${
@@ -312,7 +341,7 @@ export function ProfileScreen({
                   >
                     <Avatar avatarKey={opt.key} size="sm" />
                     <span className="text-[10px] font-semibold text-slate-800 dark:text-slate-200 truncate max-w-full">
-                      {opt.label.split(' ')[0]}
+                      {opt.label}
                     </span>
                   </button>
                 );

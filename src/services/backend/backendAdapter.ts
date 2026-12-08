@@ -31,9 +31,14 @@ import { socialAuthProvider } from '../auth/socialAuthProvider';
 export interface PaymentGatewayConfig {
   livePaymentConfigured: boolean;
   billingMode: 'live_gateway' | 'sandbox_preview';
+  billingProvider?: 'stripe' | 'paddle' | 'lemonsqueezy' | 'sandbox_preview';
   admobConfigured: boolean;
   admobUnitId: string;
   supportedMethods: PaymentMethodKind[];
+  detectedCountryCode?: string;
+  detectedCurrencyCode?: CurrencyCode;
+  merchantPayoutChannel?: 'payoneer' | 'bank' | 'payoneer_and_bank';
+  merchantPayoutSummary?: string;
   dailyAdLimit: number;
   adDurationSeconds: number;
   rewardPerAd: number;
@@ -155,6 +160,7 @@ export interface IBackendAdapter {
     aiDifficulty?: AiDifficulty,
   ): Promise<ApiResponse<WalletSnapshot>>;
   purchaseAdFreePlan(planId: AdFreePlanId): Promise<ApiResponse<WalletSnapshot>>;
+  claimFreeTrial(): Promise<ApiResponse<WalletSnapshot>>;
   purchaseMonthlyPassCheckout(input: {
     passId: PaidPassId;
     paymentMethod: PaymentMethodKind;
@@ -199,6 +205,13 @@ export interface IBackendAdapter {
     action: 'accept' | 'decline',
   ): Promise<ApiResponse<{ room?: OnlineRoomSnapshot; invite?: DirectRoomInvite }>>;
   syncOfflineEvents(events: SyncQueueItem[]): Promise<ApiResponse<{ acceptedIds: string[] }>>;
+  submitBugReport(input: {
+    category: 'gameplay' | 'wallet' | 'account' | 'online' | 'other';
+    subject: string;
+    description: string;
+    replyEmail?: string;
+    appVersion?: string;
+  }): Promise<ApiResponse<{ reportId: string; recipientEmail: string; submittedAt: number }>>;
   deleteCloudAccount(): Promise<ApiResponse<null>>;
 }
 
@@ -721,6 +734,18 @@ class HttpBackendAdapter implements IBackendAdapter {
     return res;
   }
 
+  async claimFreeTrial(): Promise<ApiResponse<WalletSnapshot>> {
+    const res = await this.requestJson<WalletSnapshot>(
+      '/api/wallet/trial-claim',
+      { method: 'POST' },
+      true,
+    );
+    if (res.ok && res.data) {
+      this.setWallet(res.data);
+    }
+    return res;
+  }
+
   async purchaseMonthlyPassCheckout(input: {
     passId: PaidPassId;
     paymentMethod: PaymentMethodKind;
@@ -1035,6 +1060,23 @@ class HttpBackendAdapter implements IBackendAdapter {
       {
         method: 'POST',
         body: JSON.stringify({ events }),
+      },
+      true,
+    );
+  }
+
+  async submitBugReport(input: {
+    category: 'gameplay' | 'wallet' | 'account' | 'online' | 'other';
+    subject: string;
+    description: string;
+    replyEmail?: string;
+    appVersion?: string;
+  }): Promise<ApiResponse<{ reportId: string; recipientEmail: string; submittedAt: number }>> {
+    return this.requestJson<{ reportId: string; recipientEmail: string; submittedAt: number }>(
+      '/api/support/bug-report',
+      {
+        method: 'POST',
+        body: JSON.stringify(input),
       },
       true,
     );

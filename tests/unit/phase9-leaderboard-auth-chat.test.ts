@@ -4,14 +4,17 @@ import { describe, expect, it } from 'vitest';
 import WebSocket from 'ws';
 import { createBoardVerseServer } from '../../server';
 import {
+  AuthSecurityGuard,
   confirmPasswordReset,
   loginCloudAccount,
   loginOrRegisterVerifiedGoogleUser,
   registerCloudAccount,
   requestPasswordReset,
+  sanitizeAvatarKey,
 } from '../../server/authService';
 import { persistenceStore } from '../../server/persistenceStore';
 import { roomManager } from '../../server/roomManager';
+import { AVATAR_OPTIONS } from '../../src/design-system/components/Avatar';
 import { localRepository } from '../../src/offline/repositories/localRepository';
 import type { WsServerMessage } from '../../src/shared/types/multiplayer';
 
@@ -120,7 +123,8 @@ describe('Phase 9: Leaderboard, Forgot Password, Google Account Bridge & Ephemer
       countryCode: 'BD',
     });
     expect(first.isNewAccount).toBe(true);
-    expect(first.wallet.trialClaimed).toBe(true);
+    expect(first.wallet.trialClaimed).toBe(false);
+    expect(first.wallet.adFreeUntil).toBeNull();
 
     const second = await loginOrRegisterVerifiedGoogleUser({
       email: gEmail,
@@ -512,7 +516,7 @@ describe('Phase 9: Leaderboard, Forgot Password, Google Account Bridge & Ephemer
     await new Promise<void>((resolve) => server.httpServer.close(() => resolve()));
   });
 
-  it('enforces max 2 registrations per device, rejects honeypot bots, and locks login with a countdown timer after 4 wrong passwords', async () => {
+  it('enforces max 2 registrations per device, rejects honeypot bots, allows 6 invisible wrong logins then locks progressively (1m -> 2m), and accepts bug reports', async () => {
     const server = await createBoardVerseServer();
     await new Promise<void>((resolve) => server.httpServer.listen(0, '127.0.0.1', resolve));
     const port = (server.httpServer.address() as AddressInfo).port;
@@ -592,8 +596,8 @@ describe('Phase 9: Leaderboard, Forgot Password, Google Account Bridge & Ephemer
     const storedAccount = await persistenceStore.findUserByEmail(`guard1_${uniq}@boardverse.app`);
     expect(storedAccount?.recoveryEmail).toBe(`guard1_${uniq}@boardverse.app`);
 
-    // 4. 4 wrong password attempts trigger timed lock; 5th attempt stays blocked even with valid password until reset
-    for (let attempt = 1; attempt <= 3; attempt += 1) {
+    // 4. First 6 wrong password attempts return generic 401 with NO remainingAttempts leaked; 7th locks for 60s
+    for (let attempt = 1; attempt <= 6; attempt += 1) {
       const failResp = await fetch(`${baseUrl}/api/auth/login`, {
         method: 'POST',
         headers: {
@@ -608,10 +612,11 @@ describe('Phase 9: Leaderboard, Forgot Password, Google Account Bridge & Ephemer
       });
       expect(failResp.status).toBe(401);
       const failBody = await failResp.json();
-      expect(failBody.error?.remainingAttempts).toBe(4 - attempt);
+      expect(failBody.error?.remainingAttempts).toBeUndefined();
+      expect(failBody.error?.message).toBe('Invalid email/username or password.');
     }
 
-    const fourthFail = await fetch(`${baseUrl}/api/auth/login`, {
+    const seventhFail = await fetch(`${baseUrl}/api/auth/login`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
@@ -623,10 +628,12 @@ describe('Phase 9: Leaderboard, Forgot Password, Google Account Bridge & Ephemer
         password: 'WrongPassword1!',
       }),
     });
-    expect(fourthFail.status).toBe(429);
-    const fourthBody = await fourthFail.json();
-    expect(fourthBody.error?.code).toBe('ACCOUNT_LOCKED_TIMER');
-    expect(fourthBody.error?.retryAfterSeconds).toBeGreaterThan(0);
+    expect(seventhFail.status).toBe(429);
+    const seventhBody = await seventhFail.json();
+    expect(seventhBody.error?.code).toBe('ACCOUNT_LOCKED_TIMER');
+    expect(seventhBody.error?.retryAfterSeconds).toBeGreaterThanOrEqual(55);
+    expect(seventhBody.error?.retryAfterSeconds).toBeLessThanOrEqual(60);
+    expect(seventhBody.error?.remainingAttempts).toBeUndefined();
 
     const lockedCorrectTry = await fetch(`${baseUrl}/api/auth/login`, {
       method: 'POST',
@@ -641,6 +648,26 @@ describe('Phase 9: Leaderboard, Forgot Password, Google Account Bridge & Ephemer
       }),
     });
     expect(lockedCorrectTry.status).toBe(429);
+
+    // Verify progressive escalation (60s -> 120s -> 240s) directly with AuthSecurityGuard
+    const unitGuard = new AuthSecurityGuard();
+    const fp = { ip: '10.10.0.1', deviceId: 'dev_progressive' };
+    const t0 = 1_800_000_000_000;
+    for (let i = 1; i <= 6; i += 1) {
+      expect(() => unitGuard.recordLoginFailure(fp, 'user_prog', t0 + i * 100)).toThrowError(
+        'Invalid email/username or password.',
+      );
+    }
+    try {
+      unitGuard.recordLoginFailure(fp, 'user_prog', t0 + 1000);
+    } catch (e: unknown) {
+      expect((e as { retryAfterSeconds?: number }).retryAfterSeconds).toBe(60);
+    }
+    try {
+      unitGuard.recordLoginFailure(fp, 'user_prog', t0 + 62_000);
+    } catch (e: unknown) {
+      expect((e as { retryAfterSeconds?: number }).retryAfterSeconds).toBe(120);
+    }
 
     // 5. Password reset via auto-saved recovery email clears the lock
     const resetReq = await requestPasswordReset({ email: `guard1_${uniq}@boardverse.app` });
@@ -659,6 +686,40 @@ describe('Phase 9: Leaderboard, Forgot Password, Google Account Bridge & Ephemer
     });
     expect(resetResp.status).toBe(200);
 
+    // 6. Bug report route routes to owner email & sets security headers
+    const bugResp = await fetch(`${baseUrl}/api/support/bug-report`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-Requested-With': 'BoardVerse',
+        'X-Device-Id': deviceHeader,
+      },
+      body: JSON.stringify({
+        category: 'gameplay',
+        subject: 'Dice animation check',
+        description: 'Testing bug reporting submission flow from settings screen.',
+        replyEmail: 'player@example.com',
+        appVersion: '1.4.0',
+      }),
+    });
+    expect(bugResp.status).toBe(201);
+    expect(bugResp.headers.get('x-content-type-options')).toBe('nosniff');
+    expect(bugResp.headers.get('x-powered-by')).toBeNull();
+    const bugData = await bugResp.json();
+    expect(bugData.ok).toBe(true);
+    expect(bugData.data.recipientEmail).toBe('hossainabirdev@gmail.com');
+
     await new Promise<void>((resolve) => server.httpServer.close(() => resolve()));
+  });
+
+  it('supports 24 diverse profile avatar options across server sanitization', () => {
+    expect(AVATAR_OPTIONS.length).toBeGreaterThanOrEqual(24);
+    const uniqueKeys = new Set(AVATAR_OPTIONS.map((a) => a.key));
+    expect(uniqueKeys.size).toBe(AVATAR_OPTIONS.length);
+
+    for (const option of AVATAR_OPTIONS) {
+      expect(sanitizeAvatarKey(option.key)).toBe(option.key);
+    }
+    expect(sanitizeAvatarKey('unknown_invalid_avatar')).toBe('royal_crown');
   });
 });

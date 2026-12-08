@@ -17,38 +17,43 @@ import {
 } from '../../src/shared/constants/economy';
 
 describe('Phase 8: Coin Wallet Economy, Ads, Subscriptions, Referrals & Flags', () => {
-  it('computes exact coin arithmetic across starter, daily +15, ad +40, AI win +10, online -20/+20 refund, name -50, username -100 & yearly lock', async () => {
+  it('computes exact coin arithmetic across starter, daily +10, ad +20, AI win +10, online -20/+20 refund, name -50, username -100 & yearly lock', async () => {
     const uid = `usr_test_${crypto.randomUUID()}`;
     const initial = await persistenceStore.getWalletSnapshot(uid, false);
     expect(initial.authoritativeBalance).toBe(COIN_ECONOMY.STARTER_COINS_CLOUD);
     expect(initial.canClaimDaily).toBe(true);
-    expect(initial.adFreeUntil).not.toBeNull();
+    expect(initial.adFreeUntil).toBeNull();
+    expect(initial.trialClaimed).toBe(false);
 
-    // Daily +15
+    // Daily +10
     const afterDaily = await persistenceStore.claimDailyReward(uid, false);
-    expect(afterDaily.authoritativeBalance).toBe(100 + 15);
+    expect(afterDaily.authoritativeBalance).toBe(100 + 10);
     expect(afterDaily.canClaimDaily).toBe(false);
     await expect(persistenceStore.claimDailyReward(uid, false)).rejects.toThrowError(
       WalletMutationError,
     );
 
-    // Rewarded Ad +40
+    // Rewarded Ad +20
     const afterAd = await persistenceStore.claimRewardedAd(uid, false, 'ad_sess_test_1');
-    expect(afterAd.authoritativeBalance).toBe(115 + 40);
+    expect(afterAd.authoritativeBalance).toBe(110 + 20);
     expect(afterAd.dailyAdClaimsUsed).toBe(1);
 
     // Offline Bot Win +10 (idempotent per matchId)
     const afterBotWin = await persistenceStore.creditAiBotWin(uid, false, 'match_bot_1', 'chess');
-    expect(afterBotWin.authoritativeBalance).toBe(155 + 10);
+    expect(afterBotWin.authoritativeBalance).toBe(130 + 10);
     const dupBotWin = await persistenceStore.creditAiBotWin(uid, false, 'match_bot_1', 'chess');
-    expect(dupBotWin.authoritativeBalance).toBe(165);
+    expect(dupBotWin.authoritativeBalance).toBe(140);
 
     // Online Match entry reserve (-20) + refund (+20)
     const afterEntry = await persistenceStore.reserveOnlineEntryFee(uid, false, 'res_q_1', 'ludo');
-    expect(afterEntry.authoritativeBalance).toBe(165 - 20);
+    expect(afterEntry.authoritativeBalance).toBe(140 - 20);
     await persistenceStore.refundOnlineEntryFee(uid, false, 'res_q_1', 'ludo');
     const afterRefund = await persistenceStore.getWalletSnapshot(uid, false);
-    expect(afterRefund.authoritativeBalance).toBe(165);
+    expect(afterRefund.authoritativeBalance).toBe(140);
+
+    // Watch another Ad +20 so there are enough coins for both rename (-50) and username (-100)
+    const afterSecondAd = await persistenceStore.claimRewardedAd(uid, false, 'ad_sess_test_2');
+    expect(afterSecondAd.authoritativeBalance).toBe(160);
 
     // Display name edit (-50), Country edit (0), Username edit (-100 & 1/year lock)
     const afterRename = await persistenceStore.updateCloudProfileWithCoinRules(
@@ -62,7 +67,7 @@ describe('Phase 8: Coin Wallet Economy, Ads, Subscriptions, Referrals & Flags', 
         countryCode: 'GLOBAL',
       },
     );
-    expect(afterRename.wallet.authoritativeBalance).toBe(165 - 50);
+    expect(afterRename.wallet.authoritativeBalance).toBe(160 - 50);
     expect(afterRename.user.countryCode).toBe('BD');
 
     const afterUsername = await persistenceStore.updateCloudProfileWithCoinRules(
@@ -76,7 +81,7 @@ describe('Phase 8: Coin Wallet Economy, Ads, Subscriptions, Referrals & Flags', 
         countryCode: 'BD',
       },
     );
-    expect(afterUsername.wallet.authoritativeBalance).toBe(115 - 100);
+    expect(afterUsername.wallet.authoritativeBalance).toBe(110 - 100);
     expect(afterUsername.wallet.nextUsernameChangeAt).not.toBeNull();
 
     // Second username change within 1 year must be rejected
@@ -95,7 +100,14 @@ describe('Phase 8: Coin Wallet Economy, Ads, Subscriptions, Referrals & Flags', 
     ).rejects.toThrowError(/once per year/i);
   });
 
-  it('activates 2-day ad-free trial on Cloud ID registration/login and purchases 7d/1m/3m subscriptions', async () => {
+  it('keeps 2-day trial opt-in via Wallet only, supports 7d/15d/1m/3m subscriptions, and allows optional AdMob ads while subscribed', async () => {
+    expect(AD_FREE_PLANS.map((p) => [p.id, p.coinCost])).toEqual([
+      ['7d', 250],
+      ['15d', 350],
+      ['30d', 500],
+      ['90d', 1000],
+    ]);
+
     const email = `pioneer_${Date.now()}_${Math.floor(Math.random() * 10000)}@boardverse.app`;
     const reg = await registerCloudAccount({
       email,
@@ -105,26 +117,56 @@ describe('Phase 8: Coin Wallet Economy, Ads, Subscriptions, Referrals & Flags', 
       countryCode: 'BD',
     });
 
+    // Signup does NOT auto-grant free trial
     expect(reg.user.countryCode).toBe('BD');
-    expect(reg.wallet.trialClaimed).toBe(true);
-    expect(reg.wallet.adFreeUntil).not.toBeNull();
+    expect(reg.wallet.trialClaimed).toBe(false);
+    expect(reg.wallet.adFreeUntil).toBeNull();
 
-    // Give enough coins to test 7-day subscription (150 coins)
-    await persistenceStore.claimDailyReward(reg.user.userId, false); // +15 -> 115
-    await persistenceStore.claimRewardedAd(reg.user.userId, false, 'ad_sub_test'); // +40 -> 155
+    // Signing back in still does NOT auto-grant free trial
+    const loginBeforeTrial = await loginCloudAccount({ email, password: 'StrongPassword123!' });
+    expect(loginBeforeTrial.wallet.trialClaimed).toBe(false);
+    expect(loginBeforeTrial.wallet.adFreeUntil).toBeNull();
+
+    // Claiming inside Wallet activates 2-day trial once and rejects duplicate claim
+    const afterTrial = await persistenceStore.claimFreeTrial(reg.user.userId, false);
+    expect(afterTrial.trialClaimed).toBe(true);
+    expect(afterTrial.adFreeUntil).not.toBeNull();
+    await expect(persistenceStore.claimFreeTrial(reg.user.userId, false)).rejects.toThrowError(
+      /already been claimed/i,
+    );
+
+    // Earn coins to buy 15-day subscription (350 coins):
+    // 100 starter + 10 daily + 9*20 ads + 2*30 expert AI + 18 hard AI = 368
+    await persistenceStore.claimDailyReward(reg.user.userId, false); // +10 -> 110
+    for (let i = 1; i <= 9; i += 1) {
+      await persistenceStore.claimRewardedAd(reg.user.userId, false, `ad_sub_opt_${i}`); // +20 each -> 290
+    }
+    await persistenceStore.creditAiBotWin(reg.user.userId, false, 'm_sub_exp_1', 'chess', 'expert'); // +30 -> 320
+    await persistenceStore.creditAiBotWin(reg.user.userId, false, 'm_sub_exp_2', 'ludo', 'expert'); // +30 -> 350
+    await persistenceStore.creditAiBotWin(reg.user.userId, false, 'm_sub_hard_1', 'carrom', 'hard'); // +18 -> 368
 
     const login = await loginCloudAccount({ email, password: 'StrongPassword123!' });
-    expect(login.wallet.authoritativeBalance).toBe(155);
+    expect(login.wallet.authoritativeBalance).toBe(368);
 
-    // Purchase 7-Day Ad-Free plan (150 coins) -> extends adFreeUntil beyond 2-day trial
-    const sevenDayPlan = AD_FREE_PLANS.find((p) => p.id === '7d')!;
+    // Purchase 15-Day Ad-Free plan (350 coins) -> extends adFreeUntil beyond 2-day trial
+    const fifteenDayPlan = AD_FREE_PLANS.find((p) => p.id === '15d')!;
     const afterSub = await persistenceStore.purchaseAdFreeSubscription(
       reg.user.userId,
       false,
-      '7d',
+      '15d',
     );
-    expect(afterSub.authoritativeBalance).toBe(155 - sevenDayPlan.coinCost);
-    expect(afterSub.adFreeUntil).toBeGreaterThan(reg.wallet.adFreeUntil!);
+    expect(afterSub.authoritativeBalance).toBe(368 - fifteenDayPlan.coinCost);
+    expect(afterSub.adFreeUntil).toBeGreaterThan(afterTrial.adFreeUntil!);
+
+    // Even after subscribing, optional rewarded AdMob ads remain available to earn extra coins (10th daily ad)
+    const afterOptionalAd = await persistenceStore.claimRewardedAd(
+      reg.user.userId,
+      false,
+      'ad_after_sub_opt',
+    );
+    expect(afterOptionalAd.authoritativeBalance).toBe(
+      368 - fifteenDayPlan.coinCost + COIN_ECONOMY.REWARDED_AD_COINS,
+    );
   });
 
   it('credits +200 coins to referrer on referral link redemption and blocks self-referral', async () => {
@@ -219,8 +261,13 @@ describe('Phase 8: Coin Wallet Economy, Ads, Subscriptions, Referrals & Flags', 
     ).rejects.toThrowError(/cap reached/i);
   });
 
-  it('rejects early/tampered HTTP ad claims, blocks guests from Monthly Pass, and settles multi-currency $2+ Monthly Pass idempotently', async () => {
-    expect(PAID_MONTHLY_PASSES[0].usdPrice).toBe(2);
+  it('rejects early/tampered HTTP ad claims, blocks guests from Pass bundles, and settles multi-currency $2+ Weekly/15d/Monthly/Quarterly Passes idempotently', async () => {
+    expect(PAID_MONTHLY_PASSES.map((p) => [p.id, p.durationDays, p.usdPrice])).toEqual([
+      ['weekly_pass', 7, 2],
+      ['biweekly_pass', 15, 3.5],
+      ['monthly_pass', 30, 5],
+      ['quarterly_pass', 90, 9],
+    ]);
     expect(formatCurrencyPrice(2, 'USD').formatted).toBe('$2.00 USD');
     expect(formatCurrencyPrice(2, 'BDT').formatted).toBe('৳240 BDT');
     expect(formatCurrencyPrice(2, 'INR').formatted).toBe('₹170 INR');
@@ -249,7 +296,7 @@ describe('Phase 8: Coin Wallet Economy, Ads, Subscriptions, Referrals & Flags', 
           Authorization: `Bearer ${guestAuth.data.token}`,
         },
         body: JSON.stringify({
-          passId: 'monthly_starter',
+          passId: 'weekly_pass',
           paymentMethod: 'google_pay',
           currencyCode: 'USD',
           idempotencyKey: 'guest_attempt_1',
@@ -272,7 +319,42 @@ describe('Phase 8: Coin Wallet Economy, Ads, Subscriptions, Referrals & Flags', 
       }).then((r) => r.json());
       const token = regRes.data.token as string;
       const initialBal = regRes.data.wallet.authoritativeBalance as number;
-      const initialAdFree = regRes.data.wallet.adFreeUntil as number;
+      expect(regRes.data.wallet.trialClaimed).toBe(false);
+      expect(regRes.data.wallet.adFreeUntil).toBeNull();
+
+      // Location-based payment-config detects currency & Payoneer/Bank payout support
+      const payCfg = await fetch(`${baseUrl}/api/wallet/payment-config`, {
+        headers: {
+          'cf-ipcountry': 'BD',
+          Authorization: `Bearer ${token}`,
+        },
+      }).then((r) => r.json());
+      expect(payCfg.ok).toBe(true);
+      expect(payCfg.data.detectedCountryCode).toBe('BD');
+      expect(payCfg.data.detectedCurrencyCode).toBe('BDT');
+      expect(payCfg.data.merchantPayoutChannel).toBe('payoneer_and_bank');
+
+      // Guest trial claim rejected, Cloud trial claim via Wallet endpoint succeeds once
+      const guestTrial = await fetch(`${baseUrl}/api/wallet/trial-claim`, {
+        method: 'POST',
+        headers: {
+          'X-Requested-With': 'BoardVerse',
+          Authorization: `Bearer ${guestAuth.data.token}`,
+        },
+      });
+      expect(guestTrial.status).toBe(403);
+
+      const cloudTrial = await fetch(`${baseUrl}/api/wallet/trial-claim`, {
+        method: 'POST',
+        headers: {
+          'X-Requested-With': 'BoardVerse',
+          Authorization: `Bearer ${token}`,
+        },
+      }).then((r) => r.json());
+      expect(cloudTrial.ok).toBe(true);
+      expect(cloudTrial.data.trialClaimed).toBe(true);
+      const initialAdFree = cloudTrial.data.adFreeUntil as number;
+      expect(initialAdFree).toBeGreaterThan(Date.now());
 
       const startAd = await fetch(`${baseUrl}/api/wallet/ad-session/start`, {
         method: 'POST',
@@ -301,25 +383,27 @@ describe('Phase 8: Coin Wallet Economy, Ads, Subscriptions, Referrals & Flags', 
       const earlyBody = await earlyClaim.json();
       expect(earlyBody.error.code).toBe('AD_WATCH_INCOMPLETE');
 
-      // 3. Cloud user purchases $2 Monthly Starter Pass in BDT via Google Pay
+      // 3. Cloud user purchases $2 Weekly Pass (7d) omitting currencyCode -> auto-uses location currency (BDT)
       const idemKey = `idem_${crypto.randomUUID()}`;
       const buyRes = await fetch(`${baseUrl}/api/wallet/checkout`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
           'X-Requested-With': 'BoardVerse',
+          'cf-ipcountry': 'BD',
           Authorization: `Bearer ${token}`,
         },
         body: JSON.stringify({
-          passId: 'monthly_starter',
+          passId: 'weekly_pass',
           paymentMethod: 'google_pay',
-          currencyCode: 'BDT',
           idempotencyKey: idemKey,
         }),
       }).then((r) => r.json());
 
       expect(buyRes.ok).toBe(true);
       expect(buyRes.data.receipt.usdPrice).toBe(2);
+      expect(buyRes.data.receipt.adFreeDays).toBe(7);
+      expect(buyRes.data.receipt.currencyCode).toBe('BDT');
       expect(buyRes.data.receipt.localPriceFormatted).toBe('৳240 BDT');
       expect(buyRes.data.receipt.bonusCoins).toBe(300);
       expect(buyRes.data.wallet.authoritativeBalance).toBe(initialBal + 300);
@@ -334,7 +418,7 @@ describe('Phase 8: Coin Wallet Economy, Ads, Subscriptions, Referrals & Flags', 
           Authorization: `Bearer ${token}`,
         },
         body: JSON.stringify({
-          passId: 'monthly_starter',
+          passId: 'weekly_pass',
           paymentMethod: 'google_pay',
           currencyCode: 'BDT',
           idempotencyKey: idemKey,

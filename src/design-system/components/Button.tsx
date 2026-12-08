@@ -41,7 +41,7 @@ export function Button({
   return (
     <button
       type={type}
-      className={`inline-flex items-center justify-center gap-2 rounded-xl font-semibold whitespace-nowrap transition-all duration-100 active:translate-y-[1px] active:border-b focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2 focus-visible:ring-offset-slate-50 dark:focus-visible:ring-offset-[#080e1a] cursor-pointer disabled:cursor-not-allowed ${VARIANT_CLASSES[variant]} ${SIZE_CLASSES[size]} ${fullWidth ? 'w-full min-w-0 flex-1' : 'shrink-0'} ${className}`}
+      className={`inline-flex items-center justify-center gap-2 rounded-xl font-semibold whitespace-nowrap transition-all duration-100 active:translate-y-[1px] active:border-b focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2 focus-visible:ring-offset-slate-50 dark:focus-visible:ring-offset-[#080e1a] cursor-pointer disabled:cursor-not-allowed ${VARIANT_CLASSES[variant]} ${SIZE_CLASSES[size]} ${fullWidth ? 'w-full min-w-0 shrink-0' : 'shrink-0'} ${className}`}
       {...props}
     >
       {children}

@@ -159,15 +159,27 @@ function Ludo3DPawnSvg({
       </defs>
 
       {isMovable && (
-        <ellipse
-          cx="20"
-          cy="43"
-          rx="15.5"
-          ry="5.8"
-          fill="rgba(250,204,21,0.34)"
-          stroke="#fde047"
-          strokeWidth="2.4"
-        />
+        <>
+          <ellipse
+            cx="20"
+            cy="43"
+            rx="17.5"
+            ry="6.8"
+            fill="rgba(250,204,21,0.22)"
+            stroke="rgba(253,224,71,0.65)"
+            strokeWidth="1.5"
+            className="animate-pulse"
+          />
+          <ellipse
+            cx="20"
+            cy="43"
+            rx="15.2"
+            ry="5.6"
+            fill="rgba(250,204,21,0.38)"
+            stroke="#fde047"
+            strokeWidth="2.4"
+          />
+        </>
       )}
 
       {/* Ground Contact Shadow */}
@@ -519,7 +531,7 @@ function LudoHexBoard({
                   }}
                   className={`absolute pointer-events-auto w-[6.2%] h-[7.8%] min-w-[19px] min-h-[24px] transition-all duration-200 flex items-center justify-center ${
                     isMovable
-                      ? 'cursor-pointer drop-shadow-[0_4px_8px_rgba(250,204,21,0.75)]'
+                      ? 'cursor-pointer drop-shadow-[0_0_10px_rgba(250,204,21,0.9)]'
                       : 'cursor-default'
                   }`}
                 >
@@ -726,7 +738,7 @@ export function LudoBoard({
                   }}
                   className={`absolute pointer-events-auto w-[7.2%] h-[8.8%] min-w-[22px] min-h-[26px] transition-all duration-200 flex items-center justify-center ${
                     isMovable
-                      ? 'cursor-pointer drop-shadow-[0_4px_8px_rgba(250,204,21,0.75)]'
+                      ? 'cursor-pointer drop-shadow-[0_0_10px_rgba(250,204,21,0.9)]'
                       : 'cursor-default'
                   }`}
                 >

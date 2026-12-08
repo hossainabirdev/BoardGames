@@ -519,6 +519,7 @@ export function CarromGameScreen({
             showAimGuide={showAimGuide}
             onTapBaseline={(norm) => {
               if (!isHumanTurn) return;
+              hapticService.tap();
               const legal = findLegalBaselinePosition(
                 gameState.coins,
                 activePlayer.baselineSide,

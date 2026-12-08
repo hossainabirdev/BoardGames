@@ -6,7 +6,7 @@ export const ACHIEVEMENT_CATALOG: readonly AchievementDefinition[] = [
     id: 'general_cloud_pioneer',
     gameId: null,
     title: 'Cloud ID Pioneer',
-    description: 'Create or sign in to a BoardVerse Cloud ID to unlock your 2-day Ad-Free trial.',
+    description: 'Create or sign in to a BoardVerse Cloud ID to unlock Cloud saving, Online Arena & Wallet Free Trial eligibility.',
     requiresHumanOnline: false,
     targetValue: 1,
     sortOrder: 0,

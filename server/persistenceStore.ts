@@ -232,9 +232,6 @@ class PersistenceStore {
         ? COIN_ECONOMY.STARTER_COINS_GUEST
         : COIN_ECONOMY.STARTER_COINS_CLOUD;
       const referralCode = generateReferralCode(userId);
-      const trialUntil = isGuest
-        ? null
-        : now + COIN_ECONOMY.CLOUD_LOGIN_TRIAL_DAYS * 24 * 60 * 60 * 1000;
 
       wallet = {
         userId,
@@ -245,8 +242,8 @@ class PersistenceStore {
         dailyAdClaimsDate: getUtcDateKey(now),
         lastDailyClaimAt: null,
         lastDailyClaimDate: null,
-        adFreeUntil: trialUntil,
-        trialClaimed: !isGuest,
+        adFreeUntil: null,
+        trialClaimed: false,
         referralCode,
         referralCount: 0,
         referredByUserId: null,
@@ -260,7 +257,7 @@ class PersistenceStore {
             balanceAfter: starterAmount,
             description: isGuest
               ? 'Guest welcome starter virtual coins'
-              : 'Welcome bonus + 2-day Ad-Free trial',
+              : 'Cloud account welcome starter virtual coins',
             createdAt: now,
           },
         ],
@@ -404,17 +401,29 @@ class PersistenceStore {
     return true;
   }
 
-  async activateLoginTrialIfEligible(userId: string): Promise<WalletSnapshot> {
+  async claimFreeTrial(userId: string, isGuest: boolean): Promise<WalletSnapshot> {
+    if (isGuest) {
+      throw new WalletMutationError(
+        'CLOUD_ACCOUNT_REQUIRED',
+        'Please sign in with a BoardVerse Cloud account first to claim your Free 2-Day Ad-Free Trial in Wallet.',
+        403,
+      );
+    }
     const db = await this.ensureLoaded();
     const wallet = this.ensureWalletSync(db, userId, false);
     const now = Date.now();
-    if (!wallet.trialClaimed) {
-      wallet.trialClaimed = true;
-      wallet.adFreeUntil =
-        Math.max(now, wallet.adFreeUntil ?? 0) +
-        COIN_ECONOMY.CLOUD_LOGIN_TRIAL_DAYS * 24 * 60 * 60 * 1000;
-      await this.persist();
+    if (wallet.trialClaimed) {
+      throw new WalletMutationError(
+        'TRIAL_ALREADY_CLAIMED',
+        'Your Free 2-Day Ad-Free Trial has already been claimed on this account.',
+        409,
+      );
     }
+    wallet.trialClaimed = true;
+    wallet.adFreeUntil =
+      Math.max(now, wallet.adFreeUntil ?? 0) +
+      COIN_ECONOMY.CLOUD_LOGIN_TRIAL_DAYS * 24 * 60 * 60 * 1000;
+    await this.persist();
     return this.toWalletSnapshot(wallet, now);
   }
 
@@ -682,7 +691,7 @@ class PersistenceStore {
     if (wallet.lastDailyClaimDate === today) {
       throw new WalletMutationError(
         'DAILY_ALREADY_CLAIMED',
-        'Today’s 15-coin daily reward has already been claimed. Come back tomorrow!',
+        `Today’s ${COIN_ECONOMY.DAILY_FREE_REWARD}-coin daily reward has already been claimed. Come back tomorrow!`,
         409,
       );
     }
@@ -892,14 +901,20 @@ class PersistenceStore {
     if (input.isGuest) {
       throw new WalletMutationError(
         'CLOUD_ACCOUNT_REQUIRED',
-        'Please sign in with your BoardVerse account or Google before purchasing a Monthly Pass so your pass & coins save safely.',
+        'Please sign in with your BoardVerse account or Google before purchasing a Pass bundle so your pass & coins save safely.',
         403,
       );
     }
 
-    const pass = PAID_MONTHLY_PASSES.find((p) => p.id === input.passId);
+    const legacyMap: Partial<Record<PaidPassId, PaidPassId>> = {
+      monthly_starter: 'weekly_pass',
+      monthly_pro: 'monthly_pass',
+      season_royal: 'quarterly_pass',
+    };
+    const normalizedPassId = legacyMap[input.passId] ?? input.passId;
+    const pass = PAID_MONTHLY_PASSES.find((p) => p.id === normalizedPassId);
     if (!pass) {
-      throw new WalletMutationError('INVALID_PLAN', 'Unknown Monthly Pass package.', 400);
+      throw new WalletMutationError('INVALID_PLAN', 'Unknown Pass package.', 400);
     }
 
     const cleanIdem = input.idempotencyKey.trim();

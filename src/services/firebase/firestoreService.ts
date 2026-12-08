@@ -60,6 +60,25 @@ const VALID_AVATARS = new Set<AvatarKey>([
   'slate_tiger',
 ]);
 
+const FIRESTORE_AVATAR_FALLBACK: Partial<Record<AvatarKey, AvatarKey>> = {
+  shadow_ninja: 'obsidian_knight',
+  cyber_bot: 'sapphire_rook',
+  astro_voyager: 'violet_falcon',
+  mystic_wizard: 'violet_falcon',
+  arctic_wolf: 'slate_tiger',
+  bamboo_panda: 'emerald_dice',
+  ember_fox: 'crimson_striker',
+  midnight_cat: 'slate_tiger',
+  crimson_samurai: 'crimson_striker',
+  pirate_captain: 'sapphire_rook',
+  sun_pharaoh: 'royal_crown',
+  street_dj: 'violet_falcon',
+  sakura_archer: 'golden_queen',
+  inferno_dragon: 'crimson_striker',
+  forest_owl: 'emerald_dice',
+  golden_chef: 'royal_crown',
+};
+
 // Validation constants synchronized verbatim with firebase-blueprint.json
 const ID_REGEX = /^[a-zA-Z0-9_-]+$/;
 const USERNAME_REGEX = /^[a-z0-9_]+$/;
@@ -207,7 +226,8 @@ function sanitizeUsername(raw: string, uid: string): string {
 }
 
 function sanitizeAvatarKey(raw: AvatarKey): AvatarKey {
-  return VALID_AVATARS.has(raw) ? raw : 'royal_crown';
+  if (VALID_AVATARS.has(raw)) return raw;
+  return FIRESTORE_AVATAR_FALLBACK[raw] ?? 'royal_crown';
 }
 
 function sanitizeCountryCode(raw: string): string {

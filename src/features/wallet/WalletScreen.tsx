@@ -12,7 +12,6 @@ import {
   Globe,
   PlayCircle,
   Receipt,
-  Shield,
   ShieldCheck,
   Smartphone,
   Sparkles,
@@ -40,7 +39,9 @@ import {
   COIN_ECONOMY,
   PAID_MONTHLY_PASSES,
   SUPPORTED_CURRENCIES,
+  detectCountryFromBrowserLocale,
   formatCurrencyPrice,
+  getCountryName,
   getCurrencyForCountry,
   type PaidMonthlyPassPackage,
 } from '../../shared/constants/economy';
@@ -103,8 +104,12 @@ export function WalletScreen({ profile, wallet: externalWallet, onOpenAuth }: Wa
   const [referralInput, setReferralInput] = useState('');
 
   const [paymentConfig, setPaymentConfig] = useState<PaymentGatewayConfig | null>(null);
+  const [detectedLocationCountry, setDetectedLocationCountry] = useState<string>(() =>
+    detectCountryFromBrowserLocale(profile.countryCode),
+  );
+  const [currencyManuallyChosen, setCurrencyManuallyChosen] = useState(false);
   const [selectedCurrency, setSelectedCurrency] = useState<CurrencyCode>(() =>
-    getCurrencyForCountry(profile.countryCode),
+    getCurrencyForCountry(detectCountryFromBrowserLocale(profile.countryCode)),
   );
   const [checkoutPass, setCheckoutPass] = useState<PaidMonthlyPassPackage | null>(null);
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethodKind>('google_pay');
@@ -113,8 +118,17 @@ export function WalletScreen({ profile, wallet: externalWallet, onOpenAuth }: Wa
   const [lastReceipt, setLastReceipt] = useState<MonthlyPassReceipt | null>(null);
 
   useEffect(() => {
-    setSelectedCurrency(getCurrencyForCountry(profile.countryCode));
-  }, [profile.countryCode]);
+    const resolvedCountry =
+      profile.countryCode && profile.countryCode !== 'GLOBAL'
+        ? profile.countryCode
+        : paymentConfig?.detectedCountryCode && paymentConfig.detectedCountryCode !== 'GLOBAL'
+          ? paymentConfig.detectedCountryCode
+          : detectCountryFromBrowserLocale(profile.countryCode);
+    setDetectedLocationCountry(resolvedCountry);
+    if (!currencyManuallyChosen) {
+      setSelectedCurrency(getCurrencyForCountry(resolvedCountry));
+    }
+  }, [profile.countryCode, paymentConfig?.detectedCountryCode, currencyManuallyChosen]);
 
   useEffect(() => {
     if (externalWallet) {
@@ -218,7 +232,7 @@ export function WalletScreen({ profile, wallet: externalWallet, onOpenAuth }: Wa
     if (profile.accountType === 'local_guest') {
       setFeedback({
         type: 'err',
-        text: 'Sign in with your BoardVerse account or Google first so your Monthly Pass & bonus coins save safely.',
+        text: 'Sign in with your BoardVerse account or Google first so your Ad-Free Pass & bonus coins save safely.',
       });
       onOpenAuth();
       return;
@@ -255,7 +269,7 @@ export function WalletScreen({ profile, wallet: externalWallet, onOpenAuth }: Wa
         text: `${res.data.receipt.label} active! ${res.data.receipt.adFreeDays} days Ad-Free & +${res.data.receipt.bonusCoins} coins added (${res.data.receipt.localPriceFormatted}).`,
       });
     } else {
-      setCheckoutError(res.error?.message ?? 'Unable to process Monthly Pass checkout.');
+      setCheckoutError(res.error?.message ?? 'Unable to process Pass checkout.');
     }
   };
 
@@ -280,6 +294,38 @@ export function WalletScreen({ profile, wallet: externalWallet, onOpenAuth }: Wa
       setFeedback({
         type: 'err',
         text: res.error?.message ?? 'Unable to redeem coin pass.',
+      });
+    }
+  };
+
+  const handleClaimFreeTrial = async () => {
+    soundService.playClick();
+    hapticService.tap();
+    if (profile.accountType === 'local_guest') {
+      setFeedback({
+        type: 'err',
+        text: 'Sign in or create a Cloud account first, then click Claim Free 2-Day Trial in Wallet.',
+      });
+      onOpenAuth();
+      return;
+    }
+    setFeedback(null);
+    setBusyAction('trial');
+    await backendAdapter.ensureOnlineSession(profile);
+    const res = await backendAdapter.claimFreeTrial();
+    setBusyAction(null);
+    if (res.ok && res.data) {
+      setWallet(res.data);
+      soundService.playVictory();
+      hapticService.success();
+      setFeedback({
+        type: 'ok',
+        text: `Free ${COIN_ECONOMY.CLOUD_LOGIN_TRIAL_DAYS}-Day Ad-Free Trial activated! Interstitial ads are off, and optional AdMob coin ads remain open if you want extra coins.`,
+      });
+    } else {
+      setFeedback({
+        type: 'err',
+        text: res.error?.message ?? 'Unable to activate Free Trial right now.',
       });
     }
   };
@@ -370,19 +416,29 @@ export function WalletScreen({ profile, wallet: externalWallet, onOpenAuth }: Wa
               <div>
                 <p className="font-bold">Ad-Free Pass Active</p>
                 <p className="opacity-85 tabular-nums">
-                  Valid until {new Date(wallet.adFreeUntil).toLocaleDateString()}
+                  Valid until {new Date(wallet.adFreeUntil).toLocaleDateString()} · Rewarded ads optional
                 </p>
               </div>
             </div>
           ) : profile.accountType === 'local_guest' ? (
             <Button variant="primary" size="md" onClick={onOpenAuth}>
               <Sparkles size={15} />
-              Sign In for Free 2-Day Ad-Free Trial
+              Sign In for Free 2-Day Trial
+            </Button>
+          ) : !wallet.trialClaimed ? (
+            <Button
+              variant="gold"
+              size="md"
+              disabled={busyAction === 'trial'}
+              onClick={() => void handleClaimFreeTrial()}
+            >
+              <Sparkles size={15} />
+              {busyAction === 'trial' ? 'Activating Trial...' : 'Claim Free 2-Day Trial'}
             </Button>
           ) : (
             <div className="text-xs text-slate-500 dark:text-slate-400 text-left lg:text-right">
               <p className="font-semibold text-slate-700 dark:text-slate-200">Standard Ad-Supported</p>
-              <p>Upgrade below to remove all ads + claim bonus coins</p>
+              <p>Upgrade below to remove match ads + earn bonus coins</p>
             </div>
           )}
         </div>
@@ -425,28 +481,203 @@ export function WalletScreen({ profile, wallet: externalWallet, onOpenAuth }: Wa
         </section>
       )}
 
-      {/* 2. Monthly Pass & Coin Bundles (Starting at $2.00 USD) */}
+      {/* 2. Daily Reward & Watch Ad (Top Quick-Earn Row before Packages) */}
+      <section className="space-y-3">
+        <h2 className="text-base sm:text-lg font-bold text-slate-900 dark:text-slate-100">
+          Daily Reward &amp; Watch Ad
+        </h2>
+
+        <div className="grid grid-cols-2 gap-2.5 sm:gap-4">
+          <div className="p-3.5 sm:p-5 rounded-2xl bg-white dark:bg-[#11192a] border border-slate-200 dark:border-slate-800 game-card flex flex-col justify-between gap-3">
+            <div className="flex items-start gap-2.5 sm:gap-3">
+              <CraftGiftChestEmblem size={36} className="shrink-0 drop-shadow-xs sm:w-[42px] sm:h-[42px]" />
+              <div className="min-w-0">
+                <h3 className="text-sm sm:text-base font-bold leading-tight">
+                  Daily Bonus (+{COIN_ECONOMY.DAILY_FREE_REWARD})
+                </h3>
+                <p className="mt-0.5 text-[11px] sm:text-xs text-slate-600 dark:text-slate-400 leading-snug">
+                  Claim {COIN_ECONOMY.DAILY_FREE_REWARD} free coins every 24h.
+                </p>
+              </div>
+            </div>
+            <Button
+              variant="primary"
+              size="sm"
+              fullWidth
+              disabled={!wallet.canClaimDaily || busyAction === 'daily'}
+              onClick={() => void handleClaimDaily()}
+            >
+              <Gift size={14} />
+              {busyAction === 'daily'
+                ? 'Claiming...'
+                : wallet.canClaimDaily
+                  ? `Claim +${COIN_ECONOMY.DAILY_FREE_REWARD}`
+                  : 'Claimed Today'}
+            </Button>
+          </div>
+
+          <div className="p-3.5 sm:p-5 rounded-2xl bg-white dark:bg-[#11192a] border border-slate-200 dark:border-slate-800 game-card flex flex-col justify-between gap-3">
+            <div className="flex items-start justify-between gap-1.5">
+              <div className="flex items-start gap-2.5 sm:gap-3 min-w-0">
+                <CraftAdReelEmblem size={36} className="shrink-0 drop-shadow-xs sm:w-[42px] sm:h-[42px]" />
+                <div className="min-w-0">
+                  <h3 className="text-sm sm:text-base font-bold leading-tight">
+                    Watch Ad (+{COIN_ECONOMY.REWARDED_AD_COINS})
+                  </h3>
+                  <p className="mt-0.5 text-[11px] sm:text-xs text-slate-600 dark:text-slate-400 leading-snug">
+                    {isAdFreeActive
+                      ? `Optional ${adDurationSec}s ad for +${COIN_ECONOMY.REWARDED_AD_COINS} coins.`
+                      : `Full ${adDurationSec}s ad for ${COIN_ECONOMY.REWARDED_AD_COINS} coins.`}
+                  </p>
+                </div>
+              </div>
+              <span className="text-[11px] sm:text-xs font-mono font-bold text-slate-600 dark:text-slate-300 tabular-nums shrink-0">
+                {wallet.dailyAdClaimsUsed}/{adLimit}
+              </span>
+            </div>
+            <Button
+              variant="gold"
+              size="sm"
+              fullWidth
+              disabled={wallet.dailyAdClaimsUsed >= adLimit}
+              onClick={() => {
+                soundService.playClick();
+                hapticService.tap();
+                setAdModalOpen(true);
+              }}
+            >
+              <PlayCircle size={14} />
+              {wallet.dailyAdClaimsUsed >= adLimit
+                ? `Cap (${adLimit}/${adLimit})`
+                : `Watch (+${COIN_ECONOMY.REWARDED_AD_COINS})`}
+            </Button>
+          </div>
+        </div>
+      </section>
+
+      {/* 3. Ad-Free Subscription Packages (7d, 15d, 1m, 3m) */}
+      <section className="space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 className="text-base sm:text-lg font-bold text-slate-900 dark:text-slate-100">
+              Ad-Free Subscription Packages
+            </h2>
+            <p className="text-xs text-slate-600 dark:text-slate-400">
+              7 Days, 15 Days, 1 Month &amp; 3 Months plans using earned coins · Optional rewarded AdMob ads stay available if you want extra coins.
+            </p>
+          </div>
+          {!wallet.trialClaimed && (
+            <Button
+              variant="secondary"
+              size="sm"
+              disabled={busyAction === 'trial'}
+              onClick={() => {
+                if (profile.accountType === 'local_guest') {
+                  onOpenAuth();
+                } else {
+                  void handleClaimFreeTrial();
+                }
+              }}
+            >
+              <Sparkles size={14} className="text-amber-500" />
+              {profile.accountType === 'local_guest'
+                ? 'Sign In for Free 2-Day Trial'
+                : busyAction === 'trial'
+                  ? 'Activating Trial...'
+                  : 'Claim Free 2-Day Trial'}
+            </Button>
+          )}
+        </div>
+
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-3">
+          {AD_FREE_PLANS.map((plan) => {
+            const affordable = (wallet.authoritativeBalance ?? 0) >= plan.coinCost;
+            const isPopular = plan.id === '30d';
+            return (
+              <div
+                key={plan.id}
+                className="p-3 sm:p-3.5 rounded-xl bg-white dark:bg-[#11192a] border border-slate-200 dark:border-slate-800 game-card flex flex-col justify-between gap-2.5"
+              >
+                <div className="space-y-1">
+                  <div className="flex items-center justify-between gap-1.5">
+                    <span
+                      className={`w-7 h-7 rounded-lg flex items-center justify-center shrink-0 ${
+                        plan.id === '90d'
+                          ? 'bg-amber-500/15 text-amber-600 dark:text-amber-400'
+                          : isPopular
+                            ? 'bg-blue-500/15 text-blue-600 dark:text-blue-400'
+                            : 'bg-slate-500/10 text-slate-700 dark:text-slate-300'
+                      }`}
+                    >
+                      <Zap size={14} />
+                    </span>
+                    <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 whitespace-nowrap">
+                      {plan.badgeText}
+                    </span>
+                  </div>
+                  <h3 className="text-sm font-bold leading-tight text-slate-900 dark:text-slate-100">
+                    {plan.label}
+                  </h3>
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400 leading-snug">
+                    {plan.durationDays} days ad-free
+                  </p>
+                </div>
+
+                <div className="pt-2 border-t border-slate-100 dark:border-slate-800 space-y-2">
+                  <p className="text-sm sm:text-base font-extrabold tabular-nums text-amber-600 dark:text-amber-400">
+                    {plan.coinCost.toLocaleString()} Coins
+                  </p>
+                  <Button
+                    variant={isPopular ? 'primary' : 'secondary'}
+                    size="sm"
+                    fullWidth
+                    disabled={!affordable || busyAction === plan.id}
+                    onClick={() => void handleSubscribeCoins(plan.id)}
+                  >
+                    {busyAction === plan.id
+                      ? 'Activating...'
+                      : isAdFreeActive
+                        ? `Extend +${plan.durationDays}d`
+                        : affordable
+                          ? 'Redeem'
+                          : `Need ${plan.coinCost}`}
+                  </Button>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      </section>
+
+      {/* 4. Pass & Coin Bundles (Weekly, 15 Days, Monthly, Quarterly) */}
       <section className="space-y-3.5">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div className="flex items-center gap-3">
             <CraftCrownCrest size={36} className="shrink-0" />
             <div>
               <h2 className="text-base sm:text-lg font-bold text-slate-900 dark:text-slate-100">
-                Monthly Pass &amp; Coin Bundles
+                Pass &amp; Coin Bundles
               </h2>
               <p className="text-xs text-slate-600 dark:text-slate-400">
-                Ad-free gameplay plus bonus coins starting at $2.00 USD · Pay in your local currency.
+                Weekly, 15 Days, Monthly &amp; Quarterly passes auto-priced in{' '}
+                <span className="font-semibold text-slate-800 dark:text-slate-200">
+                  {selectedCurrency}
+                </span>{' '}
+                for {getCountryName(detectedLocationCountry)} · Starts at $2.00 USD.
               </p>
             </div>
           </div>
 
           <label className="inline-flex items-center gap-2 text-xs text-slate-600 dark:text-slate-300 shrink-0">
             <Globe size={14} className="text-slate-500" />
-            <span className="font-medium">Currency</span>
+            <span className="font-medium">Location Currency</span>
             <select
               aria-label="Select billing currency"
               value={selectedCurrency}
-              onChange={(e) => setSelectedCurrency(e.target.value as CurrencyCode)}
+              onChange={(e) => {
+                setCurrencyManuallyChosen(true);
+                setSelectedCurrency(e.target.value as CurrencyCode);
+              }}
               className="min-h-[38px] px-2.5 rounded-xl bg-white dark:bg-[#11192a] border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-500"
             >
               {SUPPORTED_CURRENCIES.map((cur) => (
@@ -458,27 +689,27 @@ export function WalletScreen({ profile, wallet: externalWallet, onOpenAuth }: Wa
           </label>
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-3.5">
           {PAID_MONTHLY_PASSES.map((pass) => {
             const localized = formatCurrencyPrice(pass.usdPrice, selectedCurrency);
-            const isFeatured = pass.id === 'monthly_pro';
+            const isFeatured = pass.id === 'monthly_pass';
             return (
               <div
                 key={pass.id}
-                className={`p-5 rounded-2xl bg-white dark:bg-[#11192a] border game-card flex flex-col justify-between gap-4 ${
+                className={`p-3.5 sm:p-4 rounded-2xl bg-white dark:bg-[#11192a] border game-card flex flex-col justify-between gap-3 ${
                   isFeatured
                     ? 'border-blue-500/75 ring-1 ring-blue-500/20'
                     : 'border-slate-200 dark:border-slate-800'
                 }`}
               >
-                <div className="space-y-3">
-                  <div className="flex items-center justify-between gap-2">
-                    <h3 className="text-base font-bold text-slate-900 dark:text-slate-100">
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between gap-1.5">
+                    <h3 className="text-sm sm:text-base font-bold text-slate-900 dark:text-slate-100 leading-tight">
                       {pass.label}
                     </h3>
                     {pass.badgeText && (
                       <span
-                        className={`text-[11px] font-bold uppercase tracking-wider whitespace-nowrap ${
+                        className={`text-[10px] font-bold uppercase tracking-wider whitespace-nowrap ${
                           isFeatured
                             ? 'text-blue-600 dark:text-blue-400'
                             : 'text-amber-600 dark:text-amber-400'
@@ -490,25 +721,25 @@ export function WalletScreen({ profile, wallet: externalWallet, onOpenAuth }: Wa
                   </div>
 
                   <div>
-                    <p className="text-2xl font-extrabold tabular-nums text-slate-900 dark:text-slate-100">
+                    <p className="text-lg sm:text-xl font-extrabold tabular-nums text-slate-900 dark:text-slate-100">
                       {localized.formatted}
                     </p>
                     {selectedCurrency !== 'USD' && (
                       <p className="text-[11px] text-slate-500 dark:text-slate-400 tabular-nums">
-                        Base price ${pass.usdPrice.toFixed(2)} USD
+                        Base ${pass.usdPrice.toFixed(2)} USD
                       </p>
                     )}
                   </div>
 
-                  <ul className="space-y-1.5 text-xs text-slate-700 dark:text-slate-300">
-                    <li className="flex items-center gap-2">
-                      <Check size={14} className="text-emerald-500 shrink-0" />
-                      <span>{pass.durationDays} days 100% Ad-Free everywhere</span>
+                  <ul className="space-y-1 text-[11px] sm:text-xs text-slate-700 dark:text-slate-300">
+                    <li className="flex items-center gap-1.5">
+                      <Check size={13} className="text-emerald-500 shrink-0" />
+                      <span>{pass.durationDays}d Ad-Free</span>
                     </li>
-                    <li className="flex items-center gap-2">
-                      <Coins size={14} className="text-amber-500 shrink-0" />
+                    <li className="flex items-center gap-1.5">
+                      <Coins size={13} className="text-amber-500 shrink-0" />
                       <span className="font-semibold tabular-nums">
-                        +{pass.bonusCoins.toLocaleString()} Bonus Coins included
+                        +{pass.bonusCoins.toLocaleString()} Coins
                       </span>
                     </li>
                   </ul>
@@ -516,13 +747,13 @@ export function WalletScreen({ profile, wallet: externalWallet, onOpenAuth }: Wa
 
                 <Button
                   variant={isFeatured ? 'primary' : 'gold'}
-                  size="md"
+                  size="sm"
                   fullWidth
                   onClick={() => handleOpenPassCheckout(pass)}
                 >
                   {isAdFreeActive
-                    ? `Extend +${pass.durationDays}d Pass`
-                    : `Get Pass (${localized.currency.symbol}${localized.currency.decimals === 0 ? localized.amount.toLocaleString() : localized.amount.toFixed(localized.currency.decimals)})`}
+                    ? `Extend +${pass.durationDays}d`
+                    : `Get (${localized.currency.symbol}${localized.currency.decimals === 0 ? localized.amount.toLocaleString() : localized.amount.toFixed(localized.currency.decimals)})`}
                 </Button>
               </div>
             );
@@ -535,13 +766,18 @@ export function WalletScreen({ profile, wallet: externalWallet, onOpenAuth }: Wa
           <span aria-hidden="true">·</span>
           <span>Debit &amp; Credit Cards (Visa / Mastercard / Amex)</span>
           <span aria-hidden="true">·</span>
-          <span>International Bank</span>
+          <span>Local &amp; International Bank</span>
+          <span aria-hidden="true">·</span>
+          <span>
+            {paymentConfig?.merchantPayoutSummary ??
+              'Merchant payouts via Payoneer or Direct Bank Transfer'}
+          </span>
           {paymentConfig && (
             <>
               <span aria-hidden="true">·</span>
               <span>
                 {paymentConfig.billingMode === 'live_gateway'
-                  ? 'Live Billing Active'
+                  ? `Live Billing (${paymentConfig.billingProvider?.toUpperCase() ?? 'GATEWAY'})`
                   : 'Sandbox Checkout Preview'}
               </span>
             </>
@@ -549,99 +785,31 @@ export function WalletScreen({ profile, wallet: externalWallet, onOpenAuth }: Wa
         </p>
       </section>
 
-      {/* 3. Earn Free Coins (Daily + AdMob 10/day + Friends) */}
+      {/* 5. Invite Friends & Referral Rewards */}
       <section className="space-y-3">
-        <h2 className="text-base sm:text-lg font-bold text-slate-900 dark:text-slate-100">
-          Earn Free Coins
-        </h2>
-
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-          <div className="p-5 rounded-2xl bg-white dark:bg-[#11192a] border border-slate-200 dark:border-slate-800 game-card flex flex-col justify-between gap-4">
-            <div className="flex items-start gap-3">
-              <CraftGiftChestEmblem size={42} className="shrink-0 drop-shadow-xs" />
-              <div>
+        <div className="p-4 sm:p-5 rounded-2xl bg-white dark:bg-[#11192a] border border-slate-200 dark:border-slate-800 game-card flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div className="flex items-start gap-3">
+            <CraftFriendsEmblem size={42} className="shrink-0 drop-shadow-xs" />
+            <div>
+              <div className="flex items-center gap-2.5 flex-wrap">
                 <h3 className="text-base font-bold">
-                  Daily Bonus (+{COIN_ECONOMY.DAILY_FREE_REWARD})
+                  Invite Friends (+{COIN_ECONOMY.REFERRAL_SHARE_REWARD})
                 </h3>
-                <p className="mt-0.5 text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
-                  Claim {COIN_ECONOMY.DAILY_FREE_REWARD} free coins once every 24 hours.
-                </p>
+                <span className="text-xs font-mono font-bold text-emerald-600 dark:text-emerald-400 tabular-nums">
+                  {wallet.referralCount} joined
+                </span>
               </div>
+              <p className="mt-0.5 text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
+                Earn {COIN_ECONOMY.REFERRAL_SHARE_REWARD} coins per friend who joins &amp; plays.
+              </p>
             </div>
-            <Button
-              variant="primary"
-              fullWidth
-              disabled={!wallet.canClaimDaily || busyAction === 'daily'}
-              onClick={() => void handleClaimDaily()}
-            >
-              <Gift size={15} />
-              {busyAction === 'daily'
-                ? 'Claiming...'
-                : wallet.canClaimDaily
-                  ? `Claim +${COIN_ECONOMY.DAILY_FREE_REWARD} Coins`
-                  : 'Claimed Today'}
-            </Button>
           </div>
-
-          <div className="p-5 rounded-2xl bg-white dark:bg-[#11192a] border border-slate-200 dark:border-slate-800 game-card flex flex-col justify-between gap-4">
-            <div className="flex items-start justify-between gap-2">
-              <div className="flex items-start gap-3">
-                <CraftAdReelEmblem size={42} className="shrink-0 drop-shadow-xs" />
-                <div>
-                  <h3 className="text-base font-bold">
-                    AdMob Video (+{COIN_ECONOMY.REWARDED_AD_COINS})
-                  </h3>
-                  <p className="mt-0.5 text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
-                    Watch full {adDurationSec}s ad to earn {COIN_ECONOMY.REWARDED_AD_COINS} coins. Up to {adLimit}/day.
-                  </p>
-                </div>
-              </div>
-              <span className="text-xs font-mono font-bold text-slate-600 dark:text-slate-300 tabular-nums shrink-0">
-                {wallet.dailyAdClaimsUsed}/{adLimit}
-              </span>
-            </div>
-            <Button
-              variant="gold"
-              fullWidth
-              disabled={wallet.dailyAdClaimsUsed >= adLimit}
-              onClick={() => {
-                soundService.playClick();
-                hapticService.tap();
-                setAdModalOpen(true);
-              }}
-            >
-              <PlayCircle size={15} />
-              {wallet.dailyAdClaimsUsed >= adLimit
-                ? `Daily Cap (${adLimit}/${adLimit})`
-                : `Watch Ad (+${COIN_ECONOMY.REWARDED_AD_COINS} Coins)`}
-            </Button>
-          </div>
-
-          <div className="p-5 rounded-2xl bg-white dark:bg-[#11192a] border border-slate-200 dark:border-slate-800 game-card flex flex-col justify-between gap-4">
-            <div className="flex items-start justify-between gap-2">
-              <div className="flex items-start gap-3">
-                <CraftFriendsEmblem size={42} className="shrink-0 drop-shadow-xs" />
-                <div>
-                  <h3 className="text-base font-bold">
-                    Invite (+{COIN_ECONOMY.REFERRAL_SHARE_REWARD})
-                  </h3>
-                  <p className="mt-0.5 text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
-                    Earn {COIN_ECONOMY.REFERRAL_SHARE_REWARD} coins per friend who joins &amp; plays.
-                  </p>
-                </div>
-              </div>
-              <span className="text-xs font-mono font-bold text-emerald-600 dark:text-emerald-400 tabular-nums shrink-0">
-                {wallet.referralCount} joined
-              </span>
-            </div>
-            <Button variant="secondary" fullWidth onClick={() => void handleShareOrCopyLink()}>
-              {copiedShare ? <Check size={15} className="text-emerald-500" /> : <Copy size={15} />}
-              {copiedShare ? 'Invite Link Copied' : 'Share Invite Link'}
-            </Button>
-          </div>
+          <Button variant="secondary" size="sm" onClick={() => void handleShareOrCopyLink()}>
+            {copiedShare ? <Check size={15} className="text-emerald-500" /> : <Copy size={15} />}
+            {copiedShare ? 'Invite Link Copied' : 'Share Invite Link'}
+          </Button>
         </div>
 
-        {/* Referral Link & Code Redemption Strip */}
         <div className="p-4 sm:p-5 rounded-2xl bg-white dark:bg-[#11192a] border border-slate-200 dark:border-slate-800 grid grid-cols-1 lg:grid-cols-2 gap-3.5 items-center">
           <div className="flex items-center gap-2">
             <input
@@ -684,98 +852,6 @@ export function WalletScreen({ profile, wallet: externalWallet, onOpenAuth }: Wa
             </Button>
           </form>
         </div>
-      </section>
-
-      {/* 4. Redeem Earned Coins for Ad-Free */}
-      <section className="space-y-3">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div>
-            <h2 className="text-base sm:text-lg font-bold text-slate-900 dark:text-slate-100">
-              Redeem Coins for Ad-Free Days
-            </h2>
-            <p className="text-xs text-slate-600 dark:text-slate-400">
-              Prefer spending free earned coins? Unlock ad-free time without any payment.
-            </p>
-          </div>
-          {!wallet.trialClaimed && profile.accountType === 'local_guest' && (
-            <Button variant="secondary" size="sm" onClick={onOpenAuth}>
-              Claim Free 2-Day Trial
-            </Button>
-          )}
-        </div>
-
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-          {AD_FREE_PLANS.map((plan) => {
-            const affordable = (wallet.authoritativeBalance ?? 0) >= plan.coinCost;
-            const isPopular = plan.id === '30d';
-            return (
-              <div
-                key={plan.id}
-                className="p-5 rounded-2xl bg-white dark:bg-[#11192a] border border-slate-200 dark:border-slate-800 game-card flex flex-col justify-between gap-4"
-              >
-                <div className="space-y-2">
-                  <div className="flex items-center justify-between gap-2">
-                    <span
-                      className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${
-                        plan.id === '90d'
-                          ? 'bg-amber-500/15 text-amber-600 dark:text-amber-400'
-                          : isPopular
-                            ? 'bg-blue-500/15 text-blue-600 dark:text-blue-400'
-                            : 'bg-slate-500/10 text-slate-700 dark:text-slate-300'
-                      }`}
-                    >
-                      <Zap size={17} />
-                    </span>
-                    <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 whitespace-nowrap">
-                      {plan.badgeText}
-                    </span>
-                  </div>
-                  <h3 className="text-base font-bold">{plan.label}</h3>
-                  <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
-                    {plan.description}
-                  </p>
-                </div>
-
-                <div className="pt-3 border-t border-slate-100 dark:border-slate-800 space-y-2.5">
-                  <p className="text-lg font-extrabold tabular-nums text-amber-600 dark:text-amber-400">
-                    {plan.coinCost.toLocaleString()} Coins
-                  </p>
-                  <Button
-                    variant={isPopular ? 'primary' : 'secondary'}
-                    size="sm"
-                    fullWidth
-                    disabled={!affordable || busyAction === plan.id}
-                    onClick={() => void handleSubscribeCoins(plan.id)}
-                  >
-                    {busyAction === plan.id
-                      ? 'Activating...'
-                      : isAdFreeActive
-                        ? `Extend +${plan.durationDays}d`
-                        : affordable
-                          ? `Redeem ${plan.label}`
-                          : `Need ${plan.coinCost} Coins`}
-                  </Button>
-                </div>
-              </div>
-            );
-          })}
-        </div>
-      </section>
-
-      {/* 5. Economy Rules & Transaction Ledger */}
-      <section className="p-4 rounded-2xl bg-slate-100/80 dark:bg-[#11192a]/60 border border-slate-200 dark:border-slate-800 flex items-start gap-3 text-xs text-slate-600 dark:text-slate-400">
-        <span className="w-8 h-8 rounded-lg bg-blue-500/12 text-blue-600 dark:text-blue-400 flex items-center justify-center shrink-0">
-          <Shield size={16} />
-        </span>
-        <p className="leading-relaxed">
-          <strong>Coin Economy:</strong> Online Quick Match entry is{' '}
-          <strong>{COIN_ECONOMY.ONLINE_MATCH_ENTRY_FEE} coins</strong> (pays{' '}
-          <strong>+{COIN_ECONOMY.ONLINE_MATCH_WIN_PAYOUT}</strong> on win, refunded on cancel) · Offline vs AI win awards{' '}
-          <strong>+5 to +30 coins</strong> (Easy +5 · Medium +10 · Hard +18 · Expert +30) · Private Friend Rooms are{' '}
-          <strong>free</strong> · Display Name edit costs{' '}
-          <strong>{COIN_ECONOMY.DISPLAY_NAME_CHANGE_COST} coins</strong> &amp; Username costs{' '}
-          <strong>{COIN_ECONOMY.USERNAME_CHANGE_COST} coins</strong> (1/yr).
-        </p>
       </section>
 
       <section className="space-y-3">
@@ -841,14 +917,14 @@ export function WalletScreen({ profile, wallet: externalWallet, onOpenAuth }: Wa
         onCancel={() => setAdModalOpen(false)}
       />
 
-      {/* Monthly Pass Checkout Modal */}
+      {/* Pass & Coin Checkout Modal */}
       <Modal
         isOpen={Boolean(checkoutPass)}
         onClose={() => {
           if (busyAction?.startsWith('checkout_')) return;
           setCheckoutPass(null);
         }}
-        title={checkoutPass ? checkoutPass.label : 'Monthly Pass Checkout'}
+        title={checkoutPass ? checkoutPass.label : 'Pass & Coin Checkout'}
         subtitle={
           checkoutPass
             ? `${checkoutPass.durationDays} Days Ad-Free + ${checkoutPass.bonusCoins.toLocaleString()} Bonus Coins`
@@ -876,7 +952,10 @@ export function WalletScreen({ profile, wallet: externalWallet, onOpenAuth }: Wa
               <select
                 aria-label="Change checkout currency"
                 value={selectedCurrency}
-                onChange={(e) => setSelectedCurrency(e.target.value as CurrencyCode)}
+                onChange={(e) => {
+                  setCurrencyManuallyChosen(true);
+                  setSelectedCurrency(e.target.value as CurrencyCode);
+                }}
                 className="min-h-[38px] px-2.5 rounded-xl bg-white dark:bg-[#11192a] border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-900 dark:text-slate-100"
               >
                 {SUPPORTED_CURRENCIES.map((cur) => (
@@ -944,13 +1023,13 @@ export function WalletScreen({ profile, wallet: externalWallet, onOpenAuth }: Wa
               </div>
             </div>
 
-            {/* Honest Gateway Notice */}
+            {/* Honest Gateway & Settlement Notice */}
             <div className="p-3.5 rounded-xl bg-slate-100/90 dark:bg-slate-900/80 border border-slate-200 dark:border-slate-800 flex items-start gap-2.5 text-xs text-slate-600 dark:text-slate-400">
               <ShieldCheck size={16} className="text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5" />
               <p className="leading-relaxed">
                 {paymentConfig?.billingMode === 'live_gateway'
-                  ? 'Encrypted gateway checkout active. Card & Google Pay details stay strictly inside your payment provider.'
-                  : 'Sandbox Checkout Preview: activates your Monthly Pass & bonus coins for testing without collecting raw card details.'}
+                  ? `Encrypted ${paymentConfig.billingProvider?.toUpperCase() ?? 'gateway'} checkout active in your local currency (${selectedCurrency}). ${paymentConfig.merchantPayoutSummary ?? 'Merchant settlements route to Payoneer or Bank.'}`
+                  : `Sandbox Checkout Preview in local currency (${selectedCurrency}). Connect Stripe, Paddle, or Lemon Squeezy in .env to collect live local payments with automatic Payoneer or Bank payouts.`}
               </p>
             </div>
 

@@ -65,6 +65,7 @@ export default function App() {
   const [inviteRoomCode, setInviteRoomCode] = useState<string | null>(null);
   const [pendingReferralCode, setPendingReferralCode] = useState<string | null>(null);
   const [preselectedOnlineGame, setPreselectedOnlineGame] = useState<GameId | undefined>(undefined);
+  const [onlineInitialTab, setOnlineInitialTab] = useState<'matchmaking' | 'leaderboard'>('matchmaking');
   const [selectedGameForMode, setSelectedGameForMode] = useState<GameId | null>(null);
 
   const [pendingLaunch, setPendingLaunch] = useState<PendingMatchEntry | null>(null);
@@ -460,6 +461,9 @@ export default function App() {
       coinsEarned: computedCoinsEarned,
     });
 
+    let latestCoinsBalance =
+      backendAdapter.getCachedWallet()?.authoritativeBalance ?? wallet?.authoritativeBalance ?? 0;
+
     if (profile) {
       if (input.mode === 'offline_ai' && isWin) {
         const diff = input.aiDifficulty ?? 'medium';
@@ -473,6 +477,9 @@ export default function App() {
               diff,
             );
             claimedOnline = claimRes.ok;
+            if (claimRes.ok && claimRes.data) {
+              latestCoinsBalance = claimRes.data.authoritativeBalance ?? latestCoinsBalance;
+            }
           }
         }
         if (!claimedOnline) {
@@ -487,7 +494,8 @@ export default function App() {
           );
         }
       } else if (input.mode === 'online_quick') {
-        void backendAdapter.getAuthoritativeWallet();
+        const freshWallet = await backendAdapter.getAuthoritativeWallet();
+        latestCoinsBalance = freshWallet.authoritativeBalance ?? latestCoinsBalance;
       }
     }
 
@@ -500,7 +508,12 @@ export default function App() {
 
       const isOnlineMatch =
         input.mode === 'online_quick' || input.mode === 'online_private';
-      const unlockStorageKey = `bv_lb_unlocked_${profile.playerId}`;
+      const activeSession = backendAdapter.getSessionUser();
+      const unlockScope =
+        activeSession && !activeSession.isGuest
+          ? activeSession.userId
+          : profile.email?.trim().toLowerCase() || profile.playerId;
+      const unlockStorageKey = `bv_lb_unlocked_${unlockScope}`;
       const wasUnlocked =
         typeof window !== 'undefined' &&
         window.localStorage?.getItem(unlockStorageKey) === '1';
@@ -519,7 +532,7 @@ export default function App() {
           .syncLeaderboardProfile(
             profile,
             latestStats,
-            wallet?.authoritativeBalance ?? 0,
+            latestCoinsBalance,
             { forceFirstOnlineSync: isOnlineMatch && !wasUnlocked },
           )
           .catch(() => {
@@ -766,6 +779,9 @@ export default function App() {
         activeNav={activeNav}
         onNavigate={(dest) => {
           soundService.playClick();
+          if (dest === 'online') {
+            setOnlineInitialTab('matchmaking');
+          }
           setActiveNav(dest);
         }}
         profile={profile}
@@ -815,7 +831,16 @@ export default function App() {
                 achievements={achievements}
                 pendingSyncCount={syncStatus.pendingCount}
                 onSelectGame={(gameId) => setSelectedGameForMode(gameId)}
-                onNavigate={(dest) => setActiveNav(dest)}
+                onNavigate={(dest) => {
+                  if (dest === 'online') {
+                    setOnlineInitialTab('matchmaking');
+                  }
+                  setActiveNav(dest);
+                }}
+                onOpenLeaderboard={() => {
+                  setOnlineInitialTab('leaderboard');
+                  setActiveNav('online');
+                }}
                 onClaimDaily={async () => {
                   await backendAdapter.ensureOnlineSession(profile);
                   const res = await backendAdapter.claimDailyReward();
@@ -835,6 +860,7 @@ export default function App() {
               <OnlineHubScreen
                 profile={profile}
                 initialGameId={preselectedOnlineGame}
+                initialSectionTab={onlineInitialTab}
                 onEnterRoom={handleEnterOnlineRoom}
                 onOpenAuth={() => setAuthModalOpen(true)}
                 onPlayOffline={() => setActiveNav('home')}
@@ -895,6 +921,7 @@ export default function App() {
         onOpenOnline={(gameId) => {
           setSelectedGameForMode(null);
           setPreselectedOnlineGame(gameId);
+          setOnlineInitialTab('matchmaking');
           setActiveNav('online');
         }}
         onOpenPrivateRoom={(gameId) => {

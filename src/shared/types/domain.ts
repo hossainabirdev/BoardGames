@@ -71,7 +71,23 @@ export type AvatarKey =
   | 'sapphire_rook'
   | 'golden_queen'
   | 'violet_falcon'
-  | 'slate_tiger';
+  | 'slate_tiger'
+  | 'shadow_ninja'
+  | 'cyber_bot'
+  | 'astro_voyager'
+  | 'mystic_wizard'
+  | 'arctic_wolf'
+  | 'bamboo_panda'
+  | 'ember_fox'
+  | 'midnight_cat'
+  | 'crimson_samurai'
+  | 'pirate_captain'
+  | 'sun_pharaoh'
+  | 'street_dj'
+  | 'sakura_archer'
+  | 'inferno_dragon'
+  | 'forest_owl'
+  | 'golden_chef';
 
 export interface PlayerProfile {
   playerId: string;
@@ -167,13 +183,21 @@ export interface CoinTransaction {
   createdAt: number;
 }
 
-export type AdFreePlanId = '7d' | '30d' | '90d';
-export type PaidPassId = 'monthly_starter' | 'monthly_pro' | 'season_royal';
+export type AdFreePlanId = '7d' | '15d' | '30d' | '90d';
+export type PaidPassId =
+  | 'weekly_pass'
+  | 'biweekly_pass'
+  | 'monthly_pass'
+  | 'quarterly_pass'
+  | 'monthly_starter'
+  | 'monthly_pro'
+  | 'season_royal';
 export type PaymentMethodKind = 'google_pay' | 'card' | 'international_bank';
 export type CurrencyCode =
   | 'USD'
   | 'BDT'
   | 'INR'
+  | 'PKR'
   | 'EUR'
   | 'GBP'
   | 'SAR'
@@ -183,7 +207,10 @@ export type CurrencyCode =
   | 'MYR'
   | 'SGD'
   | 'IDR'
-  | 'JPY';
+  | 'JPY'
+  | 'BRL'
+  | 'TRY'
+  | 'NGN';
 
 export interface WalletSnapshot {
   isConnectedToAuthority: boolean;

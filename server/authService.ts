@@ -23,6 +23,22 @@ const VALID_AVATARS = new Set<AvatarKey>([
   'golden_queen',
   'violet_falcon',
   'slate_tiger',
+  'shadow_ninja',
+  'cyber_bot',
+  'astro_voyager',
+  'mystic_wizard',
+  'arctic_wolf',
+  'bamboo_panda',
+  'ember_fox',
+  'midnight_cat',
+  'crimson_samurai',
+  'pirate_captain',
+  'sun_pharaoh',
+  'street_dj',
+  'sakura_archer',
+  'inferno_dragon',
+  'forest_owl',
+  'golden_chef',
 ]);
 
 export interface AuthenticatedSession {
@@ -278,7 +294,7 @@ export async function loginCloudAccount(input: {
     throw new AuthError('INVALID_CREDENTIALS', 'Invalid email or password.', 401);
   }
 
-  const wallet = await persistenceStore.activateLoginTrialIfEligible(account.userId);
+  const wallet = await persistenceStore.getWalletSnapshot(account.userId, false);
   const now = Date.now();
   const session: AuthenticatedSession = {
     userId: account.userId,
@@ -433,7 +449,7 @@ export async function confirmPasswordReset(input: {
     throw new AuthError('ACCOUNT_NOT_FOUND', 'Account could not be updated.', 404);
   }
 
-  const wallet = await persistenceStore.activateLoginTrialIfEligible(account.userId);
+  const wallet = await persistenceStore.getWalletSnapshot(account.userId, false);
   const now = Date.now();
   const session: AuthenticatedSession = {
     userId: account.userId,
@@ -472,7 +488,7 @@ export async function loginOrRegisterVerifiedGoogleUser(input: {
   const now = Date.now();
 
   if (existing) {
-    const wallet = await persistenceStore.activateLoginTrialIfEligible(existing.userId);
+    const wallet = await persistenceStore.getWalletSnapshot(existing.userId, false);
     const session: AuthenticatedSession = {
       userId: existing.userId,
       email: existing.email,
@@ -560,13 +576,43 @@ export interface ClientFingerprint {
 const REGISTRATION_WINDOW_MS = 15 * 60 * 1000;
 const MAX_REGISTRATIONS_PER_WINDOW = 2;
 const LOGIN_ATTEMPT_WINDOW_MS = 15 * 60 * 1000;
-const LOGIN_MAX_ATTEMPTS = 4;
-const LOGIN_LOCK_DURATION_MS = 2 * 60 * 1000;
+const LOGIN_ALLOWED_WRONG_ATTEMPTS = 6;
+const LOGIN_LOCK_STEPS_MS = [
+  60 * 1000, // 1 minute after 6 wrong attempts
+  2 * 60 * 1000, // 2 minutes on next wrong attempt
+  4 * 60 * 1000, // 4 minutes
+  5 * 60 * 1000, // 5 minutes max
+] as const;
 
 interface LoginFailureState {
   failures: number;
+  lockLevel: number;
   windowStart: number;
   lockedUntil: number | null;
+}
+
+export class EndpointRateLimiter {
+  private readonly hits = new Map<string, number[]>();
+
+  consume(key: string, maxHits: number, windowMs: number, now = Date.now()): {
+    allowed: boolean;
+    retryAfterSeconds: number;
+  } {
+    const existing = this.hits.get(key) ?? [];
+    const active = existing.filter((ts) => now - ts < windowMs);
+    if (active.length >= maxHits) {
+      this.hits.set(key, active);
+      const retryAfterSeconds = Math.max(1, Math.ceil((active[0] + windowMs - now) / 1000));
+      return { allowed: false, retryAfterSeconds };
+    }
+    active.push(now);
+    this.hits.set(key, active);
+    if (this.hits.size > 4000) {
+      const oldestKey = this.hits.keys().next().value;
+      if (oldestKey) this.hits.delete(oldestKey);
+    }
+    return { allowed: true, retryAfterSeconds: 0 };
+  }
 }
 
 export class AuthSecurityGuard {
@@ -645,55 +691,66 @@ export class AuthSecurityGuard {
         const retryAfterSeconds = Math.max(1, Math.ceil((state.lockedUntil - now) / 1000));
         throw new AuthError(
           'ACCOUNT_LOCKED_TIMER',
-          'Too many incorrect password attempts. Please wait for the lock timer to finish.',
+          'Too many incorrect sign-in attempts. Please wait for the lock timer to finish.',
           429,
-          { retryAfterSeconds, remainingAttempts: 0 },
+          { retryAfterSeconds },
         );
       }
-      if (
-        (state.lockedUntil && state.lockedUntil <= now) ||
-        now - state.windowStart > LOGIN_ATTEMPT_WINDOW_MS
-      ) {
+      if (now - state.windowStart > LOGIN_ATTEMPT_WINDOW_MS) {
         this.loginFailures.delete(key);
+      } else if (state.lockedUntil && state.lockedUntil <= now) {
+        // Clear expired lock timestamp while keeping failure & escalation level within the window
+        state.lockedUntil = null;
       }
     }
   }
 
   recordLoginFailure(fp: ClientFingerprint, identifier: string, now = Date.now()): never {
     this.assertLoginAllowed(fp, identifier, now);
-    let maxFailures = 0;
+    let activeLockDurationMs = 0;
 
     for (const key of this.getLoginKeys(fp, identifier)) {
       const prev = this.loginFailures.get(key);
       const isFresh = !prev || now - prev.windowStart > LOGIN_ATTEMPT_WINDOW_MS;
       const failures = (isFresh ? 0 : prev.failures) + 1;
-      const lockedUntil = failures >= LOGIN_MAX_ATTEMPTS ? now + LOGIN_LOCK_DURATION_MS : null;
+      const prevLockLevel = isFresh ? 0 : prev.lockLevel;
+
+      let lockLevel = prevLockLevel;
+      let lockedUntil: number | null = null;
+
+      if (failures > LOGIN_ALLOWED_WRONG_ATTEMPTS) {
+        lockLevel = prevLockLevel + 1;
+        const stepIdx = Math.min(lockLevel - 1, LOGIN_LOCK_STEPS_MS.length - 1);
+        const lockDurationMs = LOGIN_LOCK_STEPS_MS[stepIdx];
+        lockedUntil = now + lockDurationMs;
+        if (lockDurationMs > activeLockDurationMs) {
+          activeLockDurationMs = lockDurationMs;
+        }
+      }
+
       this.loginFailures.set(key, {
         failures,
+        lockLevel,
         windowStart: isFresh ? now : prev.windowStart,
         lockedUntil,
       });
-      if (failures > maxFailures) {
-        maxFailures = failures;
-      }
     }
 
-    if (maxFailures >= LOGIN_MAX_ATTEMPTS) {
-      const retryAfterSeconds = Math.ceil(LOGIN_LOCK_DURATION_MS / 1000);
+    if (activeLockDurationMs > 0) {
+      const retryAfterSeconds = Math.ceil(activeLockDurationMs / 1000);
       throw new AuthError(
         'ACCOUNT_LOCKED_TIMER',
-        'Too many incorrect password attempts. Account login is locked temporarily.',
+        'Too many incorrect sign-in attempts. Please wait for the lock timer to finish.',
         429,
-        { retryAfterSeconds, remainingAttempts: 0 },
+        { retryAfterSeconds },
       );
     }
 
-    const remainingAttempts = Math.max(1, LOGIN_MAX_ATTEMPTS - maxFailures);
+    // Threshold and remaining attempts stay strictly invisible to callers
     throw new AuthError(
       'INVALID_CREDENTIALS',
-      `Invalid email/username or password. ${remainingAttempts} attempt${remainingAttempts === 1 ? '' : 's'} remaining before lock.`,
+      'Invalid email/username or password.',
       401,
-      { remainingAttempts },
     );
   }
 

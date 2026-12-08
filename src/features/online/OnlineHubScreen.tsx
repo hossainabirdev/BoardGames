@@ -56,6 +56,7 @@ interface OnlineHubScreenProps {
   profile: PlayerProfile;
   initialGameId?: GameId;
   initialFormat?: string;
+  initialSectionTab?: 'matchmaking' | 'leaderboard';
   onEnterRoom: (room: OnlineRoomSnapshot) => void;
   onOpenAuth: () => void;
   onPlayOffline?: () => void;
@@ -63,9 +64,19 @@ interface OnlineHubScreenProps {
 
 const BOT_WAIT_TIMEOUT_SECONDS = 8;
 
+function getCloudLeaderboardUnlockKey(profile: PlayerProfile): string {
+  const sessionUser = backendAdapter.getSessionUser();
+  const scope =
+    sessionUser && !sessionUser.isGuest
+      ? sessionUser.userId
+      : profile.email?.trim().toLowerCase() || profile.playerId;
+  return `bv_lb_unlocked_${scope}`;
+}
+
 export function OnlineHubScreen({
   profile,
   initialGameId,
+  initialSectionTab = 'matchmaking',
   onEnterRoom,
   onOpenAuth,
   onPlayOffline,
@@ -73,7 +84,7 @@ export function OnlineHubScreen({
   const isOnline = useOnlineStatus();
   const isCloudUser = profile.accountType === 'cloud_authenticated';
   const prefersReduced = useReducedMotion();
-  const [sectionTab, setSectionTab] = useState<'matchmaking' | 'leaderboard'>('matchmaking');
+  const [sectionTab, setSectionTab] = useState<'matchmaking' | 'leaderboard'>(initialSectionTab);
   const [availability, setAvailability] = useState<OnlineAvailabilityStatus | null>(null);
   const [selectedFormats, setSelectedFormats] = useState<Record<GameId, string>>({
     ludo: '2p',
@@ -97,38 +108,44 @@ export function OnlineHubScreen({
   const [leaderboard, setLeaderboard] = useState<LeaderboardResponse | null>(null);
   const [loadingLeaderboard, setLoadingLeaderboard] = useState(false);
   const [hasUnlockedLeaderboard, setHasUnlockedLeaderboard] = useState<boolean>(() => {
-    if (typeof window === 'undefined') return false;
-    return window.localStorage?.getItem(`bv_lb_unlocked_${profile.playerId}`) === '1';
+    if (typeof window === 'undefined' || !isCloudUser) return false;
+    return window.localStorage?.getItem(getCloudLeaderboardUnlockKey(profile)) === '1';
   });
   const [inspectedPlayer, setInspectedPlayer] = useState<LeaderboardEntry | null>(null);
   const [friendIds, setFriendIds] = useState<Set<string>>(new Set());
   const [addingFriendId, setAddingFriendId] = useState<string | null>(null);
   const [friendFeedback, setFriendFeedback] = useState<string | null>(null);
 
+  useEffect(() => {
+    setSectionTab(initialSectionTab);
+  }, [initialSectionTab]);
+
+  useEffect(() => {
+    if (!isCloudUser || typeof window === 'undefined') {
+      setHasUnlockedLeaderboard(false);
+      return;
+    }
+    setHasUnlockedLeaderboard(
+      window.localStorage?.getItem(getCloudLeaderboardUnlockKey(profile)) === '1',
+    );
+  }, [isCloudUser, profile]);
+
   const loadLeaderboard = async (gameFilter: GameId | 'all') => {
     setLoadingLeaderboard(true);
-    let localUnlocked =
-      typeof window !== 'undefined' &&
-      window.localStorage?.getItem(`bv_lb_unlocked_${profile.playerId}`) === '1';
 
-    if (!localUnlocked && isCloudUser) {
-      try {
-        const recent = await localRepository.getMatchHistoryPage(1, 50, 'all');
-        localUnlocked = recent.items.some(
-          (m) => m.mode === 'online_quick' || m.mode === 'online_private',
-        );
-        if (localUnlocked && typeof window !== 'undefined') {
-          window.localStorage?.setItem(`bv_lb_unlocked_${profile.playerId}`, '1');
-        }
-      } catch {
-        // Ignore IndexedDB lookup failure
-      }
+    if (isCloudUser) {
+      await backendAdapter.ensureOnlineSession(profile);
     }
+
+    const unlockKey = getCloudLeaderboardUnlockKey(profile);
+    const localUnlocked =
+      isCloudUser &&
+      typeof window !== 'undefined' &&
+      window.localStorage?.getItem(unlockKey) === '1';
 
     const res = await backendAdapter.getLeaderboard(gameFilter);
     let friendsRes: { ok: boolean; data?: { userId: string }[] } = { ok: false };
     if (isCloudUser) {
-      await backendAdapter.ensureOnlineSession(profile);
       friendsRes = await backendAdapter.getFriends();
     }
     setLoadingLeaderboard(false);
@@ -136,18 +153,29 @@ export function OnlineHubScreen({
     if (res.ok && res.data) {
       setLeaderboard(res.data);
       const unlocked = Boolean(
-        isCloudUser && (localUnlocked || res.data.hasCompletedOnlineMatch),
+        isCloudUser && (res.data.hasCompletedOnlineMatch || localUnlocked),
       );
       setHasUnlockedLeaderboard(unlocked);
       if (unlocked && typeof window !== 'undefined') {
         try {
-          window.localStorage?.setItem(`bv_lb_unlocked_${profile.playerId}`, '1');
+          window.localStorage?.setItem(unlockKey, '1');
         } catch {
           // Ignore storage quota issues
         }
       }
     } else {
-      setHasUnlockedLeaderboard(Boolean(isCloudUser && localUnlocked));
+      let offlineHistoryUnlocked = localUnlocked;
+      if (!offlineHistoryUnlocked && isCloudUser) {
+        try {
+          const recent = await localRepository.getMatchHistoryPage(1, 50, 'all');
+          offlineHistoryUnlocked = recent.items.some(
+            (m) => m.mode === 'online_quick' || m.mode === 'online_private',
+          );
+        } catch {
+          // Ignore IndexedDB lookup failure
+        }
+      }
+      setHasUnlockedLeaderboard(Boolean(isCloudUser && offlineHistoryUnlocked));
     }
 
     if (friendsRes.ok && friendsRes.data) {
@@ -160,7 +188,7 @@ export function OnlineHubScreen({
       void loadLeaderboard(leaderboardFilter);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [sectionTab, leaderboardFilter, profile.playerId, isCloudUser]);
+  }, [sectionTab, leaderboardFilter, profile.playerId, profile.email, isCloudUser]);
 
   const handleAddLeaderboardFriend = async (entry: LeaderboardEntry) => {
     soundService.playClick();

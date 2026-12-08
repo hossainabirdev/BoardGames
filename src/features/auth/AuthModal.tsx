@@ -266,8 +266,8 @@ export function AuthModal({
       soundService.playChime();
       setSuccessMessage(
         badgeUnlocked
-          ? 'Account created! 2-Day Ad-Free Trial & Cloud ID Pioneer badge unlocked.'
-          : 'Account created and ready to play!',
+          ? 'Account created & Cloud ID Pioneer badge unlocked! Visit Wallet to claim your Free 2-Day Trial.'
+          : 'Account created and ready to play! Visit Wallet to claim your Free 2-Day Trial.',
       );
       return;
     }
