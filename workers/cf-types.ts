@@ -90,9 +90,18 @@ export interface WebSocketPair {
   1: HibernatedWebSocket;
 }
 
-export declare const WebSocketPair: {
+// Real runtime export (NOT `declare`): `room-do.ts` calls `new WebSocketPair()`,
+// and wrangler's bundler needs an actual exported value — a `declare const`
+// emits nothing, so the deploy build failed with "No matching export".
+// WebSocketPair is a global in the Cloudflare Workers runtime; under vitest
+// (Node) it is simply undefined, which is fine because nothing calls it there.
+export const WebSocketPair: {
   new (): WebSocketPair;
-};
+} = (
+  globalThis as unknown as {
+    WebSocketPair: { new (): WebSocketPair };
+  }
+).WebSocketPair;
 
 export interface Env {
   DB: D1Database;
