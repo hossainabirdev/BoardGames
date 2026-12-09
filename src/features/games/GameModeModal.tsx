@@ -1,10 +1,14 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import {
   Bot,
   Clock,
   Globe,
+  KeyRound,
+  Loader2,
+  Lock,
   Play,
+  Radio,
   ShieldCheck,
   Smartphone,
   Sparkles,
@@ -15,14 +19,25 @@ import {
   CraftCoinEmblem,
   CraftGameEmblem,
 } from '../../design-system/components/GameCraftIcons';
+import { useOnlineStatus } from '../../pwa/OfflineIndicator';
+import { soundService } from '../../services/audio/soundService';
+import { backendAdapter } from '../../services/backend/backendAdapter';
+import { realtimeClient } from '../../services/backend/realtimeClient';
+import { hapticService } from '../../services/haptics/hapticService';
 import { pickRandomBotIdentity } from '../../shared/constants/bots';
 import { COIN_ECONOMY, getAiBotWinReward } from '../../shared/constants/economy';
 import { GAME_CATALOG } from '../../shared/constants/games';
 import { GAME_VISUAL_THEMES } from '../../shared/constants/gameTheme';
-import { useOnlineStatus } from '../../pwa/OfflineIndicator';
-import { soundService } from '../../services/audio/soundService';
-import { hapticService } from '../../services/haptics/hapticService';
-import type { AiDifficulty, GameId } from '../../shared/types/domain';
+import type {
+  AiDifficulty,
+  GameId,
+  OnlineAvailabilityStatus,
+  PlayerProfile,
+} from '../../shared/types/domain';
+import type {
+  MatchmakingTicketStatus,
+  OnlineRoomSnapshot,
+} from '../../shared/types/multiplayer';
 import type { LudoFormat } from '../../engines/ludo/ludoEngine';
 import type { LudoMatchConfig } from '../ludo/LudoGameScreen';
 import type { ChessMatchConfig } from '../chess/ChessGameScreen';
@@ -31,17 +46,20 @@ import type { Connect4MatchConfig } from '../connect4/Connect4GameScreen';
 
 interface GameModeModalProps {
   gameId: GameId | null;
+  profile: PlayerProfile;
   onClose: () => void;
   onSelectGame?: (gameId: GameId) => void;
   onStartLudo: (config: LudoMatchConfig) => void;
   onStartChess: (config: ChessMatchConfig) => void;
   onStartCarrom: (config: CarromMatchConfig) => void;
   onStartConnect4: (config: Connect4MatchConfig) => void;
-  onOpenOnline: (gameId: GameId) => void;
-  onOpenPrivateRoom: (gameId: GameId) => void;
+  onEnterRoom: (room: OnlineRoomSnapshot) => void;
+  onOpenAuth: () => void;
 }
 
 type SelectedMode = 'offline_ai' | 'pass_and_play' | 'online_quick' | 'friends';
+
+const BOT_WAIT_TIMEOUT_SECONDS = 10;
 
 const AI_LEVELS: readonly { id: AiDifficulty; label: string }[] = [
   { id: 'easy', label: 'Easy' },
@@ -59,44 +77,325 @@ const INTERNATIONAL_RULE_LABEL: Record<GameId, string> = {
 
 export function GameModeModal({
   gameId,
+  profile,
   onClose,
   onStartLudo,
   onStartChess,
   onStartCarrom,
   onStartConnect4,
-  onOpenOnline,
-  onOpenPrivateRoom,
+  onEnterRoom,
+  onOpenAuth,
 }: GameModeModalProps) {
   const isOnline = useOnlineStatus();
+  const isCloudUser = profile.accountType === 'cloud_authenticated';
   const prefersReduced = useReducedMotion();
+
   const [selectedMode, setSelectedMode] = useState<SelectedMode>('offline_ai');
   const [aiDifficulty, setAiDifficulty] = useState<AiDifficulty>('medium');
   const [ludoFormat, setLudoFormat] = useState<LudoFormat>('4p');
+  const [onlineLudoFormat, setOnlineLudoFormat] = useState<LudoFormat>('2p');
   const [carromFormat, setCarromFormat] = useState<'singles' | 'doubles'>('singles');
   const [chessClock, setChessClock] = useState<'none' | '5min' | '10min'>('none');
   const [imgFailed, setImgFailed] = useState(false);
 
+  // Direct Online Matchmaking & Friends Room state
+  const [availability, setAvailability] = useState<OnlineAvailabilityStatus | null>(null);
+  const [activeTicket, setActiveTicket] = useState<MatchmakingTicketStatus | null>(null);
+  const [elapsedSeconds, setElapsedSeconds] = useState(0);
+  const [startingOnline, setStartingOnline] = useState(false);
+  const [creatingRoom, setCreatingRoom] = useState(false);
+  const [joiningRoom, setJoiningRoom] = useState(false);
+  const [joinCode, setJoinCode] = useState('');
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
+  const activeTicketRef = useRef<MatchmakingTicketStatus | null>(null);
+  activeTicketRef.current = activeTicket;
+  const autoFallbackInFlightRef = useRef<string | null>(null);
+  const onEnterRoomRef = useRef(onEnterRoom);
+  onEnterRoomRef.current = onEnterRoom;
+
+  // Cancel any active matchmaking ticket on unmount or modal switch
+  const cancelActiveSearch = async () => {
+    const ticket = activeTicketRef.current;
+    autoFallbackInFlightRef.current = null;
+    setActiveTicket(null);
+    setElapsedSeconds(0);
+    if (ticket && ticket.status === 'waiting') {
+      await backendAdapter.leaveMatchmaking(ticket.ticketId);
+    }
+  };
+
   useEffect(() => {
     setSelectedMode('offline_ai');
     setImgFailed(false);
+    setErrorMsg(null);
+    setJoinCode('');
+    setStartingOnline(false);
+    setCreatingRoom(false);
+    setJoiningRoom(false);
+    if (activeTicketRef.current?.status === 'waiting') {
+      void backendAdapter.leaveMatchmaking(activeTicketRef.current.ticketId);
+    }
+    autoFallbackInFlightRef.current = null;
+    setActiveTicket(null);
+    setElapsedSeconds(0);
   }, [gameId]);
+
+  // Cleanup on unmount
+  useEffect(() => {
+    return () => {
+      if (activeTicketRef.current?.status === 'waiting') {
+        void backendAdapter.leaveMatchmaking(activeTicketRef.current.ticketId);
+      }
+    };
+  }, []);
+
+  // Load live server presence & listen for instant matchmaking match events while modal is open
+  useEffect(() => {
+    if (!gameId || !isOnline) return;
+    let active = true;
+
+    void backendAdapter.getOnlineAvailability().then((av) => {
+      if (active) setAvailability(av);
+    });
+
+    const unsubPresence = realtimeClient.onPresence((p) => {
+      if (!active) return;
+      setAvailability({
+        isBackendConnected: true,
+        activeOnlinePlayers: p.activeConnections,
+        statusText: `${p.activeConnections} live · ${p.queuedPlayers} in queue`,
+      });
+    });
+
+    const unsubMatched = realtimeClient.onMatchmakingMatched((ticketId, room) => {
+      if (!active) return;
+      if (activeTicketRef.current?.ticketId === ticketId) {
+        setActiveTicket(null);
+        setElapsedSeconds(0);
+        soundService.playChime();
+        hapticService.success();
+        onEnterRoomRef.current(room);
+      }
+    });
+
+    return () => {
+      active = false;
+      unsubPresence();
+      unsubMatched();
+    };
+  }, [gameId, isOnline]);
+
+  // Poll matchmaking status each second while waiting
+  useEffect(() => {
+    if (!activeTicket || activeTicket.status !== 'waiting') {
+      setElapsedSeconds(0);
+      autoFallbackInFlightRef.current = null;
+      return;
+    }
+
+    const ticketId = activeTicket.ticketId;
+    const timer = window.setInterval(() => {
+      setElapsedSeconds((prev) => prev + 1);
+      void backendAdapter.getMatchmakingStatus(ticketId).then((res) => {
+        if (res.ok && res.data && activeTicketRef.current?.ticketId === ticketId) {
+          setActiveTicket(res.data);
+          if (res.data.status === 'matched' && res.data.room) {
+            setActiveTicket(null);
+            soundService.playChime();
+            hapticService.success();
+            onEnterRoomRef.current(res.data.room);
+          }
+        }
+      });
+    }, 1000);
+
+    return () => window.clearInterval(timer);
+  }, [activeTicket]);
+
+  // After 10 seconds without a human match, seamlessly fill open seats with random AI difficulty & start
+  useEffect(() => {
+    if (!activeTicket || activeTicket.status !== 'waiting') return;
+    if (elapsedSeconds < BOT_WAIT_TIMEOUT_SECONDS) return;
+    if (autoFallbackInFlightRef.current === activeTicket.ticketId) return;
+
+    const ticketId = activeTicket.ticketId;
+    autoFallbackInFlightRef.current = ticketId;
+    void backendAdapter.acceptBotFallback(ticketId).then((res) => {
+      if (res.ok && res.data) {
+        setActiveTicket(null);
+        setElapsedSeconds(0);
+        soundService.playChime();
+        hapticService.success();
+        onEnterRoomRef.current(res.data);
+      } else {
+        autoFallbackInFlightRef.current = null;
+        if (res.error?.message) {
+          setErrorMsg(res.error.message);
+        }
+      }
+    });
+  }, [activeTicket, elapsedSeconds]);
 
   const game = gameId ? GAME_CATALOG.find((g) => g.id === gameId) : null;
 
-  const handleStartMatch = () => {
+  const getOnlineFormatForGame = (targetGameId: GameId): string => {
+    if (targetGameId === 'ludo') return onlineLudoFormat;
+    if (targetGameId === 'carrom') return carromFormat;
+    return 'standard';
+  };
+
+  const handleCloseSafely = () => {
+    if (activeTicketRef.current?.status === 'waiting') {
+      void cancelActiveSearch();
+    }
+    onClose();
+  };
+
+  const handleFindOnlineMatch = async () => {
     if (!gameId) return;
     soundService.playClick();
     hapticService.tap();
 
+    if (!isCloudUser) {
+      onOpenAuth();
+      return;
+    }
+
+    setErrorMsg(null);
+    setStartingOnline(true);
+
+    const sessionRes = await backendAdapter.ensureOnlineSession(profile);
+    if (!sessionRes.ok) {
+      setStartingOnline(false);
+      setErrorMsg(sessionRes.error?.message ?? 'Unable to connect to online matchmaking.');
+      return;
+    }
+    realtimeClient.ensureConnected();
+
+    const format = getOnlineFormatForGame(gameId);
+    const res = await backendAdapter.joinMatchmaking({
+      gameId,
+      matchFormat: format,
+      allowBotFallback: true,
+    });
+    setStartingOnline(false);
+
+    if (!res.ok || !res.data) {
+      setErrorMsg(res.error?.message ?? 'Unable to enter matchmaking queue.');
+      return;
+    }
+
+    const ticket = res.data.status;
+    if (ticket.status === 'matched' && ticket.room) {
+      soundService.playChime();
+      hapticService.success();
+      onEnterRoomRef.current(ticket.room);
+      return;
+    }
+
+    autoFallbackInFlightRef.current = null;
+    setElapsedSeconds(0);
+    setActiveTicket(ticket);
+  };
+
+  const handleCreatePrivateRoom = async () => {
+    if (!gameId) return;
+    soundService.playClick();
+    hapticService.tap();
+
+    if (!isCloudUser) {
+      onOpenAuth();
+      return;
+    }
+
+    setErrorMsg(null);
+    setCreatingRoom(true);
+
+    const sessionRes = await backendAdapter.ensureOnlineSession(profile);
+    if (!sessionRes.ok) {
+      setCreatingRoom(false);
+      setErrorMsg(sessionRes.error?.message ?? 'Unable to connect to room server.');
+      return;
+    }
+    realtimeClient.ensureConnected();
+
+    const res = await backendAdapter.createPrivateRoom({
+      gameId,
+      matchFormat: getOnlineFormatForGame(gameId),
+    });
+    setCreatingRoom(false);
+
+    if (!res.ok || !res.data) {
+      setErrorMsg(res.error?.message ?? 'Could not create private room.');
+      return;
+    }
+
+    soundService.playChime();
+    hapticService.success();
+    onEnterRoomRef.current(res.data.room);
+  };
+
+  const handleJoinPrivateRoom = async (e: FormEvent) => {
+    e.preventDefault();
+    soundService.playClick();
+    hapticService.tap();
+
+    if (!isCloudUser) {
+      onOpenAuth();
+      return;
+    }
+
+    const cleaned = joinCode.trim().toUpperCase();
+    if (cleaned.length < 4) {
+      setErrorMsg('Enter a valid 6-character room code.');
+      return;
+    }
+
+    setErrorMsg(null);
+    setJoiningRoom(true);
+
+    const sessionRes = await backendAdapter.ensureOnlineSession(profile);
+    if (!sessionRes.ok) {
+      setJoiningRoom(false);
+      setErrorMsg(sessionRes.error?.message ?? 'Unable to connect to room server.');
+      return;
+    }
+    realtimeClient.ensureConnected();
+
+    const res = await backendAdapter.joinPrivateRoomByCode(cleaned);
+    setJoiningRoom(false);
+
+    if (!res.ok || !res.data) {
+      setErrorMsg(res.error?.message ?? 'Room not found or expired.');
+      return;
+    }
+
+    soundService.playChime();
+    hapticService.success();
+    onEnterRoomRef.current(res.data);
+  };
+
+  const handleStartMatch = () => {
+    if (!gameId) return;
+
     if (selectedMode === 'online_quick') {
-      onOpenOnline(gameId);
+      if (activeTicket?.status === 'waiting') {
+        soundService.playClick();
+        void cancelActiveSearch();
+        return;
+      }
+      void handleFindOnlineMatch();
       return;
     }
 
     if (selectedMode === 'friends') {
-      onOpenPrivateRoom(gameId);
+      void handleCreatePrivateRoom();
       return;
     }
+
+    soundService.playClick();
+    hapticService.tap();
 
     const mode = selectedMode;
     if (gameId === 'ludo') {
@@ -137,6 +436,12 @@ export function GameModeModal({
     });
   };
 
+  const isSearchingOnline = selectedMode === 'online_quick' && activeTicket?.status === 'waiting';
+  const searchProgressPct = Math.min(
+    100,
+    Math.round((elapsedSeconds / BOT_WAIT_TIMEOUT_SECONDS) * 100),
+  );
+
   const modeTiles: {
     id: SelectedMode;
     title: string;
@@ -174,6 +479,74 @@ export function GameModeModal({
     },
   ];
 
+  const renderFormatSelector = (
+    activeLudoFormat: LudoFormat,
+    onChangeLudoFormat: (fmt: LudoFormat) => void,
+  ) => (
+    <>
+      {gameId === 'ludo' && (
+        <div className="space-y-1.5">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-[11px] font-semibold text-slate-600 dark:text-slate-300">
+              Players
+            </span>
+            <span className="text-[10px] font-medium text-slate-500 dark:text-slate-400">
+              {activeLudoFormat === '5p' || activeLudoFormat === '6p'
+                ? '6-Arm Star Board'
+                : 'Classic 4-Corner Board'}
+            </span>
+          </div>
+          <div className="grid grid-cols-5 gap-1.5">
+            {(['2p', '3p', '4p', '5p', '6p'] as const).map((fmt) => (
+              <button
+                key={fmt}
+                type="button"
+                onClick={() => {
+                  soundService.playClick();
+                  onChangeLudoFormat(fmt);
+                }}
+                className={`py-1.5 rounded-lg text-xs font-bold border cursor-pointer transition-colors ${
+                  activeLudoFormat === fmt
+                    ? 'bg-rose-600 text-white border-rose-600'
+                    : 'bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700'
+                }`}
+              >
+                {fmt.toUpperCase()}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {gameId === 'carrom' && (
+        <div className="flex items-center justify-between gap-2">
+          <span className="text-[11px] font-semibold text-slate-600 dark:text-slate-300">
+            Format
+          </span>
+          <div className="flex gap-1.5">
+            {(['singles', 'doubles'] as const).map((fmt) => (
+              <button
+                key={fmt}
+                type="button"
+                onClick={() => {
+                  soundService.playClick();
+                  setCarromFormat(fmt);
+                }}
+                className={`px-3 py-1 rounded-lg text-xs font-bold border cursor-pointer transition-colors ${
+                  carromFormat === fmt
+                    ? 'bg-amber-600 text-white border-amber-600'
+                    : 'bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700'
+                }`}
+              >
+                {fmt === 'singles' ? '1v1' : '2v2'}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+    </>
+  );
+
   return (
     <AnimatePresence>
       {gameId && game && (
@@ -185,7 +558,7 @@ export function GameModeModal({
           transition={{ duration: prefersReduced ? 0.05 : 0.16 }}
           className="fixed inset-0 z-50 bg-slate-950/70 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4 overflow-y-auto"
           onClick={(e) => {
-            if (e.target === e.currentTarget) onClose();
+            if (e.target === e.currentTarget) handleCloseSafely();
           }}
         >
           <motion.div
@@ -210,7 +583,7 @@ export function GameModeModal({
               <div className="absolute inset-0 bg-gradient-to-t from-slate-950/95 via-slate-950/45 to-slate-950/20" />
               <button
                 type="button"
-                onClick={onClose}
+                onClick={handleCloseSafely}
                 aria-label="Close mode selector"
                 className="absolute top-2.5 right-2.5 w-8 h-8 rounded-full bg-slate-950/60 hover:bg-slate-950/85 text-white flex items-center justify-center cursor-pointer transition-colors"
               >
@@ -236,18 +609,20 @@ export function GameModeModal({
                 {modeTiles.map((tile) => {
                   const Icon = tile.icon;
                   const active = selectedMode === tile.id;
+                  const blockedBySearch = isSearchingOnline && tile.id !== 'online_quick';
                   return (
                     <button
                       key={tile.id}
                       type="button"
-                      disabled={tile.disabled}
+                      disabled={tile.disabled || blockedBySearch}
                       onClick={() => {
-                        if (tile.disabled) return;
+                        if (tile.disabled || blockedBySearch) return;
                         soundService.playClick();
+                        setErrorMsg(null);
                         setSelectedMode(tile.id);
                       }}
                       className={`p-2.5 rounded-xl border text-left flex items-center gap-2.5 transition-all ${
-                        tile.disabled
+                        tile.disabled || blockedBySearch
                           ? 'bg-slate-100/80 dark:bg-slate-900/40 border-slate-200/70 dark:border-slate-800/70 text-slate-400 dark:text-slate-500 opacity-60 cursor-not-allowed'
                           : active
                             ? 'bg-blue-600/10 border-blue-500 ring-1 ring-blue-500/35 text-slate-900 dark:text-white cursor-pointer'
@@ -274,6 +649,15 @@ export function GameModeModal({
                 })}
               </div>
 
+              {errorMsg && (
+                <div
+                  role="alert"
+                  className="p-2.5 rounded-xl bg-rose-500/10 border border-rose-500/30 text-xs font-medium text-rose-700 dark:text-rose-300"
+                >
+                  {errorMsg}
+                </div>
+              )}
+
               {/* Mode-Specific Compact Options Drawer */}
               <AnimatePresence mode="wait" initial={false}>
                 <motion.div
@@ -286,66 +670,7 @@ export function GameModeModal({
                 >
                   {(selectedMode === 'offline_ai' || selectedMode === 'pass_and_play') && (
                     <>
-                      {gameId === 'ludo' && (
-                        <div className="space-y-1.5">
-                          <div className="flex items-center justify-between gap-2">
-                            <span className="text-[11px] font-semibold text-slate-600 dark:text-slate-300">
-                              Players
-                            </span>
-                            <span className="text-[10px] font-medium text-slate-500 dark:text-slate-400">
-                              {ludoFormat === '5p' || ludoFormat === '6p'
-                                ? '6-Arm Star Board'
-                                : 'Classic 4-Corner Board'}
-                            </span>
-                          </div>
-                          <div className="grid grid-cols-5 gap-1.5">
-                            {(['2p', '3p', '4p', '5p', '6p'] as const).map((fmt) => (
-                              <button
-                                key={fmt}
-                                type="button"
-                                onClick={() => {
-                                  soundService.playClick();
-                                  setLudoFormat(fmt);
-                                }}
-                                className={`py-1.5 rounded-lg text-xs font-bold border cursor-pointer transition-colors ${
-                                  ludoFormat === fmt
-                                    ? 'bg-rose-600 text-white border-rose-600'
-                                    : 'bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700'
-                                }`}
-                              >
-                                {fmt.toUpperCase()}
-                              </button>
-                            ))}
-                          </div>
-                        </div>
-                      )}
-
-                      {gameId === 'carrom' && (
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="text-[11px] font-semibold text-slate-600 dark:text-slate-300">
-                            Format
-                          </span>
-                          <div className="flex gap-1.5">
-                            {(['singles', 'doubles'] as const).map((fmt) => (
-                              <button
-                                key={fmt}
-                                type="button"
-                                onClick={() => {
-                                  soundService.playClick();
-                                  setCarromFormat(fmt);
-                                }}
-                                className={`px-3 py-1 rounded-lg text-xs font-bold border cursor-pointer transition-colors ${
-                                  carromFormat === fmt
-                                    ? 'bg-amber-600 text-white border-amber-600'
-                                    : 'bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700'
-                                }`}
-                              >
-                                {fmt === 'singles' ? '1v1' : '2v2'}
-                              </button>
-                            ))}
-                          </div>
-                        </div>
-                      )}
+                      {renderFormatSelector(ludoFormat, setLudoFormat)}
 
                       {gameId === 'chess' && (
                         <div className="flex items-center justify-between gap-2">
@@ -422,42 +747,144 @@ export function GameModeModal({
                   )}
 
                   {selectedMode === 'online_quick' && (
-                    <div className="flex items-center justify-between gap-2 text-xs">
-                      <span className="text-slate-600 dark:text-slate-300">
-                        Live matchmaking · Entry {COIN_ECONOMY.ONLINE_MATCH_ENTRY_FEE} coins
-                      </span>
-                      <span className="font-bold text-emerald-600 dark:text-emerald-400 shrink-0">
-                        Win +{COIN_ECONOMY.ONLINE_MATCH_WIN_PAYOUT}
-                      </span>
+                    <div className="space-y-2.5">
+                      <div className="flex items-center justify-between gap-2 text-xs">
+                        <span className="inline-flex items-center gap-1.5 text-slate-600 dark:text-slate-300 font-medium">
+                          <Radio
+                            size={12}
+                            className={
+                              availability?.isBackendConnected
+                                ? 'text-emerald-500'
+                                : 'text-amber-500'
+                            }
+                          />
+                          {availability ? availability.statusText : 'Connecting live server...'}
+                        </span>
+                        <span className="font-bold text-emerald-600 dark:text-emerald-400 shrink-0">
+                          {COIN_ECONOMY.ONLINE_MATCH_ENTRY_FEE} → +{COIN_ECONOMY.ONLINE_MATCH_WIN_PAYOUT}
+                        </span>
+                      </div>
+
+                      {!isCloudUser ? (
+                        <div className="p-2.5 rounded-xl bg-amber-500/10 border border-amber-500/25 flex items-center gap-2 text-xs text-slate-700 dark:text-slate-200">
+                          <Lock size={14} className="text-amber-500 shrink-0" />
+                          <span>Sign in with your BoardVerse account to enter Online Quick Match.</span>
+                        </div>
+                      ) : isSearchingOnline ? (
+                        <div className="p-3 rounded-xl bg-blue-500/10 border border-blue-500/30 space-y-2">
+                          <div className="flex items-center justify-between gap-2 text-xs">
+                            <span className="inline-flex items-center gap-2 font-semibold text-blue-700 dark:text-blue-200">
+                              <Loader2 size={14} className="animate-spin shrink-0" />
+                              Searching online players nearby...
+                            </span>
+                            <span className="font-mono font-bold text-blue-600 dark:text-blue-300 tabular-nums shrink-0">
+                              {elapsedSeconds}s / {BOT_WAIT_TIMEOUT_SECONDS}s
+                            </span>
+                          </div>
+                          <div className="w-full h-1.5 rounded-full bg-slate-200 dark:bg-slate-800 overflow-hidden">
+                            <div
+                              className="h-full bg-gradient-to-r from-blue-500 to-cyan-400 transition-all duration-500"
+                              style={{ width: `${searchProgressPct}%` }}
+                            />
+                          </div>
+                          <p className="text-[11px] text-slate-600 dark:text-slate-400">
+                            {game.name} ({getOnlineFormatForGame(gameId).toUpperCase()}) · Auto-starting once seat fills
+                          </p>
+                        </div>
+                      ) : (
+                        renderFormatSelector(onlineLudoFormat, setOnlineLudoFormat)
+                      )}
                     </div>
                   )}
 
                   {selectedMode === 'friends' && (
-                    <div className="flex items-center justify-between gap-2 text-xs">
-                      <span className="text-slate-600 dark:text-slate-300">
-                        Host 6-digit table or invite from Friend List
-                      </span>
-                      <span className="font-bold text-emerald-600 dark:text-emerald-400 inline-flex items-center gap-1 shrink-0">
-                        <ShieldCheck size={13} /> Free
-                      </span>
+                    <div className="space-y-2.5">
+                      <div className="flex items-center justify-between gap-2 text-xs">
+                        <span className="text-slate-600 dark:text-slate-300">
+                          Host private lobby or join a friend’s code
+                        </span>
+                        <span className="font-bold text-emerald-600 dark:text-emerald-400 inline-flex items-center gap-1 shrink-0">
+                          <ShieldCheck size={13} /> Free
+                        </span>
+                      </div>
+
+                      {!isCloudUser ? (
+                        <div className="p-2.5 rounded-xl bg-emerald-500/10 border border-emerald-500/25 flex items-center gap-2 text-xs text-slate-700 dark:text-slate-200">
+                          <Lock size={14} className="text-emerald-500 shrink-0" />
+                          <span>Sign in to host a private table or join with a 6-character room code.</span>
+                        </div>
+                      ) : (
+                        <>
+                          {renderFormatSelector(onlineLudoFormat, setOnlineLudoFormat)}
+
+                          <form onSubmit={(e) => void handleJoinPrivateRoom(e)} className="pt-1 border-t border-slate-200/70 dark:border-slate-800 space-y-1.5">
+                            <label
+                              htmlFor="modal-room-code-input"
+                              className="block text-[11px] font-semibold text-slate-600 dark:text-slate-300"
+                            >
+                              Join by Room Code
+                            </label>
+                            <div className="flex items-center gap-2">
+                              <div className="relative flex-1 min-w-0">
+                                <KeyRound
+                                  size={14}
+                                  className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none"
+                                />
+                                <input
+                                  id="modal-room-code-input"
+                                  type="text"
+                                  maxLength={6}
+                                  value={joinCode}
+                                  onChange={(e) => {
+                                    setErrorMsg(null);
+                                    setJoinCode(
+                                      e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ''),
+                                    );
+                                  }}
+                                  placeholder="ENTER CODE"
+                                  className="w-full h-9 pl-8 pr-2.5 rounded-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-mono font-bold tracking-[0.18em] text-slate-900 dark:text-slate-100 placeholder:tracking-normal placeholder:font-sans placeholder:font-normal placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-emerald-500/40"
+                                />
+                              </div>
+                              <button
+                                type="submit"
+                                disabled={joiningRoom || joinCode.trim().length < 4}
+                                className="h-9 px-3.5 rounded-lg shrink-0 bg-slate-900 dark:bg-slate-700 hover:bg-slate-800 dark:hover:bg-slate-600 disabled:opacity-50 disabled:cursor-not-allowed text-white text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
+                              >
+                                {joiningRoom ? (
+                                  <Loader2 size={13} className="animate-spin" />
+                                ) : (
+                                  'Join'
+                                )}
+                              </button>
+                            </div>
+                          </form>
+                        </>
+                      )}
                     </div>
                   )}
                 </motion.div>
               </AnimatePresence>
 
-              {/* Single Crisp Play / Start Action Button */}
+              {/* Single Crisp Play / Start / Connect Action Button */}
               <button
                 type="button"
+                disabled={startingOnline || creatingRoom || joiningRoom}
                 onClick={handleStartMatch}
-                className={`w-full min-h-[44px] rounded-xl inline-flex items-center justify-center gap-2 text-sm font-bold transition-all cursor-pointer active:scale-[0.985] ${
-                  selectedMode === 'online_quick'
-                    ? 'bg-gradient-to-b from-blue-500 to-blue-600 hover:from-blue-400 hover:to-blue-600 text-white shadow-[0_3px_0_#1e40af]'
-                    : selectedMode === 'friends'
-                      ? 'bg-gradient-to-b from-emerald-500 to-emerald-600 hover:from-emerald-400 hover:to-emerald-600 text-white shadow-[0_3px_0_#047857]'
-                      : GAME_VISUAL_THEMES[gameId].accentButton
+                className={`w-full min-h-[44px] rounded-xl inline-flex items-center justify-center gap-2 text-sm font-bold transition-all cursor-pointer active:scale-[0.985] disabled:opacity-60 disabled:cursor-not-allowed ${
+                  isSearchingOnline
+                    ? 'bg-rose-600 hover:bg-rose-500 text-white shadow-[0_3px_0_#9f1239]'
+                    : selectedMode === 'online_quick'
+                      ? 'bg-gradient-to-b from-blue-500 to-blue-600 hover:from-blue-400 hover:to-blue-600 text-white shadow-[0_3px_0_#1e40af]'
+                      : selectedMode === 'friends'
+                        ? 'bg-gradient-to-b from-emerald-500 to-emerald-600 hover:from-emerald-400 hover:to-emerald-600 text-white shadow-[0_3px_0_#047857]'
+                        : GAME_VISUAL_THEMES[gameId].accentButton
                 }`}
               >
-                {selectedMode === 'online_quick' ? (
+                {startingOnline || creatingRoom ? (
+                  <Loader2 size={16} className="animate-spin" />
+                ) : isSearchingOnline ? (
+                  <X size={16} />
+                ) : selectedMode === 'online_quick' || (!isCloudUser && selectedMode === 'friends') ? (
                   <Sparkles size={16} />
                 ) : (
                   <Play size={16} fill="currentColor" />
@@ -466,10 +893,20 @@ export function GameModeModal({
                   {selectedMode === 'offline_ai'
                     ? `Play ${game.name}`
                     : selectedMode === 'pass_and_play'
-                      ? `Start Pass & Play`
+                      ? 'Start Pass & Play'
                       : selectedMode === 'online_quick'
-                        ? `Go to Online Match`
-                        : `Open Friends Room`}
+                        ? !isCloudUser
+                          ? 'Sign In to Play Online'
+                          : isSearchingOnline
+                            ? 'Cancel Search'
+                            : startingOnline
+                              ? 'Connecting...'
+                              : 'Find Online Match'
+                        : !isCloudUser
+                          ? 'Sign In / Create Account'
+                          : creatingRoom
+                            ? 'Creating Room...'
+                            : 'Create Private Room'}
                 </span>
               </button>
             </div>

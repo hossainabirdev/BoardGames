@@ -197,7 +197,7 @@ export function RewardedAdModal({
             </div>
           )}
 
-          <div className="flex flex-col sm:flex-row gap-2.5">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
             <Button variant="ghost" fullWidth onClick={onCancel} disabled={claiming}>
               <X size={15} />
               {readyToClaim || ticketError ? 'Close' : 'Skip (0 Coins)'}
@@ -293,7 +293,7 @@ export function PostMatchInterstitialModal({
             />
           </div>
 
-          <div className="flex flex-col sm:flex-row gap-2.5">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
             <Button variant="secondary" fullWidth onClick={onGoAdFree}>
               <Crown size={15} className="text-amber-500" />
               Go Ad-Free

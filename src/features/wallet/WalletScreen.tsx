@@ -1039,7 +1039,7 @@ export function WalletScreen({ profile, wallet: externalWallet, onOpenAuth }: Wa
               </div>
             )}
 
-            <div className="flex flex-col sm:flex-row gap-2.5 pt-1">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-1">
               <Button
                 variant="ghost"
                 fullWidth

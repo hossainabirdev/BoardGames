@@ -916,18 +916,16 @@ export default function App() {
 
       <GameModeModal
         gameId={selectedGameForMode}
+        profile={profile}
         onClose={() => setSelectedGameForMode(null)}
         onSelectGame={(nextId) => setSelectedGameForMode(nextId)}
-        onOpenOnline={(gameId) => {
+        onEnterRoom={(room) => {
           setSelectedGameForMode(null);
-          setPreselectedOnlineGame(gameId);
-          setOnlineInitialTab('matchmaking');
-          setActiveNav('online');
+          handleEnterOnlineRoom(room);
         }}
-        onOpenPrivateRoom={(gameId) => {
+        onOpenAuth={() => {
           setSelectedGameForMode(null);
-          setPreselectedOnlineGame(gameId);
-          setActiveNav('friends');
+          setAuthModalOpen(true);
         }}
         onStartLudo={(cfg) => {
           setSelectedGameForMode(null);
