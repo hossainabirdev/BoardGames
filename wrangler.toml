@@ -1,0 +1,50 @@
+# BoardGames — Cloudflare version (the only version; Firebase is off)
+# Deploy: `npx wrangler d1 migrations apply boardgames-db --remote`
+#        then `npx wrangler deploy`
+# Frontend (Cloudflare Pages) is deployed separately from dist/ and talks to
+# this Worker via VITE_BOARDGAMES_API_URL (see CLOUDFLARE.md).
+#
+# !!! BEFORE FIRST DEPLOY, create the D1 database and replace the
+# !!! placeholder database_id below with the real one:
+#     npx wrangler d1 create boardgames-db
+# Secrets (never commit): SESSION_SECRET (>= 16 chars, REQUIRED — without it
+# session tokens change on every deploy), GOOGLE_CLIENT_ID.
+#     npx wrangler secret put SESSION_SECRET
+#     npx wrangler secret put GOOGLE_CLIENT_ID   # optional, see workers/google.ts
+
+name = "boardgames-api"
+main = "workers/index.ts"
+compatibility_date = "2026-12-01"
+compatibility_flags = ["nodejs_compat"]
+
+# The Worker serves /api/* and /ws. The frontend on Pages must allow the
+# Worker origin; CORS is enforced in workers/http.ts (allow-list, not *).
+
+[[d1_databases]]
+binding = "DB"
+database_name = "boardgames-db"
+database_id = "REPLACE_WITH_REAL_D1_DATABASE_ID"
+migrations_dir = "workers/migrations"
+
+[[durable_objects.bindings]]
+name = "ROOM_DO"
+class_name = "RoomDurableObject"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["RoomDurableObject"]
+
+# Noon leaderboard refresh (replaces the Express setTimeout noon timer).
+# Runs every 12h; the Worker recomputes snapshots for the new cycle.
+[triggers]
+crons = ["0 0,12 * * *"]
+
+[vars]
+# Public, non-secret configuration. LEADERBOARD_TZ_OFFSET_MINUTES defaults
+# to 360 (UTC+6, Asia/Dhaka) in code when unset — same as the Express server.
+LEADERBOARD_TZ_OFFSET_MINUTES = "360"
+# Google sign-in: the OAuth client id the frontend uses with Google Identity
+# Services. The Worker verifies Google ID tokens against Google's JWKS and
+# checks `aud` against this value. Leave empty only if Google login is
+# disabled; email/password + guest login keep working without it.
+GOOGLE_CLIENT_ID = "REPLACE_WITH_GOOGLE_OAUTH_CLIENT_ID.apps.googleusercontent.com"

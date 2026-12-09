@@ -1,4 +1,4 @@
-# BoardVerse Official Chess Ruleset (Standard FIDE Rules via `chess.js`)
+# BoardGames Official Chess Ruleset (Standard FIDE Rules via `chess.js`)
 
 ## 1. Board & Pieces
 - Standard 8×8 grid (`a1`–`h8`) with all six piece types: King, Queen, Rook, Bishop, Knight, and Pawn.

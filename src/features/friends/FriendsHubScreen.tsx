@@ -225,8 +225,8 @@ export function FriendsHubScreen({
     if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
       try {
         await navigator.share({
-          title: 'BoardVerse — Play Together',
-          text: `Join me on BoardVerse! Add me: @${profile.username}`,
+          title: 'BoardGames — Play Together',
+          text: `Join me on BoardGames! Add me: @${profile.username}`,
           url,
         });
         return;
@@ -473,7 +473,7 @@ export function FriendsHubScreen({
               Friends &amp; Private Tables
             </h1>
             <p className="text-xs text-slate-600 dark:text-slate-300">
-              Free private tables (0 Coins) for registered BoardVerse players
+              Free private tables (0 Coins) for registered BoardGames players
             </p>
           </div>
         </section>
@@ -504,7 +504,7 @@ export function FriendsHubScreen({
                 Sign In to Play with Friends
               </h2>
               <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
-                Create or join private tables with a free BoardVerse account.
+                Create or join private tables with a free BoardGames account.
               </p>
               {initialInviteCode && (
                 <p className="mt-2 inline-block px-3 py-1.5 rounded-lg bg-blue-500/10 border border-blue-500/30 text-xs font-mono font-bold text-blue-600 dark:text-cyan-300">

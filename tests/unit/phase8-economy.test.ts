@@ -1,7 +1,7 @@
 import crypto from 'node:crypto';
 import type { AddressInfo } from 'node:net';
 import { describe, expect, it } from 'vitest';
-import { createBoardVerseServer } from '../../server';
+import { createBoardGamesServer } from '../../server';
 import {
   RewardedAdGuard,
   loginCloudAccount,
@@ -108,7 +108,7 @@ describe('Phase 8: Coin Wallet Economy, Ads, Subscriptions, Referrals & Flags', 
       ['90d', 1000],
     ]);
 
-    const email = `pioneer_${Date.now()}_${Math.floor(Math.random() * 10000)}@boardverse.app`;
+    const email = `pioneer_${Date.now()}_${Math.floor(Math.random() * 10000)}@boardgames.app`;
     const reg = await registerCloudAccount({
       email,
       password: 'StrongPassword123!',
@@ -272,7 +272,7 @@ describe('Phase 8: Coin Wallet Economy, Ads, Subscriptions, Referrals & Flags', 
     expect(formatCurrencyPrice(2, 'BDT').formatted).toBe('৳240 BDT');
     expect(formatCurrencyPrice(2, 'INR').formatted).toBe('₹170 INR');
 
-    const server = await createBoardVerseServer();
+    const server = await createBoardGamesServer();
     await new Promise<void>((resolve) => server.httpServer.listen(0, '127.0.0.1', resolve));
     const port = (server.httpServer.address() as AddressInfo).port;
     const baseUrl = `http://127.0.0.1:${port}`;
@@ -281,7 +281,7 @@ describe('Phase 8: Coin Wallet Economy, Ads, Subscriptions, Referrals & Flags', 
       // 1. Guest checkout blocked (403 CLOUD_ACCOUNT_REQUIRED)
       const guestAuth = await fetch(`${baseUrl}/api/auth/guest`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'BoardVerse' },
+        headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'BoardGames' },
         body: JSON.stringify({
           playerId: `bv_guest_pass_${crypto.randomUUID()}`,
           displayName: 'Guest Viewer',
@@ -292,7 +292,7 @@ describe('Phase 8: Coin Wallet Economy, Ads, Subscriptions, Referrals & Flags', 
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          'X-Requested-With': 'BoardVerse',
+          'X-Requested-With': 'BoardGames',
           Authorization: `Bearer ${guestAuth.data.token}`,
         },
         body: JSON.stringify({
@@ -305,10 +305,10 @@ describe('Phase 8: Coin Wallet Economy, Ads, Subscriptions, Referrals & Flags', 
       expect(guestCheckout.status).toBe(403);
 
       // 2. Cloud user starts AdMob session -> immediate claim rejected as incomplete
-      const email = `pass_buyer_${Date.now()}_${Math.floor(Math.random() * 10000)}@boardverse.app`;
+      const email = `pass_buyer_${Date.now()}_${Math.floor(Math.random() * 10000)}@boardgames.app`;
       const regRes = await fetch(`${baseUrl}/api/auth/register`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'BoardVerse' },
+        headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'BoardGames' },
         body: JSON.stringify({
           email,
           password: 'PassBuyerStrongPassword123!',
@@ -338,7 +338,7 @@ describe('Phase 8: Coin Wallet Economy, Ads, Subscriptions, Referrals & Flags', 
       const guestTrial = await fetch(`${baseUrl}/api/wallet/trial-claim`, {
         method: 'POST',
         headers: {
-          'X-Requested-With': 'BoardVerse',
+          'X-Requested-With': 'BoardGames',
           Authorization: `Bearer ${guestAuth.data.token}`,
         },
       });
@@ -347,7 +347,7 @@ describe('Phase 8: Coin Wallet Economy, Ads, Subscriptions, Referrals & Flags', 
       const cloudTrial = await fetch(`${baseUrl}/api/wallet/trial-claim`, {
         method: 'POST',
         headers: {
-          'X-Requested-With': 'BoardVerse',
+          'X-Requested-With': 'BoardGames',
           Authorization: `Bearer ${token}`,
         },
       }).then((r) => r.json());
@@ -360,7 +360,7 @@ describe('Phase 8: Coin Wallet Economy, Ads, Subscriptions, Referrals & Flags', 
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          'X-Requested-With': 'BoardVerse',
+          'X-Requested-With': 'BoardGames',
           Authorization: `Bearer ${token}`,
         },
       }).then((r) => r.json());
@@ -371,7 +371,7 @@ describe('Phase 8: Coin Wallet Economy, Ads, Subscriptions, Referrals & Flags', 
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          'X-Requested-With': 'BoardVerse',
+          'X-Requested-With': 'BoardGames',
           Authorization: `Bearer ${token}`,
         },
         body: JSON.stringify({
@@ -389,7 +389,7 @@ describe('Phase 8: Coin Wallet Economy, Ads, Subscriptions, Referrals & Flags', 
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          'X-Requested-With': 'BoardVerse',
+          'X-Requested-With': 'BoardGames',
           'cf-ipcountry': 'BD',
           Authorization: `Bearer ${token}`,
         },
@@ -414,7 +414,7 @@ describe('Phase 8: Coin Wallet Economy, Ads, Subscriptions, Referrals & Flags', 
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          'X-Requested-With': 'BoardVerse',
+          'X-Requested-With': 'BoardGames',
           Authorization: `Bearer ${token}`,
         },
         body: JSON.stringify({

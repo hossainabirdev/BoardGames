@@ -1,8 +1,8 @@
-# BoardVerse — Complete System Architecture & Technical Blueprint
+# BoardGames — Complete System Architecture & Technical Blueprint
 
 ## 1. Complete System Architecture
 
-BoardVerse is structured as a modular, offline-first, server-authoritative tabletop gaming platform supporting four canonical games in strict order: **1. Ludo, 2. Chess, 3. Carrom, 4. Connect 4**.
+BoardGames is structured as a modular, offline-first, server-authoritative tabletop gaming platform supporting four canonical games in strict order: **1. Ludo, 2. Chess, 3. Carrom, 4. Connect 4**.
 
 ```
 +-----------------------------------------------------------------------+
@@ -75,7 +75,7 @@ Core Architectural Principles:
 The workspace preserves root Vite entry points (`index.html`, `src/main.tsx`) for seamless web runtime execution while enforcing strict module boundaries:
 
 ```
-boardverse/
+boardgames/
 ├── index.html
 ├── metadata.json
 ├── package.json
@@ -185,7 +185,7 @@ Implemented in full SQL DDL at `/database/migrations/0001_initial_schema.sql`. K
 
 ## 7. Offline-First Architecture
 
-- **Web Storage**: IndexedDB (`boardverse_offline_v1`) with typed object stores: `profile`, `settings`, `game_stats`, `match_history`, `achievements`, `sync_queue`.
+- **Web Storage**: IndexedDB (`boardgames_offline_v1`) with typed object stores: `profile`, `settings`, `game_stats`, `match_history`, `achievements`, `sync_queue`.
 - **Android Storage**: Repository interface abstracts storage driver so Capacitor SQLite swaps in cleanly on Android without changing UI or engine code.
 - **Synchronization Protocol**:
   - Offline matches (vs AI or Pass-and-Play) generate immutable `OfflineMatchEvent` records with UUIDv4 `clientEventId` and `schemaVersion`.
@@ -287,7 +287,7 @@ Verified MVP baseline on Cloudflare Workers Free / Low-Cost Plans:
 - **Frontend**: Cloudflare Pages / Workers Static Assets (free unlimited bandwidth for static assets within plan request quotas).
 - **Workers & D1**: Workers Free tier (100,000 requests/day) + D1 Free tier (5M rows read/day, 100k rows written/day, 5 GB storage) — sufficient for early MVP development and initial beta.
 - **Durable Objects & Queues**: Note that Durable Objects WebSockets and Queues require the **$5/month Workers Paid plan** once active multiplayer DOs and Queues are deployed in staging/production (local `wrangler dev` simulates both for $0 during development).
-- **Environments**: `dev` (local `wrangler dev --local` + test AdMob IDs), `staging` (`boardverse-staging.workers.dev`), `production` (custom domain + encrypted secrets via `wrangler secret put`).
+- **Environments**: `dev` (local `wrangler dev --local` + test AdMob IDs), `staging` (`boardgames-staging.workers.dev`), `production` (custom domain + encrypted secrets via `wrangler secret put`).
 - **Backups**: Scheduled `wrangler d1 export` snapshots to private R2 bucket.
 
 ---

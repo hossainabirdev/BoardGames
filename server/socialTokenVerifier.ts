@@ -1,7 +1,10 @@
-import fs from 'node:fs';
-import path from 'node:path';
-import { getApp, getApps, initializeApp } from 'firebase-admin/app';
-import { getAuth } from 'firebase-admin/auth';
+// BoardGames Cloudflare version — legacy Express reference server only.
+// Firebase is OFF (user decision, 9 Dec 2026). This file used to verify
+// Google ID tokens with firebase-admin; firebase-admin is no longer
+// installed and the Firebase project/config files are deleted.
+// Google sign-in now lives in the Worker (workers/google.ts: GIS + JWKS).
+// The legacy /api/auth/google route in server.ts calls this and will
+// throw this clear error instead of silently using Firebase.
 
 export interface VerifiedSocialIdentity {
   provider: 'google';
@@ -10,55 +13,9 @@ export interface VerifiedSocialIdentity {
   displayName?: string;
 }
 
-interface FirebaseAppletConfig {
-  projectId?: string;
-}
-
-function loadFirebaseProjectId(): string | null {
-  try {
-    const configPath = path.resolve(process.cwd(), 'firebase-applet-config.json');
-    const raw = fs.readFileSync(configPath, 'utf8');
-    const parsed = JSON.parse(raw) as FirebaseAppletConfig;
-    const projectId = parsed.projectId?.trim();
-    if (!projectId || projectId === 'remixed-project-id') {
-      return null;
-    }
-    return projectId;
-  } catch {
-    return null;
-  }
-}
-
-function getVerifierApp(projectId: string) {
-  return getApps().length > 0 ? getApp() : initializeApp({ projectId });
-}
-
-/**
- * Verifies an external Google ID token issued by Firebase Authentication.
- * Uses firebase-admin verifyIdToken (requires no IAM role, projectId-only init)
- * behind a clean interface so Cloudflare Workers can substitute WebCrypto JWKS verification.
- */
-export async function verifyGoogleIdToken(idToken: string): Promise<VerifiedSocialIdentity> {
-  if (!idToken || typeof idToken !== 'string' || idToken.trim().length < 20) {
-    throw new Error('Missing or malformed Google ID token.');
-  }
-
-  const projectId = loadFirebaseProjectId();
-  if (!projectId) {
-    throw new Error('Firebase project configuration is missing or not provisioned.');
-  }
-
-  const app = getVerifierApp(projectId);
-  const decoded = await getAuth(app).verifyIdToken(idToken.trim());
-
-  if (!decoded.email) {
-    throw new Error('Google account did not include a verified email address.');
-  }
-
-  return {
-    provider: 'google',
-    subject: decoded.uid,
-    email: decoded.email.toLowerCase(),
-    displayName: typeof decoded.name === 'string' ? decoded.name : undefined,
-  };
+export async function verifyGoogleIdToken(_idToken: string): Promise<VerifiedSocialIdentity> {
+  throw new Error(
+    'Google sign-in moved to the Cloudflare Worker (GIS + JWKS). ' +
+      'The legacy Express server no longer verifies tokens — Firebase is off.',
+  );
 }

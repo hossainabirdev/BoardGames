@@ -174,7 +174,7 @@ export function AppShell({
             />
             <div>
               <span className="block text-lg font-bold tracking-tight font-display leading-none">
-                BoardVerse
+                BoardGames
               </span>
               <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
                 Tabletop Arena
@@ -329,7 +329,7 @@ export function AppShell({
             className="flex items-center gap-1.5 text-[13px] font-bold font-display whitespace-nowrap shrink-0 cursor-pointer min-w-0"
           >
             <CraftCrownCrest size={26} className="shrink-0" />
-            <span className="truncate">BoardVerse</span>
+            <span className="truncate">BoardGames</span>
           </button>
 
           <div className="flex items-center gap-1 shrink-0">

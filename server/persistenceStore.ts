@@ -102,7 +102,7 @@ const DATA_DIR = path.resolve(
   process.cwd(),
   process.env.VITEST === 'true' ? '.data-test' : '.data',
 );
-const STORE_FILE = path.resolve(DATA_DIR, 'boardverse-store.json');
+const STORE_FILE = path.resolve(DATA_DIR, 'boardgames-store.json');
 
 function assertConfinedPath(targetPath: string): void {
   const normalizedBase = DATA_DIR + path.sep;
@@ -212,7 +212,7 @@ class PersistenceStore {
   private async persist(): Promise<void> {
     const db = await this.ensureLoaded();
     assertConfinedPath(STORE_FILE);
-    const tmpFile = path.resolve(DATA_DIR, `boardverse-store.${crypto.randomUUID()}.tmp`);
+    const tmpFile = path.resolve(DATA_DIR, `boardgames-store.${crypto.randomUUID()}.tmp`);
     assertConfinedPath(tmpFile);
 
     this.writeChain = this.writeChain.then(async () => {
@@ -405,7 +405,7 @@ class PersistenceStore {
     if (isGuest) {
       throw new WalletMutationError(
         'CLOUD_ACCOUNT_REQUIRED',
-        'Please sign in with a BoardVerse Cloud account first to claim your Free 2-Day Ad-Free Trial in Wallet.',
+        'Please sign in with a BoardGames Cloud account first to claim your Free 2-Day Ad-Free Trial in Wallet.',
         403,
       );
     }
@@ -901,7 +901,7 @@ class PersistenceStore {
     if (input.isGuest) {
       throw new WalletMutationError(
         'CLOUD_ACCOUNT_REQUIRED',
-        'Please sign in with your BoardVerse account or Google before purchasing a Pass bundle so your pass & coins save safely.',
+        'Please sign in with your BoardGames account or Google before purchasing a Pass bundle so your pass & coins save safely.',
         403,
       );
     }

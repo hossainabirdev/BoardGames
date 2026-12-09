@@ -94,8 +94,20 @@ class RealtimeClient {
     if (typeof window === 'undefined') return;
     this.cleanupSocketOnly();
 
-    const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-    const ws = new WebSocket(`${protocol}//${window.location.host}/ws`);
+    // Cloudflare version: the WebSocket lives on the Worker when
+    // VITE_BOARDGAMES_API_URL is set; unset = same-host /ws (local dev).
+    const apiBase = (
+      (import.meta.env.VITE_BOARDGAMES_API_URL as string | undefined) ?? ''
+    ).replace(/\/$/, '');
+    let wsUrl: string;
+    if (apiBase) {
+      const base = new URL(apiBase);
+      wsUrl = `${base.protocol === 'https:' ? 'wss:' : 'ws:'}//${base.host}/ws`;
+    } else {
+      const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+      wsUrl = `${protocol}//${window.location.host}/ws`;
+    }
+    const ws = new WebSocket(wsUrl);
     this.socket = ws;
     this.isAuthed = false;
     this.setConnectionState(this.reconnectAttempts > 0 ? 'reconnecting' : 'connecting');

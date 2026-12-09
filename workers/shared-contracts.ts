@@ -1,6 +1,6 @@
 import type { AiDifficulty, AvatarKey, GameId, GameMode } from '../src/shared/types/domain';
 
-export type AuthProviderKind = 'email_password' | 'firebase_google' | 'cloudflare_oidc';
+export type AuthProviderKind = 'email_password' | 'cloudflare_oidc';
 
 export interface ApiResponse<T> {
   ok: boolean;

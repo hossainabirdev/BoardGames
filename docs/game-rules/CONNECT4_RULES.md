@@ -1,4 +1,4 @@
-# Connect 4 — Official BoardVerse Rules Specification
+# Connect 4 — Official BoardGames Rules Specification
 
 ## 1. Board & Discs
 - Vertical grid of **7 columns** (`0..6`) and **6 rows** (`0` = top, `5` = bottom), totaling **42 cells**.

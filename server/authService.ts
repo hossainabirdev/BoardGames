@@ -324,7 +324,7 @@ export function issueGuestOnlineSession(input: {
   const validId = /^bv_[a-zA-Z0-9_-]{4,48}$/.test(rawId)
     ? rawId
     : `bv_${crypto.randomUUID()}`;
-  const displayName = sanitizeDisplayName(input.displayName) || 'BoardVerse Guest';
+  const displayName = sanitizeDisplayName(input.displayName) || 'BoardGames Guest';
   const username = sanitizeUsername(input.username, 'guest');
   const avatarKey = sanitizeAvatarKey(input.avatarKey);
   const countryCode = normalizeCountryCode(input.countryCode);

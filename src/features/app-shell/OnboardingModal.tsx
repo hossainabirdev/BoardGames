@@ -65,7 +65,7 @@ export function OnboardingModal({
     <Modal
       isOpen={isOpen}
       onClose={() => void onSkip()}
-      title="Welcome to BoardVerse"
+      title="Welcome to BoardGames"
       subtitle="Set up your player profile"
       maxWidthClass="max-w-lg"
     >

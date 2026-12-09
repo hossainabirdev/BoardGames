@@ -15,8 +15,8 @@ export default defineConfig(() => {
         includeAssets: ['icon.svg', 'apple-touch-icon.png', 'pwa-192x192.png', 'pwa-512x512.png', 'pwa-maskable-512x512.png'],
         manifest: {
           id: '/',
-          name: 'BoardVerse — Classic Strategy & Tabletop Arena',
-          short_name: 'BoardVerse',
+          name: 'BoardGames',
+          short_name: 'BoardGames',
           description: 'Play Ludo, Chess, Carrom, and Connect 4 offline vs AI or online with friends.',
           theme_color: '#0f172a',
           background_color: '#0f172a',

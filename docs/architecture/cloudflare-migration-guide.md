@@ -1,6 +1,6 @@
-# BoardVerse — Cloudflare Migration & Portability Architecture
+# BoardGames — Cloudflare Migration & Portability Architecture
 
-BoardVerse currently runs on Node.js / Express + WebSockets + Firebase Google Sign-In with every external boundary cleanly abstracted so migrating the backend and auth layer to **Cloudflare Workers + D1 + Durable Objects + Queues** requires zero changes to game engines (`src/engines/*`), AI (`src/ai/*`), or UI components (`src/features/*`).
+BoardGames currently runs on Node.js / Express + WebSockets + Firebase Google Sign-In with every external boundary cleanly abstracted so migrating the backend and auth layer to **Cloudflare Workers + D1 + Durable Objects + Queues** requires zero changes to game engines (`src/engines/*`), AI (`src/ai/*`), or UI components (`src/features/*`).
 
 ## 1. Layer-by-Layer Portability Map
 

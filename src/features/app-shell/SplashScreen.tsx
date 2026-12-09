@@ -11,7 +11,7 @@ export function SplashScreen({ onDismiss }: SplashScreenProps) {
         <div className="drop-shadow-lg">
           <CraftCrownCrest size={68} />
         </div>
-        <h1 className="mt-4 text-3xl font-bold tracking-tight">BoardVerse</h1>
+        <h1 className="mt-4 text-3xl font-bold tracking-tight">BoardGames</h1>
         <p className="mt-1.5 text-sm font-medium text-slate-500 dark:text-slate-400">
           Ludo · Chess · Carrom · Connect 4
         </p>

@@ -15,7 +15,7 @@ import {
   ShieldCheck,
   X,
 } from 'lucide-react';
-import boardverseHeroImg from '../../assets/images/boardverse_home_hero_1796655421272.jpg';
+import boardgamesHeroImg from '../../assets/images/boardgames_home_hero_1796655421272.jpg';
 import { Button } from '../../design-system/components/Button';
 import {
   CraftCrownCrest,
@@ -431,7 +431,7 @@ export function AuthModal({
     <div
       role="dialog"
       aria-modal="true"
-      aria-label="BoardVerse Account Sign In"
+      aria-label="BoardGames Account Sign In"
       className="fixed inset-0 z-[75] overflow-y-auto bg-slate-950 text-slate-100"
     >
       {/* Atmospheric Indoor Gaming Backdrop */}
@@ -445,8 +445,8 @@ export function AuthModal({
           {/* Left Indoor Tabletop Showcase Panel (Desktop) */}
           <aside className="hidden lg:flex lg:col-span-5 relative flex-col justify-between p-6 bg-slate-950 text-white overflow-hidden">
             <img
-              src={boardverseHeroImg}
-              alt="BoardVerse indoor tabletop games"
+              src={boardgamesHeroImg}
+              alt="BoardGames indoor tabletop games"
               className="absolute inset-0 w-full h-full object-cover opacity-55"
             />
             <div className="absolute inset-0 bg-gradient-to-t from-slate-950 via-slate-950/70 to-slate-950/35" />
@@ -455,7 +455,7 @@ export function AuthModal({
               <CraftCrownCrest size={42} className="shrink-0 drop-shadow-lg" />
               <div>
                 <p className="font-display font-bold text-xl tracking-tight text-white">
-                  BoardVerse
+                  BoardGames
                 </p>
                 <p className="text-[11px] font-medium text-amber-300/90">
                   Classic Indoor Tabletop Club
@@ -504,7 +504,7 @@ export function AuthModal({
                           ? 'Account Recovery'
                           : mode === 'register'
                             ? 'Create Player Account'
-                            : 'Welcome to BoardVerse'}
+                            : 'Welcome to BoardGames'}
                     </h1>
                     <p className="text-xs text-slate-500 dark:text-slate-400">
                       {isCloudSignedIn
@@ -1020,7 +1020,7 @@ export function AuthModal({
 
             {/* Clean Legal Agreement Footer */}
             <footer className="mt-5 pt-3.5 border-t border-slate-200/80 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500 dark:text-slate-400">
-              <span>BoardVerse Club Agreement</span>
+              <span>BoardGames Club Agreement</span>
               <div className="flex items-center gap-3">
                 <button
                   type="button"
@@ -1055,7 +1055,7 @@ export function AuthModal({
           {legalDoc === 'privacy' ? (
             <>
               <p>
-                BoardVerse stores only your account username, email (automatically saved as your recovery email), and game progress so you can play seamlessly across devices.
+                BoardGames stores only your account username, email (automatically saved as your recovery email), and game progress so you can play seamlessly across devices.
               </p>
               <p>
                 Offline matches play locally and synchronize automatically when internet access is available. You may delete your cloud account at any time from Settings.
@@ -1064,7 +1064,7 @@ export function AuthModal({
           ) : (
             <>
               <p>
-                BoardVerse provides classic strategy board games (Ludo, Chess, Carrom, Connect 4) with fair-play matchmaking. Virtual coins have zero real-world monetary value.
+                BoardGames provides classic strategy board games (Ludo, Chess, Carrom, Connect 4) with fair-play matchmaking. Virtual coins have zero real-world monetary value.
               </p>
               <p>
                 Accounts are protected against automated sign-ups and repeated failed password attempts to keep the arena safe for every player.

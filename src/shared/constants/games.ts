@@ -7,7 +7,7 @@ export const OFFICIAL_GAME_ORDER: readonly GameId[] = [
   'connect4',
 ] as const;
 
-export const HOME_HERO_ART = '/src/assets/images/boardverse_home_hero_1796655421272.jpg';
+export const HOME_HERO_ART = '/src/assets/images/boardgames_home_hero_1796655421272.jpg';
 export const ONLINE_ARENA_ART = '/src/assets/images/online_gate_mixed_table_1796795809674.jpg';
 export const ONLINE_MIXED_BANNER = '/src/assets/images/online_mixed_arena_banner_1796795808205.jpg';
 export const ONLINE_GATE_MIXED_ART = '/src/assets/images/online_gate_mixed_table_1796795809674.jpg';

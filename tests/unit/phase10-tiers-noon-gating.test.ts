@@ -1,7 +1,7 @@
 import crypto from 'node:crypto';
 import type { AddressInfo } from 'node:net';
 import { describe, expect, it } from 'vitest';
-import { createBoardVerseServer } from '../../server';
+import { createBoardGamesServer } from '../../server';
 import { loginCloudAccount, registerCloudAccount } from '../../server/authService';
 import { persistenceStore } from '../../server/persistenceStore';
 import { chooseConnect4Column } from '../../src/ai/connect4/connect4Ai';
@@ -16,14 +16,14 @@ describe('Phase 10: Tiered AI Rewards, Username Login, Daily Noon Leaderboard, G
     expect(getAiBotWinReward('hard')).toBe(18);
     expect(getAiBotWinReward('expert')).toBe(30);
 
-    const server = await createBoardVerseServer();
+    const server = await createBoardGamesServer();
     await new Promise<void>((resolve) => server.httpServer.listen(0, '127.0.0.1', resolve));
     const port = (server.httpServer.address() as AddressInfo).port;
     const baseUrl = `http://127.0.0.1:${port}`;
 
     const guestRes = await fetch(`${baseUrl}/api/auth/guest`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'BoardVerse' },
+      headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'BoardGames' },
       body: JSON.stringify({
         playerId: `bv_ai_tier_${crypto.randomUUID()}`,
         displayName: 'Bot Challenger',
@@ -38,7 +38,7 @@ describe('Phase 10: Tiered AI Rewards, Username Login, Daily Noon Leaderboard, G
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        'X-Requested-With': 'BoardVerse',
+        'X-Requested-With': 'BoardGames',
         Authorization: `Bearer ${token}`,
       },
       body: JSON.stringify({ gameId: 'chess', matchFormat: 'standard' }),
@@ -64,7 +64,7 @@ describe('Phase 10: Tiered AI Rewards, Username Login, Daily Noon Leaderboard, G
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          'X-Requested-With': 'BoardVerse',
+          'X-Requested-With': 'BoardGames',
           Authorization: `Bearer ${token}`,
         },
         body: JSON.stringify({
@@ -84,7 +84,7 @@ describe('Phase 10: Tiered AI Rewards, Username Login, Daily Noon Leaderboard, G
   it('supports signing in using either email or @username', async () => {
     const uniq = `${Date.now().toString().slice(-6)}_${Math.floor(Math.random() * 1000)}`;
     const username = `tiger_${uniq}`;
-    const email = `tiger_${uniq}@boardverse.app`;
+    const email = `tiger_${uniq}@boardgames.app`;
 
     const reg = await registerCloudAccount({
       email,
@@ -105,7 +105,7 @@ describe('Phase 10: Tiered AI Rewards, Username Login, Daily Noon Leaderboard, G
   it('updates daily leaderboard snapshots once per 12:00 PM noon cycle', async () => {
     const uniq = `${Date.now()}_${Math.floor(Math.random() * 10000)}`;
     const acc = await registerCloudAccount({
-      email: `noon_${uniq}@boardverse.app`,
+      email: `noon_${uniq}@boardgames.app`,
       password: 'Password123!',
       displayName: 'Noon Contender',
       username: `noon_${uniq}`,
@@ -179,7 +179,7 @@ describe('Phase 10: Tiered AI Rewards, Username Login, Daily Noon Leaderboard, G
     expect(easyCol).toBeLessThanOrEqual(6);
   });
 
-  it('generates branded /boardverse share URLs on the public ais-pre host', () => {
+  it('generates branded /boardgames share URLs on the public ais-pre host', () => {
     const prevWin = (globalThis as { window?: unknown }).window;
     (globalThis as { window?: unknown }).window = {
       location: {
@@ -191,10 +191,10 @@ describe('Phase 10: Tiered AI Rewards, Username Login, Daily Noon Leaderboard, G
     };
     try {
       expect(getShareableBaseUrl()).toBe(
-        'https://ais-pre-demo123.asia-southeast1.run.app/boardverse',
+        'https://ais-pre-demo123.asia-southeast1.run.app/boardgames',
       );
       expect(buildShareUrl({ room: 'AB12CD' })).toBe(
-        'https://ais-pre-demo123.asia-southeast1.run.app/boardverse?room=AB12CD',
+        'https://ais-pre-demo123.asia-southeast1.run.app/boardgames?room=AB12CD',
       );
     } finally {
       (globalThis as { window?: unknown }).window = prevWin;
@@ -204,14 +204,14 @@ describe('Phase 10: Tiered AI Rewards, Username Login, Daily Noon Leaderboard, G
   it('unlocks and auto-syncs leaderboard on first completed online match and rolls over on 12h windows', async () => {
     const uniq = `${Date.now()}_${Math.floor(Math.random() * 10000)}`;
     const player = await registerCloudAccount({
-      email: `firstmatch_${uniq}@boardverse.app`,
+      email: `firstmatch_${uniq}@boardgames.app`,
       password: 'Password123!',
       displayName: 'First Match Star',
       username: `first_${uniq}`,
       countryCode: 'BD',
     });
     const rival = await registerCloudAccount({
-      email: `rival_${uniq}@boardverse.app`,
+      email: `rival_${uniq}@boardgames.app`,
       password: 'Password123!',
       displayName: 'Rival Star',
       username: `rival_${uniq}`,
@@ -287,16 +287,16 @@ describe('Phase 10: Tiered AI Rewards, Username Login, Daily Noon Leaderboard, G
     ).toBe(35);
   });
 
-  it('normalizes /boardverse/api/* routes and accepts Cloud Run origin headers', async () => {
-    const server = await createBoardVerseServer();
+  it('normalizes /boardgames/api/* routes and accepts Cloud Run origin headers', async () => {
+    const server = await createBoardGamesServer();
     await new Promise<void>((resolve) => server.httpServer.listen(0, '127.0.0.1', resolve));
     const port = (server.httpServer.address() as AddressInfo).port;
     const baseUrl = `http://127.0.0.1:${port}`;
 
-    const healthRes = await fetch(`${baseUrl}/boardverse/api/health`, {
+    const healthRes = await fetch(`${baseUrl}/boardgames/api/health`, {
       headers: {
         Origin: 'https://ais-pre-6e3gdyuymffjhb56hzcgtt-1017935555832.asia-southeast1.run.app',
-        'X-Requested-With': 'BoardVerse',
+        'X-Requested-With': 'BoardGames',
       },
     });
     expect(healthRes.status).toBe(200);
@@ -307,12 +307,12 @@ describe('Phase 10: Tiered AI Rewards, Username Login, Daily Noon Leaderboard, G
     expect(healthJson.ok).toBe(true);
     expect(healthJson.data.status).toBe('healthy');
 
-    const postRes = await fetch(`${baseUrl}/boardverse/api/auth/guest`, {
+    const postRes = await fetch(`${baseUrl}/boardgames/api/auth/guest`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
         Origin: 'https://ais-pre-6e3gdyuymffjhb56hzcgtt-1017935555832.asia-southeast1.run.app',
-        'X-Requested-With': 'BoardVerse',
+        'X-Requested-With': 'BoardGames',
       },
       body: JSON.stringify({
         playerId: `bv_proxy_${crypto.randomUUID()}`,

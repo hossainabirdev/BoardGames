@@ -9,10 +9,10 @@ export function getShareableBaseUrl(): string {
   const shareHost = host.startsWith('ais-dev-') ? `ais-pre-${host.slice('ais-dev-'.length)}` : host;
   const normalizedPath =
     !pathname || pathname === '/' || pathname === '/index.html'
-      ? '/boardverse'
-      : pathname.endsWith('/boardverse')
+      ? '/boardgames'
+      : pathname.endsWith('/boardgames')
         ? pathname
-        : pathname.replace(/\/+$/, '') || '/boardverse';
+        : pathname.replace(/\/+$/, '') || '/boardgames';
   return `${protocol}//${shareHost}${normalizedPath}`;
 }
 

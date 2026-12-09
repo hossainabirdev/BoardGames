@@ -238,7 +238,7 @@ function detectCountryFromRequest(req: Request, fallbackCountry?: string): strin
   return 'GLOBAL';
 }
 
-export async function createBoardVerseServer() {
+export async function createBoardGamesServer() {
   const app = express();
   app.disable('x-powered-by');
   app.set('trust proxy', 1);
@@ -258,10 +258,10 @@ export async function createBoardVerseServer() {
     submittedAt: number;
   }> = [];
 
-  // Normalize optional /boardverse route prefix for API requests behind proxy URLs
+  // Normalize optional /boardgames route prefix for API requests behind proxy URLs
   app.use((req, _res, next) => {
-    if (req.url.startsWith('/boardverse/api/')) {
-      req.url = req.url.slice('/boardverse'.length);
+    if (req.url.startsWith('/boardgames/api/')) {
+      req.url = req.url.slice('/boardgames'.length);
     }
     next();
   });
@@ -307,7 +307,7 @@ export async function createBoardVerseServer() {
         }
         const isRunAppPair =
           originHost.endsWith('.run.app') &&
-          req.headers['x-requested-with'] === 'BoardVerse' &&
+          req.headers['x-requested-with'] === 'BoardGames' &&
           Array.from(candidateHosts).some(
             (h) =>
               h.endsWith('.run.app') ||
@@ -333,7 +333,7 @@ export async function createBoardVerseServer() {
       const hasCookieAuth = Boolean(parseCookies(req.headers.cookie)[SESSION_COOKIE_NAME]);
       const hasExplicitHeader =
         Boolean(req.headers.authorization?.startsWith('Bearer ')) ||
-        req.headers['x-requested-with'] === 'BoardVerse';
+        req.headers['x-requested-with'] === 'BoardGames';
       if (hasCookieAuth && !hasExplicitHeader) {
         res.status(403).json({
           ok: false,
@@ -1993,14 +1993,14 @@ const isMainEntry =
 
 if (isMainEntry) {
   const port = Number(process.env.PORT) || 3000;
-  createBoardVerseServer()
+  createBoardGamesServer()
     .then(({ httpServer }) => {
       httpServer.listen(port, '0.0.0.0', () => {
-        console.log(`BoardVerse full-stack server running on http://0.0.0.0:${port}`);
+        console.log(`BoardGames full-stack server running on http://0.0.0.0:${port}`);
       });
     })
     .catch((err) => {
-      console.error('Failed to start BoardVerse server:', err);
+      console.error('Failed to start BoardGames server:', err);
       process.exit(1);
     });
 }

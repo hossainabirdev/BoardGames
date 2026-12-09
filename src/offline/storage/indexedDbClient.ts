@@ -1,4 +1,4 @@
-const DB_NAME = 'boardverse_offline_v1';
+const DB_NAME = 'boardgames_offline_v1';
 const DB_VERSION = 1;
 
 export type StoreName =

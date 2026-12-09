@@ -23,7 +23,7 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({
       <button
         type="button"
         onClick={() => void install()}
-        aria-label="Install BoardVerse App"
+        aria-label="Install BoardGames App"
         className={`inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white border border-emerald-700 border-b-[3px] border-b-emerald-800 font-semibold shadow-sm transition-all cursor-pointer active:translate-y-[1px] active:border-b ${
           compact ? 'min-h-[34px] px-2.5 text-[11px]' : 'min-h-[38px] px-3 text-xs'
         } ${className}`}
@@ -40,7 +40,7 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({
         <button
           type="button"
           onClick={() => setShowIOSGuide(true)}
-          aria-label="Install BoardVerse on iOS"
+          aria-label="Install BoardGames on iOS"
           className={`inline-flex items-center gap-1.5 rounded-xl bg-white dark:bg-slate-800 border border-slate-200 border-b-[3px] border-b-slate-300 dark:border-slate-700 dark:border-b-slate-900 font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700 transition-all cursor-pointer ${
             compact ? 'min-h-[34px] px-2.5 text-[11px]' : 'min-h-[38px] px-3 text-xs'
           } ${className}`}
@@ -54,7 +54,7 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({
             <div className="w-full max-w-sm rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-5 shadow-2xl">
               <div className="flex items-center justify-between gap-2 mb-3">
                 <h3 className="text-base font-bold font-display text-slate-900 dark:text-white">
-                  Install BoardVerse on iPhone / iPad
+                  Install BoardGames on iPhone / iPad
                 </h3>
                 <button
                   type="button"

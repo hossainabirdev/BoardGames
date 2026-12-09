@@ -36,7 +36,6 @@ import { soundService } from './services/audio/soundService';
 import { socialAuthProvider } from './services/auth/socialAuthProvider';
 import { backendAdapter } from './services/backend/backendAdapter';
 import { realtimeClient } from './services/backend/realtimeClient';
-import { firestoreSyncService } from './services/firebase/firestoreService';
 import { hapticService } from './services/haptics/hapticService';
 import { toastService } from './services/notifications/toastService';
 import { COIN_ECONOMY, getAiBotWinReward } from './shared/constants/economy';
@@ -208,20 +207,8 @@ export default function App() {
 
   useEffect(() => {
     soundService.initAutoUnlock();
-    firestoreSyncService.init();
   }, []);
 
-  // Debounced low-egress background Firestore profile sync for authenticated Google users
-  useEffect(() => {
-    if (!profile || !settings) return;
-    if (profile.accountType !== 'cloud_authenticated') return;
-    const timer = window.setTimeout(() => {
-      void firestoreSyncService.syncUserProfileAndSettings(profile, settings).catch(() => {
-        // Non-fatal offline/unauthenticated guard
-      });
-    }, 1200);
-    return () => window.clearTimeout(timer);
-  }, [profile, settings]);
 
   useEffect(() => {
     if (!settings) return;
@@ -433,6 +420,11 @@ export default function App() {
     };
     const onVisibilityChange = () => {
       if (document.visibilityState === 'visible') {
+        // Re-validate the session against the server first: if the session
+        // was revoked elsewhere (logout-everywhere, password change,
+        // account deleted), the tab drops to signed-out at once instead of
+        // showing a stale "logged in" state.
+        void backendAdapter.revalidateSession();
         tryAutoSync();
       }
     };
@@ -503,12 +495,6 @@ export default function App() {
     }
 
     if (profile && settings && profile.accountType === 'cloud_authenticated') {
-      void firestoreSyncService
-        .syncCompletedMatch(profile, settings, result.matchRecord)
-        .catch(() => {
-          // Non-fatal if user signed in via email/password only without Firebase auth
-        });
-
       const isOnlineMatch =
         input.mode === 'online_quick' || input.mode === 'online_private';
       const activeSession = backendAdapter.getSessionUser();
@@ -529,19 +515,6 @@ export default function App() {
         }
       }
 
-      if (isOnlineMatch || wasUnlocked) {
-        const latestStats = await localRepository.getGameStats();
-        void firestoreSyncService
-          .syncLeaderboardProfile(
-            profile,
-            latestStats,
-            latestCoinsBalance,
-            { forceFirstOnlineSync: isOnlineMatch && !wasUnlocked },
-          )
-          .catch(() => {
-            // Non-fatal guard
-          });
-      }
     }
 
     await refreshStatsAndSync();
@@ -612,7 +585,7 @@ export default function App() {
   if (loading) {
     return (
       <div className="min-h-screen bg-[#f5f7fb] dark:bg-[#080e1a] flex items-center justify-center">
-        <LoadingState message="Loading BoardVerse workspace..." />
+        <LoadingState message="Loading BoardGames workspace..." />
       </div>
     );
   }

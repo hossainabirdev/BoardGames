@@ -1,4 +1,4 @@
-# BoardVerse Official Ludo Ruleset (Standard Commercial Rules)
+# BoardGames Official Ludo Ruleset (Standard Commercial Rules)
 
 ## 1. Board Geometry (15 × 15 Grid)
 - **4 Colored Quadrants (Clockwise)**:

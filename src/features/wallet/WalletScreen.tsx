@@ -247,7 +247,7 @@ export function WalletScreen({ profile, wallet: externalWallet, onOpenAuth }: Wa
     if (profile.accountType === 'local_guest') {
       setFeedback({
         type: 'err',
-        text: 'Sign in with your BoardVerse account or Google first so your Ad-Free Pass & bonus coins save safely.',
+        text: 'Sign in with your BoardGames account or Google first so your Ad-Free Pass & bonus coins save safely.',
       });
       onOpenAuth();
       return;
@@ -351,8 +351,8 @@ export function WalletScreen({ profile, wallet: externalWallet, onOpenAuth }: Wa
     if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
       try {
         await navigator.share({
-          title: 'Join me on BoardVerse!',
-          text: 'Play Ludo, Chess, Carrom & Connect 4 on BoardVerse!',
+          title: 'Join me on BoardGames!',
+          text: 'Play Ludo, Chess, Carrom & Connect 4 on BoardGames!',
           url: shareUrl,
         });
         return;

@@ -8,6 +8,8 @@ import {
   FileText,
   Globe,
   Info,
+  KeyRound,
+  LogOut,
   Mail,
   Palette,
   RefreshCw,
@@ -104,6 +106,78 @@ export function SettingsScreen({
   } | null>(null);
   const [copiedSupportEmail, setCopiedSupportEmail] = useState(false);
 
+  // Account security state (Cloudflare version: change password, recovery
+  // email, sign out everywhere). Shown only for signed-in cloud accounts.
+  const [currentPassword, setCurrentPassword] = useState('');
+  const [newPassword, setNewPassword] = useState('');
+  const [confirmNewPassword, setConfirmNewPassword] = useState('');
+  const [securityError, setSecurityError] = useState<string | null>(null);
+  const [securityMessage, setSecurityMessage] = useState<string | null>(null);
+  const [securitySubmitting, setSecuritySubmitting] = useState(false);
+  const [recoveryEmailInput, setRecoveryEmailInput] = useState('');
+  const [recoveryPassword, setRecoveryPassword] = useState('');
+  const [recoveryError, setRecoveryError] = useState<string | null>(null);
+  const [recoveryMessage, setRecoveryMessage] = useState<string | null>(null);
+  const [recoverySubmitting, setRecoverySubmitting] = useState(false);
+  const [logoutAllConfirm, setLogoutAllConfirm] = useState(false);
+  const [logoutAllSubmitting, setLogoutAllSubmitting] = useState(false);
+
+  const handleChangePassword = async (e: FormEvent) => {
+    e.preventDefault();
+    soundService.playClick();
+    setSecurityError(null);
+    setSecurityMessage(null);
+    if (newPassword.length < 8) {
+      setSecurityError('New password must be at least 8 characters.');
+      return;
+    }
+    if (newPassword !== confirmNewPassword) {
+      setSecurityError('New passwords do not match.');
+      return;
+    }
+    setSecuritySubmitting(true);
+    const res = await backendAdapter.changePassword(currentPassword, newPassword);
+    setSecuritySubmitting(false);
+    if (res.ok) {
+      soundService.playChime();
+      setCurrentPassword('');
+      setNewPassword('');
+      setConfirmNewPassword('');
+      setSecurityMessage('Password changed. Other devices were signed out.');
+    } else {
+      setSecurityError(res.error?.message ?? 'Could not change password right now.');
+    }
+  };
+
+  const handleSetRecoveryEmail = async (e: FormEvent) => {
+    e.preventDefault();
+    soundService.playClick();
+    setRecoveryError(null);
+    setRecoveryMessage(null);
+    setRecoverySubmitting(true);
+    const res = await backendAdapter.setRecoveryEmail(
+      recoveryPassword,
+      recoveryEmailInput.trim(),
+    );
+    setRecoverySubmitting(false);
+    if (res.ok && res.data) {
+      soundService.playChime();
+      setRecoveryPassword('');
+      setRecoveryMessage(`Recovery email saved: ${res.data.recoveryEmail}`);
+    } else {
+      setRecoveryError(res.error?.message ?? 'Could not save recovery email right now.');
+    }
+  };
+
+  const handleLogoutAllDevices = async () => {
+    soundService.playClick();
+    setLogoutAllSubmitting(true);
+    await backendAdapter.logoutAllDevices();
+    setLogoutAllSubmitting(false);
+    setLogoutAllConfirm(false);
+    await onResetLocalData();
+  };
+
   const sessionUser = backendAdapter.getSessionUser();
   const isCloudSignedIn = Boolean(
     profile.accountType !== 'local_guest' || (sessionUser && !sessionUser.isGuest),
@@ -116,7 +190,7 @@ export function SettingsScreen({
       : '';
 
   const buildBugMailtoHref = (cat: string, subj: string, desc: string, reply?: string) => {
-    const cleanSubject = `[BoardVerse Bug v${APP_VERSION}] [${cat.toUpperCase()}] ${subj.trim() || 'Issue Report'}`;
+    const cleanSubject = `[BoardGames Bug v${APP_VERSION}] [${cat.toUpperCase()}] ${subj.trim() || 'Issue Report'}`;
     const bodyLines = [
       `Category: ${cat}`,
       `App Version: ${APP_VERSION}`,
@@ -178,7 +252,7 @@ export function SettingsScreen({
     if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
       try {
         await navigator.share({
-          title: 'BoardVerse — Tabletop Arena',
+          title: 'BoardGames — Tabletop Arena',
           text: 'Play Ludo, Chess, Carrom & Connect 4 right in your browser!',
           url: liveAppUrl,
         });
@@ -202,8 +276,8 @@ export function SettingsScreen({
     if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
       try {
         await navigator.share({
-          title: 'BoardVerse',
-          text: 'Play Ludo, Chess, Carrom & Connect 4 on BoardVerse!',
+          title: 'BoardGames',
+          text: 'Play Ludo, Chess, Carrom & Connect 4 on BoardGames!',
           url: shareUrl,
         });
         return;
@@ -481,7 +555,7 @@ export function SettingsScreen({
                     <div>
                       <h2 className="text-sm font-bold">Invite Friends &amp; App</h2>
                       <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                        Share BoardVerse or earn +{COIN_ECONOMY.REFERRAL_SHARE_REWARD} coins per invite
+                        Share BoardGames or earn +{COIN_ECONOMY.REFERRAL_SHARE_REWARD} coins per invite
                       </p>
                     </div>
                   </div>
@@ -493,7 +567,7 @@ export function SettingsScreen({
                           id="live-app-url"
                           type="text"
                           readOnly
-                          aria-label="Share BoardVerse link"
+                          aria-label="Share BoardGames link"
                           value={liveAppUrl}
                           className="flex-1 min-w-0 min-h-[36px] px-2.5 rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-[11px] font-mono text-slate-700 dark:text-slate-200"
                         />
@@ -505,7 +579,7 @@ export function SettingsScreen({
                       <div className="flex items-center justify-between gap-2 rounded-xl bg-slate-50 dark:bg-slate-900/70 border border-slate-200 dark:border-slate-800 px-2.5 py-2">
                         <div className="min-w-0">
                           <p className="text-[11px] font-semibold text-slate-800 dark:text-slate-200">
-                            Install BoardVerse
+                            Install BoardGames
                           </p>
                           <p className="text-[10px] text-slate-500 dark:text-slate-400">
                             Quick access &amp; offline play
@@ -540,6 +614,149 @@ export function SettingsScreen({
                     </div>
                   )}
                 </section>
+
+                {isCloudSignedIn && (
+                  <section className="p-4 rounded-2xl bg-white dark:bg-[#11192a] border border-slate-200 dark:border-slate-800 game-card space-y-4">
+                    <div className="flex items-center gap-2.5">
+                      <span className="w-8 h-8 rounded-lg bg-blue-500/12 text-blue-600 dark:text-blue-400 flex items-center justify-center shrink-0">
+                        <KeyRound size={17} />
+                      </span>
+                      <div>
+                        <h2 className="text-sm font-bold">Account Security</h2>
+                        <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                          Password, recovery email, and sessions on other devices.
+                        </p>
+                      </div>
+                    </div>
+
+                    <form onSubmit={(e) => void handleChangePassword(e)} className="space-y-2.5">
+                      <p className="text-xs font-bold text-slate-800 dark:text-slate-200">
+                        Change Password
+                      </p>
+                      <input
+                        type="password"
+                        value={currentPassword}
+                        onChange={(e) => setCurrentPassword(e.target.value)}
+                        placeholder="Current password"
+                        autoComplete="current-password"
+                        required
+                        className="w-full min-h-[44px] px-3.5 rounded-xl bg-slate-100 dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-500"
+                      />
+                      <input
+                        type="password"
+                        value={newPassword}
+                        onChange={(e) => setNewPassword(e.target.value)}
+                        placeholder="New password (8+ characters)"
+                        autoComplete="new-password"
+                        required
+                        className="w-full min-h-[44px] px-3.5 rounded-xl bg-slate-100 dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-500"
+                      />
+                      <input
+                        type="password"
+                        value={confirmNewPassword}
+                        onChange={(e) => setConfirmNewPassword(e.target.value)}
+                        placeholder="Confirm new password"
+                        autoComplete="new-password"
+                        required
+                        className="w-full min-h-[44px] px-3.5 rounded-xl bg-slate-100 dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-500"
+                      />
+                      {securityError && (
+                        <p className="text-xs text-rose-600 dark:text-rose-400">{securityError}</p>
+                      )}
+                      {securityMessage && (
+                        <p className="text-xs text-emerald-600 dark:text-emerald-400">{securityMessage}</p>
+                      )}
+                      <Button type="submit" variant="secondary" size="sm" fullWidth disabled={securitySubmitting}>
+                        {securitySubmitting ? 'Changing…' : 'Change Password'}
+                      </Button>
+                      <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                        Changing your password signs out all other devices.
+                      </p>
+                    </form>
+
+                    <form
+                      onSubmit={(e) => void handleSetRecoveryEmail(e)}
+                      className="space-y-2.5 pt-3.5 border-t border-slate-200/70 dark:border-slate-800/80"
+                    >
+                      <p className="text-xs font-bold text-slate-800 dark:text-slate-200">
+                        Recovery Email
+                      </p>
+                      <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                        Password-reset codes go here. Currently: {profile.email ?? 'not set'}.
+                      </p>
+                      <input
+                        type="email"
+                        value={recoveryEmailInput}
+                        onChange={(e) => setRecoveryEmailInput(e.target.value)}
+                        placeholder="New recovery email"
+                        autoComplete="email"
+                        required
+                        className="w-full min-h-[44px] px-3.5 rounded-xl bg-slate-100 dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-500"
+                      />
+                      <input
+                        type="password"
+                        value={recoveryPassword}
+                        onChange={(e) => setRecoveryPassword(e.target.value)}
+                        placeholder="Current password to confirm"
+                        autoComplete="current-password"
+                        required
+                        className="w-full min-h-[44px] px-3.5 rounded-xl bg-slate-100 dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-500"
+                      />
+                      {recoveryError && (
+                        <p className="text-xs text-rose-600 dark:text-rose-400">{recoveryError}</p>
+                      )}
+                      {recoveryMessage && (
+                        <p className="text-xs text-emerald-600 dark:text-emerald-400">{recoveryMessage}</p>
+                      )}
+                      <Button type="submit" variant="secondary" size="sm" fullWidth disabled={recoverySubmitting}>
+                        {recoverySubmitting ? 'Saving…' : 'Save Recovery Email'}
+                      </Button>
+                    </form>
+
+                    <div className="pt-3.5 border-t border-slate-200/70 dark:border-slate-800/80 space-y-2">
+                      <p className="text-xs font-bold text-slate-800 dark:text-slate-200">
+                        Sessions
+                      </p>
+                      {!logoutAllConfirm ? (
+                        <Button
+                          variant="secondary"
+                          size="sm"
+                          fullWidth
+                          onClick={() => setLogoutAllConfirm(true)}
+                        >
+                          <LogOut size={14} />
+                          Sign Out Everywhere
+                        </Button>
+                      ) : (
+                        <div className="space-y-2">
+                          <p className="text-xs text-slate-600 dark:text-slate-300">
+                            This signs out BoardGames on this phone, your PC, and every other
+                            device. You will need to sign in again everywhere.
+                          </p>
+                          <div className="grid grid-cols-2 gap-2">
+                            <Button
+                              variant="danger"
+                              size="sm"
+                              fullWidth
+                              disabled={logoutAllSubmitting}
+                              onClick={() => void handleLogoutAllDevices()}
+                            >
+                              {logoutAllSubmitting ? 'Signing out…' : 'Yes, Sign Out Everywhere'}
+                            </Button>
+                            <Button
+                              variant="secondary"
+                              size="sm"
+                              fullWidth
+                              onClick={() => setLogoutAllConfirm(false)}
+                            >
+                              Cancel
+                            </Button>
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  </section>
+                )}
 
                 <section className="p-4 rounded-2xl bg-white dark:bg-[#11192a] border border-slate-200 dark:border-slate-800 game-card space-y-3">
                   <div className="flex items-center justify-between gap-2 text-xs">
@@ -600,7 +817,7 @@ export function SettingsScreen({
                       <Info size={17} />
                     </span>
                     <div>
-                      <h2 className="text-sm font-bold">About BoardVerse</h2>
+                      <h2 className="text-sm font-bold">About BoardGames</h2>
                       <p className="text-[11px] text-slate-500 dark:text-slate-400">
                         Version {APP_VERSION} · Tabletop Club
                       </p>
@@ -612,7 +829,7 @@ export function SettingsScreen({
                 </div>
 
                 <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
-                  BoardVerse brings Ludo, Chess, Carrom, and Connect 4 together in one place. Play offline against smart AI, share a single device with friends in Pass &amp; Play, or compete online with real players—your progress saves locally and syncs automatically whenever you go online.
+                  BoardGames brings Ludo, Chess, Carrom, and Connect 4 together in one place. Play offline against smart AI, share a single device with friends in Pass &amp; Play, or compete online with real players—your progress saves locally and syncs automatically whenever you go online.
                 </p>
 
                 <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-900/70 border border-slate-200/80 dark:border-slate-800 space-y-1.5">
@@ -642,7 +859,7 @@ export function SettingsScreen({
                       </a>
                     </p>
                     <p className="text-[10px] text-slate-500 dark:text-slate-400 pt-0.5">
-                      &copy; {new Date().getFullYear()} BoardVerse · Owned &amp; Created by {APP_OWNER_NAME}. All rights reserved.
+                      &copy; {new Date().getFullYear()} BoardGames · Owned &amp; Created by {APP_OWNER_NAME}. All rights reserved.
                     </p>
                   </div>
 
@@ -832,7 +1049,7 @@ export function SettingsScreen({
           {legalModal === 'privacy' ? (
             <>
               <p>
-                BoardVerse stores only the profile, recovery email, and game statistics needed to run your matches and sync across your devices. Offline games save locally and synchronize automatically once connected.
+                BoardGames stores only the profile, recovery email, and game statistics needed to run your matches and sync across your devices. Offline games save locally and synchronize automatically once connected.
               </p>
               <p>
                 You can delete your account anytime from Settings to remove your profile, coin balance, and stored game records.
@@ -841,7 +1058,7 @@ export function SettingsScreen({
           ) : (
             <>
               <p>
-                BoardVerse features Ludo, Chess, Carrom, and Connect 4 under standard international rules. Virtual coins are for in-game tables only and carry no monetary value.
+                BoardGames features Ludo, Chess, Carrom, and Connect 4 under standard international rules. Virtual coins are for in-game tables only and carry no monetary value.
               </p>
               <p>
                 Fair-play matchmaking, anti-bot limits, and login rate protections help keep every room safe and enjoyable.

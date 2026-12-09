@@ -854,7 +854,7 @@ export function GameModeModal({
                       {!isCloudUser ? (
                         <div className="p-2.5 rounded-xl bg-amber-500/10 border border-amber-500/25 flex items-center gap-2 text-xs text-slate-700 dark:text-slate-200">
                           <Lock size={14} className="text-amber-500 shrink-0" />
-                          <span>Sign in with your BoardVerse account to enter Online Quick Match.</span>
+                          <span>Sign in with your BoardGames account to enter Online Quick Match.</span>
                         </div>
                       ) : isSearchingOnline ? (
                         <div className="p-3 rounded-xl bg-blue-500/10 border border-blue-500/30 space-y-2">

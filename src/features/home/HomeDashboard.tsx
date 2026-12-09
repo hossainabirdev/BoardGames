@@ -339,7 +339,7 @@ export function HomeDashboard({
         {!heroImgFailed && (
           <img
             src={HOME_HERO_ART}
-            alt="BoardVerse featured arena"
+            alt="BoardGames featured arena"
             referrerPolicy="no-referrer"
             onError={() => setHeroImgFailed(true)}
             className="absolute inset-0 w-full h-full object-cover"

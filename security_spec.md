@@ -1,4 +1,4 @@
-# BoardVerse Firestore Security Specification (Phase 0)
+# BoardGames Firestore Security Specification (Phase 0)
 
 ## Data Invariants
 1. **Owner-Isolated PII (`users/{userId}`)**: Email addresses and settings belong strictly to `request.auth.uid == userId` with `request.auth.token.email_verified == true`. No other non-admin user may read or list another user's private document.

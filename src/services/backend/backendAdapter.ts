@@ -135,6 +135,20 @@ export interface IBackendAdapter {
     }>
   >;
   logoutAccount(): Promise<void>;
+  logoutAllDevices(): Promise<void>;
+  changePassword(
+    currentPassword: string,
+    newPassword: string,
+  ): Promise<ApiResponse<{ token: string; user: BackendSessionUser; wallet: WalletSnapshot }>>;
+  setRecoveryEmail(
+    currentPassword: string,
+    recoveryEmail: string,
+  ): Promise<ApiResponse<{ recoveryEmail: string }>>;
+  /** Re-validates the current session against the server (used on tab
+   *  focus): a session revoked elsewhere is dropped at once. */
+  revalidateSession(): Promise<
+    ApiResponse<{ token: string; user: BackendSessionUser; wallet?: WalletSnapshot }>
+  >;
   requestPasswordReset(email: string): Promise<
     ApiResponse<{
       email: string;
@@ -304,11 +318,19 @@ class HttpBackendAdapter implements IBackendAdapter {
     options: RequestInit = {},
     withAuth = true,
   ): Promise<ApiResponse<T>> {
+    // Cloudflare version: API calls go to the Worker when
+    // VITE_BOARDGAMES_API_URL is set (Pages frontend -> Worker backend is
+    // cross-origin, so credentials must be 'include'); unset = same-origin
+    // (local dev against `wrangler dev` / the Express server).
+    const apiBase = (
+      (import.meta.env.VITE_BOARDGAMES_API_URL as string | undefined) ?? ''
+    ).replace(/\/$/, '');
+    const requestUrl = url.startsWith('/') ? `${apiBase}${url}` : url;
     const deviceId = this.getClientDeviceId();
     const attemptFetch = async (): Promise<Response> => {
       const headers = new Headers(options.headers);
       if (!headers.has('X-Requested-With')) {
-        headers.set('X-Requested-With', 'BoardVerse');
+        headers.set('X-Requested-With', 'BoardGames');
       }
       if (deviceId && !headers.has('X-Device-Id')) {
         headers.set('X-Device-Id', deviceId);
@@ -327,10 +349,10 @@ class HttpBackendAdapter implements IBackendAdapter {
           : null;
 
       try {
-        return await fetch(url, {
+        return await fetch(requestUrl, {
           ...options,
           headers,
-          credentials: 'same-origin',
+          credentials: apiBase ? 'include' : 'same-origin',
           signal: options.signal ?? controller?.signal,
         });
       } finally {
@@ -343,6 +365,15 @@ class HttpBackendAdapter implements IBackendAdapter {
     for (let attempt = 0; attempt < 4; attempt += 1) {
       try {
         const res = await attemptFetch();
+        if (res.status === 401 && withAuth && this.sessionToken) {
+          // Server says this token is dead (expired, revoked by logout-all
+          // / password change, or account deleted). Drop the local session
+          // at once so the UI never shows "logged in" for a dead session.
+          // (Auth calls themselves pass withAuth=false, so a wrong password
+          // on login never triggers this.)
+          this.setSession(null, null);
+          this.setWallet(null);
+        }
         const contentType = res.headers.get('content-type') ?? '';
         const isTransient = res.status === 502 || res.status === 503 || res.status === 504 || res.status >= 500;
 
@@ -396,7 +427,7 @@ class HttpBackendAdapter implements IBackendAdapter {
             code: isTimeout ? 'REQUEST_TIMEOUT' : 'NETWORK_UNREACHABLE',
             message: isTimeout
               ? 'Server request timed out. Check your connection and try again.'
-              : 'Unable to reach BoardVerse multiplayer server. Offline AI & Pass-and-Play remain ready.',
+              : 'Unable to reach BoardGames multiplayer server. Offline AI & Pass-and-Play remain ready.',
           },
         };
       }
@@ -407,7 +438,7 @@ class HttpBackendAdapter implements IBackendAdapter {
       ok: false,
       error: {
         code: 'NETWORK_UNREACHABLE',
-        message: 'Unable to reach BoardVerse multiplayer server. Offline AI & Pass-and-Play remain ready.',
+        message: 'Unable to reach BoardGames multiplayer server. Offline AI & Pass-and-Play remain ready.',
       },
     };
   }
@@ -459,7 +490,7 @@ class HttpBackendAdapter implements IBackendAdapter {
       }
     }
 
-    // 2. If signed in via Google Firebase Auth, silently exchange fresh ID token
+    // 2. If signed in via Google (GIS), silently exchange a fresh ID token
     if (profile.accountType === 'cloud_authenticated' && socialAuthProvider.isConfigured()) {
       const googleIdToken = await socialAuthProvider.getActiveGoogleIdToken();
       if (googleIdToken) {
@@ -472,6 +503,20 @@ class HttpBackendAdapter implements IBackendAdapter {
           return googleRes;
         }
       }
+    }
+
+    if (profile.accountType === 'cloud_authenticated') {
+      // The cloud session is dead (expired / revoked / logged out
+      // elsewhere) and no Google token could restore it. Do NOT mint a
+      // guest session here — the UI must ask the user to sign in again
+      // instead of silently downgrading them to a guest.
+      return {
+        ok: false,
+        error: {
+          code: 'SESSION_EXPIRED',
+          message: 'Your session expired. Please sign in again.',
+        },
+      };
     }
 
     const res = await this.requestJson<{
@@ -519,7 +564,10 @@ class HttpBackendAdapter implements IBackendAdapter {
       '/api/auth/register',
       {
         method: 'POST',
-        body: JSON.stringify(input),
+        body: JSON.stringify({
+          ...input,
+          guestUserId: this.currentUser?.isGuest ? this.currentUser.userId : undefined,
+        }),
       },
       false,
     );
@@ -544,7 +592,10 @@ class HttpBackendAdapter implements IBackendAdapter {
       '/api/auth/login',
       {
         method: 'POST',
-        body: JSON.stringify(input),
+        body: JSON.stringify({
+          ...input,
+          guestUserId: this.currentUser?.isGuest ? this.currentUser.userId : undefined,
+        }),
       },
       false,
     );
@@ -578,7 +629,10 @@ class HttpBackendAdapter implements IBackendAdapter {
       '/api/auth/google',
       {
         method: 'POST',
-        body: JSON.stringify(input),
+        body: JSON.stringify({
+          ...input,
+          guestUserId: this.currentUser?.isGuest ? this.currentUser.userId : undefined,
+        }),
       },
       false,
     );
@@ -595,6 +649,76 @@ class HttpBackendAdapter implements IBackendAdapter {
     await this.requestJson('/api/auth/logout', { method: 'POST' }, true);
     this.setSession(null, null);
     this.setWallet(null);
+  }
+
+  async logoutAllDevices(): Promise<void> {
+    await this.requestJson('/api/auth/logout-all', { method: 'POST' }, true);
+    this.setSession(null, null);
+    this.setWallet(null);
+  }
+
+  async changePassword(
+    currentPassword: string,
+    newPassword: string,
+  ): Promise<ApiResponse<{ token: string; user: BackendSessionUser; wallet: WalletSnapshot }>> {
+    const res = await this.requestJson<{
+      token: string;
+      user: BackendSessionUser;
+      wallet: WalletSnapshot;
+    }>(
+      '/api/auth/change-password',
+      {
+        method: 'POST',
+        body: JSON.stringify({ currentPassword, newPassword }),
+      },
+      true,
+    );
+    if (res.ok && res.data) {
+      this.setSession(res.data.user, res.data.token);
+      if (res.data.wallet) {
+        this.setWallet(res.data.wallet);
+      }
+    }
+    return res;
+  }
+
+  async setRecoveryEmail(
+    currentPassword: string,
+    recoveryEmail: string,
+  ): Promise<ApiResponse<{ recoveryEmail: string }>> {
+    return this.requestJson<{ recoveryEmail: string }>(
+      '/api/auth/recovery-email',
+      {
+        method: 'POST',
+        body: JSON.stringify({ currentPassword, recoveryEmail }),
+      },
+      true,
+    );
+  }
+
+  async revalidateSession(): Promise<
+    ApiResponse<{ token: string; user: BackendSessionUser; wallet?: WalletSnapshot }>
+  > {
+    if (!this.sessionToken) {
+      return {
+        ok: false,
+        error: { code: 'UNAUTHORIZED', message: 'No active session.' },
+      };
+    }
+    const res = await this.requestJson<{
+      token: string;
+      user: BackendSessionUser;
+      wallet?: WalletSnapshot;
+    }>('/api/auth/me', { method: 'GET' }, true);
+    if (res.ok && res.data?.user && res.data.token) {
+      this.setSession(res.data.user, res.data.token);
+      if (res.data.wallet) {
+        this.setWallet(res.data.wallet);
+      }
+    }
+    // On failure the 401 handling in requestJson already cleared a dead
+    // session; network failures leave the local session untouched.
+    return res;
   }
 
   async requestPasswordReset(email: string): Promise<

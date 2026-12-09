@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { localRepository } from '../../src/offline/repositories/localRepository';
 import { ACHIEVEMENT_CATALOG } from '../../src/shared/constants/achievements';
 
-describe('BoardVerse Phase 6 Profile, Match History & Progression Polish', () => {
+describe('BoardGames Phase 6 Profile, Match History & Progression Polish', () => {
   beforeEach(async () => {
     await localRepository.resetAllLocalData();
   });

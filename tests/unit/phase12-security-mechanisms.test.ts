@@ -1,13 +1,13 @@
 import type { AddressInfo } from 'node:net';
 import { describe, expect, it } from 'vitest';
 import WebSocket from 'ws';
-import { createBoardVerseServer } from '../../server';
+import { createBoardGamesServer } from '../../server';
 import { toastService } from '../../src/services/notifications/toastService';
 import type { WsServerMessage } from '../../src/shared/types/multiplayer';
 
 describe('Phase 12: Security Hardening, Error Handling & Toast Bus', () => {
   it('returns sanitized JSON errors for malformed bodies and unknown API routes without leaking internals', async () => {
-    const server = await createBoardVerseServer();
+    const server = await createBoardGamesServer();
     await new Promise<void>((resolve) => server.httpServer.listen(0, '127.0.0.1', resolve));
     const port = (server.httpServer.address() as AddressInfo).port;
     const baseUrl = `http://127.0.0.1:${port}`;
@@ -17,9 +17,9 @@ describe('Phase 12: Security Hardening, Error Handling & Toast Bus', () => {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        'X-Requested-With': 'BoardVerse',
+        'X-Requested-With': 'BoardGames',
       },
-      body: '{"email": "test@boardverse.app", broken',
+      body: '{"email": "test@boardgames.app", broken',
     });
     expect(badJsonResp.status).toBe(400);
     const badJsonText = await badJsonResp.text();
@@ -50,7 +50,7 @@ describe('Phase 12: Security Hardening, Error Handling & Toast Bus', () => {
   });
 
   it('sets no-store cache headers on private account/wallet endpoints and enforces route rate limits', async () => {
-    const server = await createBoardVerseServer();
+    const server = await createBoardGamesServer();
     await new Promise<void>((resolve) => server.httpServer.listen(0, '127.0.0.1', resolve));
     const port = (server.httpServer.address() as AddressInfo).port;
     const baseUrl = `http://127.0.0.1:${port}`;
@@ -61,11 +61,11 @@ describe('Phase 12: Security Hardening, Error Handling & Toast Bus', () => {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        'X-Requested-With': 'BoardVerse',
+        'X-Requested-With': 'BoardGames',
         'X-Device-Id': deviceId,
       },
       body: JSON.stringify({
-        email: `sec_${uniq}@boardverse.app`,
+        email: `sec_${uniq}@boardgames.app`,
         password: 'Password123!',
         displayName: 'Security Tester',
         username: `sec_${uniq}`,
@@ -94,7 +94,7 @@ describe('Phase 12: Security Hardening, Error Handling & Toast Bus', () => {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          'X-Requested-With': 'BoardVerse',
+          'X-Requested-With': 'BoardGames',
           'X-Device-Id': deviceId,
           Authorization: `Bearer ${token}`,
         },
@@ -113,7 +113,7 @@ describe('Phase 12: Security Hardening, Error Handling & Toast Bus', () => {
   });
 
   it('ignores malformed WebSocket payloads safely while keeping live connection responsive', async () => {
-    const server = await createBoardVerseServer();
+    const server = await createBoardGamesServer();
     await new Promise<void>((resolve) => server.httpServer.listen(0, '127.0.0.1', resolve));
     const port = (server.httpServer.address() as AddressInfo).port;
     const wsUrl = `ws://127.0.0.1:${port}/ws`;

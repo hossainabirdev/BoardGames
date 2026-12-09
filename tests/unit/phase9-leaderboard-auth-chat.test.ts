@@ -2,7 +2,7 @@ import crypto from 'node:crypto';
 import type { AddressInfo } from 'node:net';
 import { describe, expect, it } from 'vitest';
 import WebSocket from 'ws';
-import { createBoardVerseServer } from '../../server';
+import { createBoardGamesServer } from '../../server';
 import {
   AuthSecurityGuard,
   confirmPasswordReset,
@@ -22,14 +22,14 @@ describe('Phase 9: Leaderboard, Forgot Password, Google Account Bridge & Ephemer
   it('aggregates honest real-player leaderboard across online matches and AI bot wins', async () => {
     const uniq = `${Date.now()}_${Math.floor(Math.random() * 10000)}`;
     const playerA = await registerCloudAccount({
-      email: `lb_alpha_${uniq}@boardverse.app`,
+      email: `lb_alpha_${uniq}@boardgames.app`,
       password: 'Password123!',
       displayName: 'Alpha Strategist',
       username: `lb_alpha_${uniq}`,
       countryCode: 'BD',
     });
     const playerB = await registerCloudAccount({
-      email: `lb_beta_${uniq}@boardverse.app`,
+      email: `lb_beta_${uniq}@boardgames.app`,
       password: 'Password123!',
       displayName: 'Beta Challenger',
       username: `lb_beta_${uniq}`,
@@ -85,7 +85,7 @@ describe('Phase 9: Leaderboard, Forgot Password, Google Account Bridge & Ephemer
 
   it('supports forgot password verification code and password reset', async () => {
     const uniq = `${Date.now()}_${Math.floor(Math.random() * 10000)}`;
-    const email = `reset_${uniq}@boardverse.app`;
+    const email = `reset_${uniq}@boardgames.app`;
     await registerCloudAccount({
       email,
       password: 'OldPassword123!',
@@ -135,7 +135,7 @@ describe('Phase 9: Leaderboard, Forgot Password, Google Account Bridge & Ephemer
   });
 
   it('relays ephemeral room:chat messages to room participants in memory without persistence and blocks guests from online rooms', async () => {
-    const server = await createBoardVerseServer();
+    const server = await createBoardGamesServer();
     await new Promise<void>((resolve) => server.httpServer.listen(0, '127.0.0.1', resolve));
     const port = (server.httpServer.address() as AddressInfo).port;
     const baseUrl = `http://127.0.0.1:${port}`;
@@ -144,7 +144,7 @@ describe('Phase 9: Leaderboard, Forgot Password, Google Account Bridge & Ephemer
 
     const guestSession = await fetch(`${baseUrl}/api/auth/guest`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'BoardVerse' },
+      headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'BoardGames' },
       body: JSON.stringify({
         playerId: `bv_blocked_guest_${crypto.randomUUID()}`,
         displayName: 'Offline Guest',
@@ -155,7 +155,7 @@ describe('Phase 9: Leaderboard, Forgot Password, Google Account Bridge & Ephemer
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        'X-Requested-With': 'BoardVerse',
+        'X-Requested-With': 'BoardGames',
         Authorization: `Bearer ${guestSession.data.token}`,
       },
       body: JSON.stringify({ gameId: 'connect4', matchFormat: '1v1' }),
@@ -166,9 +166,9 @@ describe('Phase 9: Leaderboard, Forgot Password, Google Account Bridge & Ephemer
 
     const cloudA = await fetch(`${baseUrl}/api/auth/register`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'BoardVerse' },
+      headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'BoardGames' },
       body: JSON.stringify({
-        email: `chat_host_${uniq}@boardverse.app`,
+        email: `chat_host_${uniq}@boardgames.app`,
         password: 'Password123!',
         displayName: 'Host Chat',
         username: `chat_host_${uniq}`,
@@ -177,9 +177,9 @@ describe('Phase 9: Leaderboard, Forgot Password, Google Account Bridge & Ephemer
 
     const cloudB = await fetch(`${baseUrl}/api/auth/register`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'BoardVerse' },
+      headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'BoardGames' },
       body: JSON.stringify({
-        email: `chat_peer_${uniq}@boardverse.app`,
+        email: `chat_peer_${uniq}@boardgames.app`,
         password: 'Password123!',
         displayName: 'Peer Chat',
         username: `chat_peer_${uniq}`,
@@ -190,7 +190,7 @@ describe('Phase 9: Leaderboard, Forgot Password, Google Account Bridge & Ephemer
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        'X-Requested-With': 'BoardVerse',
+        'X-Requested-With': 'BoardGames',
         Authorization: `Bearer ${cloudA.data.token}`,
       },
       body: JSON.stringify({ gameId: 'connect4', matchFormat: '1v1' }),
@@ -202,7 +202,7 @@ describe('Phase 9: Leaderboard, Forgot Password, Google Account Bridge & Ephemer
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        'X-Requested-With': 'BoardVerse',
+        'X-Requested-With': 'BoardGames',
         Authorization: `Bearer ${cloudB.data.token}`,
       },
       body: JSON.stringify({ roomCode }),
@@ -249,7 +249,7 @@ describe('Phase 9: Leaderboard, Forgot Password, Google Account Bridge & Ephemer
   });
 
   it('persists authenticated sessions via HttpOnly bv_session cookie across /api/auth/me and clears on logout', async () => {
-    const server = await createBoardVerseServer();
+    const server = await createBoardGamesServer();
     await new Promise<void>((resolve) => server.httpServer.listen(0, '127.0.0.1', resolve));
     const port = (server.httpServer.address() as AddressInfo).port;
     const baseUrl = `http://127.0.0.1:${port}`;
@@ -257,9 +257,9 @@ describe('Phase 9: Leaderboard, Forgot Password, Google Account Bridge & Ephemer
     const uniq = `${Date.now()}_${Math.floor(Math.random() * 10000)}`;
     const regResp = await fetch(`${baseUrl}/api/auth/register`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'BoardVerse' },
+      headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'BoardGames' },
       body: JSON.stringify({
-        email: `cookie_${uniq}@boardverse.app`,
+        email: `cookie_${uniq}@boardgames.app`,
         password: 'Password123!',
         displayName: 'Cookie Tester',
         username: `cookie_${uniq}`,
@@ -275,12 +275,12 @@ describe('Phase 9: Leaderboard, Forgot Password, Google Account Bridge & Ephemer
       headers: { Cookie: cookiePair },
     }).then((r) => r.json());
     expect(meResp.ok).toBe(true);
-    expect(meResp.data.user.email).toBe(`cookie_${uniq}@boardverse.app`);
+    expect(meResp.data.user.email).toBe(`cookie_${uniq}@boardgames.app`);
     expect(meResp.data.token).toBeTruthy();
 
     const logoutResp = await fetch(`${baseUrl}/api/auth/logout`, {
       method: 'POST',
-      headers: { Cookie: cookiePair, 'X-Requested-With': 'BoardVerse' },
+      headers: { Cookie: cookiePair, 'X-Requested-With': 'BoardGames' },
     });
     const clearedCookie = logoutResp.headers.get('set-cookie') ?? '';
     expect(clearedCookie).toContain('Max-Age=0');
@@ -310,13 +310,13 @@ describe('Phase 9: Leaderboard, Forgot Password, Google Account Bridge & Ephemer
     const sharedHandle = `champ_${uniq}`;
 
     const acc1 = await registerCloudAccount({
-      email: `champ1_${uniq}@boardverse.app`,
+      email: `champ1_${uniq}@boardgames.app`,
       password: 'Password123!',
       displayName: 'Champ One',
       username: sharedHandle,
     });
     const acc2 = await registerCloudAccount({
-      email: `champ2_${uniq}@boardverse.app`,
+      email: `champ2_${uniq}@boardgames.app`,
       password: 'Password123!',
       displayName: 'Champ Two',
       username: sharedHandle,
@@ -359,7 +359,7 @@ describe('Phase 9: Leaderboard, Forgot Password, Google Account Bridge & Ephemer
   });
 
   it('supports live @username player search, real-time WS direct invites, decline notifications, and code-free accept join', async () => {
-    const server = await createBoardVerseServer();
+    const server = await createBoardGamesServer();
     await new Promise<void>((resolve) => server.httpServer.listen(0, '127.0.0.1', resolve));
     const port = (server.httpServer.address() as AddressInfo).port;
     const baseUrl = `http://127.0.0.1:${port}`;
@@ -368,9 +368,9 @@ describe('Phase 9: Leaderboard, Forgot Password, Google Account Bridge & Ephemer
 
     const hostReg = await fetch(`${baseUrl}/api/auth/register`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'BoardVerse' },
+      headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'BoardGames' },
       body: JSON.stringify({
-        email: `inv_host_${uniq}@boardverse.app`,
+        email: `inv_host_${uniq}@boardgames.app`,
         password: 'Password123!',
         displayName: 'Host Inviter',
         username: `invhost_${uniq}`,
@@ -379,9 +379,9 @@ describe('Phase 9: Leaderboard, Forgot Password, Google Account Bridge & Ephemer
 
     const friendReg = await fetch(`${baseUrl}/api/auth/register`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'BoardVerse' },
+      headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'BoardGames' },
       body: JSON.stringify({
-        email: `inv_friend_${uniq}@boardverse.app`,
+        email: `inv_friend_${uniq}@boardgames.app`,
         password: 'Password123!',
         displayName: 'Invited Friend',
         username: `invpeer_${uniq}`,
@@ -404,7 +404,7 @@ describe('Phase 9: Leaderboard, Forgot Password, Google Account Bridge & Ephemer
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        'X-Requested-With': 'BoardVerse',
+        'X-Requested-With': 'BoardGames',
         Authorization: `Bearer ${hostReg.data.token}`,
       },
       body: JSON.stringify({ gameId: 'ludo', matchFormat: '2p' }),
@@ -447,7 +447,7 @@ describe('Phase 9: Leaderboard, Forgot Password, Google Account Bridge & Ephemer
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        'X-Requested-With': 'BoardVerse',
+        'X-Requested-With': 'BoardGames',
         Authorization: `Bearer ${hostReg.data.token}`,
       },
       body: JSON.stringify({ targetUserId: friendReg.data.user.userId }),
@@ -472,7 +472,7 @@ describe('Phase 9: Leaderboard, Forgot Password, Google Account Bridge & Ephemer
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        'X-Requested-With': 'BoardVerse',
+        'X-Requested-With': 'BoardGames',
         Authorization: `Bearer ${friendReg.data.token}`,
       },
       body: JSON.stringify({ action: 'decline' }),
@@ -485,7 +485,7 @@ describe('Phase 9: Leaderboard, Forgot Password, Google Account Bridge & Ephemer
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        'X-Requested-With': 'BoardVerse',
+        'X-Requested-With': 'BoardGames',
         Authorization: `Bearer ${hostReg.data.token}`,
       },
       body: JSON.stringify({ targetUserId: friendReg.data.user.userId }),
@@ -501,7 +501,7 @@ describe('Phase 9: Leaderboard, Forgot Password, Google Account Bridge & Ephemer
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        'X-Requested-With': 'BoardVerse',
+        'X-Requested-With': 'BoardGames',
         Authorization: `Bearer ${friendReg.data.token}`,
       },
       body: JSON.stringify({ action: 'accept' }),
@@ -517,7 +517,7 @@ describe('Phase 9: Leaderboard, Forgot Password, Google Account Bridge & Ephemer
   });
 
   it('enforces max 2 registrations per device, rejects honeypot bots, allows 6 invisible wrong logins then locks progressively (1m -> 2m), and accepts bug reports', async () => {
-    const server = await createBoardVerseServer();
+    const server = await createBoardGamesServer();
     await new Promise<void>((resolve) => server.httpServer.listen(0, '127.0.0.1', resolve));
     const port = (server.httpServer.address() as AddressInfo).port;
     const baseUrl = `http://127.0.0.1:${port}`;
@@ -529,11 +529,11 @@ describe('Phase 9: Leaderboard, Forgot Password, Google Account Bridge & Ephemer
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        'X-Requested-With': 'BoardVerse',
+        'X-Requested-With': 'BoardGames',
         'X-Device-Id': deviceHeader,
       },
       body: JSON.stringify({
-        email: `bot_${uniq}@boardverse.app`,
+        email: `bot_${uniq}@boardgames.app`,
         password: 'Password123!',
         username: `bot_${uniq}`,
         website: 'https://spam-bot.invalid',
@@ -548,11 +548,11 @@ describe('Phase 9: Leaderboard, Forgot Password, Google Account Bridge & Ephemer
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        'X-Requested-With': 'BoardVerse',
+        'X-Requested-With': 'BoardGames',
         'X-Device-Id': deviceHeader,
       },
       body: JSON.stringify({
-        email: `guard1_${uniq}@boardverse.app`,
+        email: `guard1_${uniq}@boardgames.app`,
         password: 'Password123!',
         username: `guard1_${uniq}`,
       }),
@@ -563,11 +563,11 @@ describe('Phase 9: Leaderboard, Forgot Password, Google Account Bridge & Ephemer
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        'X-Requested-With': 'BoardVerse',
+        'X-Requested-With': 'BoardGames',
         'X-Device-Id': deviceHeader,
       },
       body: JSON.stringify({
-        email: `guard2_${uniq}@boardverse.app`,
+        email: `guard2_${uniq}@boardgames.app`,
         password: 'Password123!',
         username: `guard2_${uniq}`,
       }),
@@ -578,11 +578,11 @@ describe('Phase 9: Leaderboard, Forgot Password, Google Account Bridge & Ephemer
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        'X-Requested-With': 'BoardVerse',
+        'X-Requested-With': 'BoardGames',
         'X-Device-Id': deviceHeader,
       },
       body: JSON.stringify({
-        email: `guard3_${uniq}@boardverse.app`,
+        email: `guard3_${uniq}@boardgames.app`,
         password: 'Password123!',
         username: `guard3_${uniq}`,
       }),
@@ -593,8 +593,8 @@ describe('Phase 9: Leaderboard, Forgot Password, Google Account Bridge & Ephemer
     expect(r3Body.error?.retryAfterSeconds).toBeGreaterThan(0);
 
     // 3. Auto recoveryEmail is saved on created accounts
-    const storedAccount = await persistenceStore.findUserByEmail(`guard1_${uniq}@boardverse.app`);
-    expect(storedAccount?.recoveryEmail).toBe(`guard1_${uniq}@boardverse.app`);
+    const storedAccount = await persistenceStore.findUserByEmail(`guard1_${uniq}@boardgames.app`);
+    expect(storedAccount?.recoveryEmail).toBe(`guard1_${uniq}@boardgames.app`);
 
     // 4. First 6 wrong password attempts return generic 401 with NO remainingAttempts leaked; 7th locks for 60s
     for (let attempt = 1; attempt <= 6; attempt += 1) {
@@ -602,7 +602,7 @@ describe('Phase 9: Leaderboard, Forgot Password, Google Account Bridge & Ephemer
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          'X-Requested-With': 'BoardVerse',
+          'X-Requested-With': 'BoardGames',
           'X-Device-Id': deviceHeader,
         },
         body: JSON.stringify({
@@ -620,7 +620,7 @@ describe('Phase 9: Leaderboard, Forgot Password, Google Account Bridge & Ephemer
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        'X-Requested-With': 'BoardVerse',
+        'X-Requested-With': 'BoardGames',
         'X-Device-Id': deviceHeader,
       },
       body: JSON.stringify({
@@ -639,7 +639,7 @@ describe('Phase 9: Leaderboard, Forgot Password, Google Account Bridge & Ephemer
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        'X-Requested-With': 'BoardVerse',
+        'X-Requested-With': 'BoardGames',
         'X-Device-Id': deviceHeader,
       },
       body: JSON.stringify({
@@ -670,16 +670,16 @@ describe('Phase 9: Leaderboard, Forgot Password, Google Account Bridge & Ephemer
     }
 
     // 5. Password reset via auto-saved recovery email clears the lock
-    const resetReq = await requestPasswordReset({ email: `guard1_${uniq}@boardverse.app` });
+    const resetReq = await requestPasswordReset({ email: `guard1_${uniq}@boardgames.app` });
     const resetResp = await fetch(`${baseUrl}/api/auth/reset-password`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        'X-Requested-With': 'BoardVerse',
+        'X-Requested-With': 'BoardGames',
         'X-Device-Id': deviceHeader,
       },
       body: JSON.stringify({
-        email: `guard1_${uniq}@boardverse.app`,
+        email: `guard1_${uniq}@boardgames.app`,
         resetCode: resetReq.previewCode,
         newPassword: 'ResetPassword123!',
       }),
@@ -691,7 +691,7 @@ describe('Phase 9: Leaderboard, Forgot Password, Google Account Bridge & Ephemer
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        'X-Requested-With': 'BoardVerse',
+        'X-Requested-With': 'BoardGames',
         'X-Device-Id': deviceHeader,
       },
       body: JSON.stringify({
@@ -726,7 +726,7 @@ describe('Phase 9: Leaderboard, Forgot Password, Google Account Bridge & Ephemer
   it('auto-fills empty Quick Match queue with random difficulty, country flag, and full 25 leaderboard points on win', async () => {
     const uniq = `${Date.now()}_${Math.floor(Math.random() * 10000)}`;
     const player = await registerCloudAccount({
-      email: `autofill_${uniq}@boardverse.app`,
+      email: `autofill_${uniq}@boardgames.app`,
       password: 'Password123!',
       displayName: 'AutoFill Tester',
       username: `autofill_${uniq}`,

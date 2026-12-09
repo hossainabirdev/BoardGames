@@ -1,6 +1,6 @@
-# BoardVerse — Classic Tabletop & Strategy Arena
+# BoardGames — Classic Tabletop & Strategy Arena
 
-BoardVerse is a full-stack multiplayer and offline tabletop gaming platform built with React 19, TypeScript, Tailwind CSS v4, Express, WebSockets (`ws`), IndexedDB, and Firebase Firestore.
+BoardGames is a full-stack multiplayer and offline tabletop gaming platform built with React 19, TypeScript, Tailwind CSS v4, Express, WebSockets (`ws`), IndexedDB, and Firebase Firestore.
 
 Play **01. Ludo (2P–6P)**, **02. Chess**, **03. Carrom**, and **04. Connect 4** offline vs adaptive AI, locally via Pass & Play, in free private rooms with friends, or in ranked online quick matches.
 
@@ -33,7 +33,7 @@ Play **01. Ludo (2P–6P)**, **02. Chess**, **03. Carrom**, and **04. Connect 4*
 
 ## Future Game Expansion Slots
 
-BoardVerse reserves catalog slots (`05+`) for upcoming games:
+BoardGames reserves catalog slots (`05+`) for upcoming games:
 - **05. Snakes & Ladders** (`2P–6P`)
 - **06. Checkers / Draughts** (`1v1`)
 - **07. Color Cards Arena** (`2P–6P`)
@@ -49,15 +49,15 @@ BoardVerse reserves catalog slots (`05+`) for upcoming games:
 ## Tech Stack
 
 - **Frontend**: React 19, TypeScript, Vite, Tailwind CSS v4, Lucide Icons, Motion (`motion/react`)
-- **Backend**: Node.js, Express, WebSockets (`ws`)
-- **Persistence**: IndexedDB (`localRepository`) + Firebase Auth & Firestore (`firebase-applet-config.json`)
-- **Testing & Quality**: Vitest, TypeScript (`tsc --noEmit`), ESLint Security Rules (`@firebase/eslint-plugin-security-rules`)
+- **Backend**: Cloudflare Worker + D1 + Durable Objects (`workers/`, `boardgames-api` / `boardgames-db`)
+- **Persistence**: IndexedDB (`localRepository`) + D1 via the Worker API
+- **Testing & Quality**: Vitest, TypeScript (`tsc --noEmit`), ESLint
 
 ---
 
 ## Local Development & Verification
 
-No extra API keys or secret files are required to run BoardVerse locally—Firebase client settings are bundled in `firebase-applet-config.json` and session signing automatically falls back to a secure runtime key during development.
+No extra API keys are required to run the frontend locally. The Worker needs `SESSION_SECRET` (set it in `.dev.vars` for local `wrangler dev`, or via `wrangler secret put SESSION_SECRET` for deploys); without it auth fails closed.
 
 ```bash
 # 1. Install dependencies
@@ -66,38 +66,36 @@ npm install
 # 2. Run unit & integration tests
 npx vitest run
 
-# 3. Validate TypeScript types & Firestore security rules
+# 3. Validate TypeScript types
 npm run lint
-npx eslint firestore.rules
 
-# 4. Start full-stack dev server (Express + Vite + WebSocket on port 3000)
+# 4. Start the frontend dev server
 npm run dev
 
-# 5. Build & start for production
+# 5. Build for production
 npm run build
-npm start
 ```
 
-> **Production Note:** When self-hosting outside AI Studio, you can optionally set `PORT` (defaults to `3000`) and a persistent `SESSION_SECRET` (at least 16 characters) in your hosting environment.
+> **Deploy Note:** Manual deploy steps live in [DEPLOY.md](./DEPLOY.md) — Worker + D1 + Pages. The legacy Express server (`server.ts`) is reference-only and is not deployed.
 
 ---
 
 ## Project Structure
 
 ```text
-├── server.ts                  # Express + WebSocket server & API routes
-├── server/                    # Multiplayer room manager, matchmaking & store
+├── server.ts                  # Legacy Express reference (not deployed)
+├── server/                    # Legacy room manager, matchmaking & store (reference)
 ├── src/
 │   ├── ai/                    # Game AI heuristics (Ludo, Chess, Carrom, Connect 4)
 │   ├── design-system/         # Reusable UI components, Pause Modal, Win Celebration
 │   ├── engines/               # Pure deterministic rule engines
 │   ├── features/              # Screens & game boards (Home, Ludo, Chess, Carrom, Connect 4, Online, Friends, Wallet, Settings)
 │   ├── offline/               # IndexedDB repository & offline queue
-│   ├── services/              # Audio, haptics, Firebase sync, WebSocket client
+│   ├── services/              # Audio, haptics, Cloudflare sync, WebSocket client
 │   └── shared/                # Types, catalog, economy constants, URL helpers
-├── tests/                     # Vitest test suites
-├── firestore.rules            # Hardened Firestore security rules
-└── firebase-blueprint.json    # Firestore schema blueprint
+├── workers/                   # Cloudflare Worker backend (API, auth, D1, rooms)
+├── wrangler.toml              # Worker + D1 + Durable Object config
+└── tests/                     # Vitest test suites
 ```
 
 ---
@@ -105,4 +103,4 @@ npm start
 ## Security Notes
 
 - Never commit `.env`, `.data/`, `.data-test/`, or private service-account credentials.
-- Client Firebase configuration lives safely in `firebase-applet-config.json`; all sensitive signing secrets belong in runtime environment variables.
+- All signing secrets (`SESSION_SECRET`, `GOOGLE_CLIENT_ID`) belong in Worker secrets / runtime environment variables — never in the repo. Firebase is fully off: no Firebase config, SDK, or project remains in this version.

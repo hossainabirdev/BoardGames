@@ -1,4 +1,4 @@
-# BoardVerse Official Carrom Ruleset (Standard Tournament Profile)
+# BoardGames Official Carrom Ruleset (Standard Tournament Profile)
 
 ## 1. Board & Equipment
 - Square playing surface (`1000 × 1000` normalized units, inner cushion bounds `[60, 940]`).

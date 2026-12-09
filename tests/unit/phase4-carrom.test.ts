@@ -57,7 +57,7 @@ function makeTestState(
   };
 }
 
-describe('BoardVerse Phase 4 Carrom Physics, Rules & AI', () => {
+describe('BoardGames Phase 4 Carrom Physics, Rules & AI', () => {
   beforeEach(async () => {
     await localRepository.resetAllLocalData();
   });

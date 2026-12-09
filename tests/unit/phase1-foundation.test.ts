@@ -13,7 +13,7 @@ import { localRepository } from '../../src/offline/repositories/localRepository'
 import { backendAdapter } from '../../src/services/backend/backendAdapter';
 import { adService } from '../../src/services/ads/adService';
 
-describe('BoardVerse Phase 1 Foundation Invariants', () => {
+describe('BoardGames Phase 1 Foundation Invariants', () => {
   beforeEach(async () => {
     await localRepository.resetAllLocalData();
   });

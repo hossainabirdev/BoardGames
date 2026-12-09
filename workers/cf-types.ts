@@ -1,0 +1,97 @@
+// Minimal Cloudflare Workers type declarations for this repo.
+//
+// Purpose: let `tsc --noEmit` typecheck workers/*.ts WITHOUT adding the
+// @cloudflare/workers-types package (which conflicts with the repo's DOM lib
+// setup). At deploy time Wrangler provides the real runtime types; these
+// declarations only describe the small surface this Worker actually uses.
+// If the project later adopts @cloudflare/workers-types, delete this file
+// and add a `/// <reference types="@cloudflare/workers-types" />` instead.
+
+export interface D1Result<T = Record<string, unknown>> {
+  results: T[];
+  success: boolean;
+  meta: { changes?: number; last_row_id?: number | string; duration?: number };
+}
+
+export interface D1PreparedStatement {
+  bind(...values: unknown[]): D1PreparedStatement;
+  first<T = Record<string, unknown>>(column?: string): Promise<T | null>;
+  run(): Promise<D1Result>;
+  all<T = Record<string, unknown>>(): Promise<D1Result<T>>;
+}
+
+export interface D1Database {
+  prepare(sql: string): D1PreparedStatement;
+  batch<T = Record<string, unknown>>(statements: D1PreparedStatement[]): Promise<D1Result<T>[]>;
+  exec(sql: string): Promise<D1Result>;
+}
+
+export interface DurableObjectId {
+  toString(): string;
+  equals(other: DurableObjectId): boolean;
+}
+
+export interface DurableObjectStub {
+  fetch(input: RequestInfo | URL, init?: RequestInit): Promise<Response>;
+}
+
+export interface DurableObjectNamespace {
+  idFromName(name: string): DurableObjectId;
+  idFromString(id: string): DurableObjectId;
+  newUniqueId(): DurableObjectId;
+  get(id: DurableObjectId): DurableObjectStub;
+}
+
+export interface DurableObjectStorage {
+  get<T = unknown>(key: string): Promise<T | undefined>;
+  put<T = unknown>(key: string, value: T): Promise<void>;
+  delete(key: string): Promise<boolean>;
+  list<T = unknown>(options?: { prefix?: string }): Promise<Map<string, T>>;
+}
+
+export interface DurableObjectState {
+  id: DurableObjectId;
+  storage: DurableObjectStorage;
+  waitUntil(promise: Promise<unknown>): void;
+  blockConcurrencyWhile<T>(callback: () => Promise<T>): Promise<T>;
+}
+
+export declare abstract class DurableObject<Env = unknown> {
+  constructor(state: DurableObjectState, env: Env);
+  fetch(request: Request): Promise<Response>;
+}
+
+export interface ExecutionContext {
+  waitUntil(promise: Promise<unknown>): void;
+  passThroughOnException(): void;
+}
+
+export interface ScheduledEvent {
+  cron: string;
+  scheduledTime: number;
+}
+
+export interface WebSocketPair {
+  0: WebSocket;
+  1: WebSocket;
+}
+
+export declare const WebSocketPair: {
+  new (): WebSocketPair;
+};
+
+export interface Env {
+  DB: D1Database;
+  ROOM_DO: DurableObjectNamespace;
+  /** REQUIRED secret (>= 16 chars). Without it, session tokens die on deploy. */
+  SESSION_SECRET: string;
+  GOOGLE_CLIENT_ID?: string;
+  /** Comma-separated allow-list of frontend origins (Pages URL, custom domain). */
+  ALLOWED_ORIGINS?: string;
+  LEADERBOARD_TZ_OFFSET_MINUTES?: string;
+  ADMOB_REWARDED_UNIT_ID?: string;
+  STRIPE_SECRET_KEY?: string;
+  PADDLE_API_KEY?: string;
+  LEMONSQUEEZY_API_KEY?: string;
+  MERCHANT_PAYOUT_CHANNEL?: string;
+}

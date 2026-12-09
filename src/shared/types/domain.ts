@@ -172,7 +172,8 @@ export type CoinTransactionType =
   | 'profile_username_change'
   | 'referral_reward'
   | 'subscription_purchase'
-  | 'monthly_pass_purchase';
+  | 'monthly_pass_purchase'
+  | 'guest_wallet_migration';
 
 export interface CoinTransaction {
   id: string;

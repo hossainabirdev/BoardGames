@@ -9,11 +9,11 @@ import { MultiplayerRoomManager } from '../../server/roomManager';
 
 describe('Phase 7: Server Auth, Matchmaking, Private Rooms & Authoritative Engines', () => {
   it('hashes passwords with per-user scrypt salts and verifies bearer tokens', () => {
-    const first = hashPassword('BoardVersePass99!');
-    const second = hashPassword('BoardVersePass99!');
+    const first = hashPassword('BoardGamesPass99!');
+    const second = hashPassword('BoardGamesPass99!');
     expect(first.salt).not.toBe(second.salt);
     expect(first.hash).not.toBe(second.hash);
-    expect(verifyPassword('BoardVersePass99!', first.salt, first.hash)).toBe(true);
+    expect(verifyPassword('BoardGamesPass99!', first.salt, first.hash)).toBe(true);
     expect(verifyPassword('WrongPassword', first.salt, first.hash)).toBe(false);
 
     const guest = issueGuestOnlineSession({

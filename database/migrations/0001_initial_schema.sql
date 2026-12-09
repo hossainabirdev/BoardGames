@@ -1,4 +1,4 @@
--- BoardVerse Cloudflare D1 Initial Relational Schema
+-- BoardGames Cloudflare D1 Initial Relational Schema
 -- Canonical Game IDs: 'ludo', 'chess', 'carrom', 'connect4'
 -- Compatible with SQLite / Cloudflare D1
 

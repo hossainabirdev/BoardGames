@@ -28,7 +28,7 @@ export class ErrorBoundary extends Component<Props, State> {
   }
 
   componentDidCatch(error: Error, info: ErrorInfo) {
-    console.error('[BoardVerse ErrorBoundary]', error, info.componentStack);
+    console.error('[BoardGames ErrorBoundary]', error, info.componentStack);
   }
 
   private handleReset = () => {
@@ -44,7 +44,7 @@ export class ErrorBoundary extends Component<Props, State> {
   private handleCopyDiagnostics = async () => {
     const summary = JSON.stringify(
       {
-        app: 'BoardVerse',
+        app: 'BoardGames',
         timestamp: new Date().toISOString(),
         path: typeof window !== 'undefined' ? window.location.pathname : '/',
         message: this.state.errorMessage || 'Unknown interface error',

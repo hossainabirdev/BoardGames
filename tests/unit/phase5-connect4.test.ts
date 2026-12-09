@@ -22,7 +22,7 @@ function createTestState() {
   ]);
 }
 
-describe('BoardVerse Phase 5 Connect 4 Engine, AI & Persistence', () => {
+describe('BoardGames Phase 5 Connect 4 Engine, AI & Persistence', () => {
   beforeEach(async () => {
     await localRepository.resetAllLocalData();
   });

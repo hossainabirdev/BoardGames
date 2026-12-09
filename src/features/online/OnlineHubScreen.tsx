@@ -502,7 +502,7 @@ export function OnlineHubScreen({
                   Sign In to Enter Online Arena
                 </h2>
                 <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
-                  Online Quick Match &amp; live coin wagers require a free BoardVerse account. Offline <strong>vs AI</strong> and <strong>Pass &amp; Play</strong> are always open without login.
+                  Online Quick Match &amp; live coin wagers require a free BoardGames account. Offline <strong>vs AI</strong> and <strong>Pass &amp; Play</strong> are always open without login.
                 </p>
               </div>
               <div className="flex flex-wrap items-center justify-center gap-2.5">
