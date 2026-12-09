@@ -1,1 +1,8 @@
-[{"relation":["delegate_permission/common.handle_all_urls"],"target":{"namespace":"android_app","package_name":"dev.hossainabir.boardgames","sha256_cert_fingerprints":["REPLACE_WITH_YOUR_KEYSTORE_SHA256_FINGERPRINT"]}}]
+[{
+      "relation": ["delegate_permission/common.handle_all_urls"],
+      "target": {
+        "namespace": "android_app",
+        "package_name": "dev.hossainabir.boardgames",
+        "sha256_cert_fingerprints": ["F2:6F:63:3F:20:D3:30:ED:85:1B:1E:62:9F:D9:3A:34:AC:C2:73:44:FE:AA:33:46:1A:06:97:10:5A:36:B1:5C"]
+      }
+    }]
