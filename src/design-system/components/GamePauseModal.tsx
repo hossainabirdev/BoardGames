@@ -43,6 +43,16 @@ const GAME_RULES_TIP: Record<GameId, readonly string[]> = {
     'Connect 4 discs horizontally, vertically, or diagonally to win.',
     'Use Undo anytime to test an alternate line against AI.',
   ],
+  checkers: [
+    'Pieces move diagonally forward on dark walnut squares.',
+    'Captures are mandatory; multi-jump chains continue automatically with the same piece.',
+    'Reaching the opposite edge crowns a King that moves and captures in all 4 diagonal directions.',
+  ],
+  tictactoe: [
+    'Take turns placing X and O marks on the 3×3 grid (X moves first).',
+    'Align three matching marks horizontally, vertically, or diagonally to win.',
+    'Press keys 1–9 on keyboard for instant square placement.',
+  ],
 };
 
 export function GamePauseModal({

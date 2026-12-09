@@ -3,7 +3,10 @@ import { motion } from 'motion/react';
 import { Sparkles, User } from 'lucide-react';
 import { Button } from '../../design-system/components/Button';
 import { CountryFlag } from '../../design-system/components/CountryFlag';
-import { CraftVsCrest } from '../../design-system/components/GameCraftIcons';
+import {
+  BrandGameLogo,
+  CraftVsCrest,
+} from '../../design-system/components/GameCraftIcons';
 import { getGameById } from '../../shared/constants/games';
 import type { AiDifficulty, GameId } from '../../shared/types/domain';
 
@@ -178,6 +181,74 @@ function Connect4LaunchAnimation() {
   );
 }
 
+function CheckersLaunchAnimation() {
+  return (
+    <div className="relative w-32 h-32 mx-auto flex items-center justify-center">
+      <div className="w-24 h-24 rounded-2xl overflow-hidden grid grid-cols-4 grid-rows-4 border-2 border-amber-700/70 shadow-md">
+        {Array.from({ length: 16 }).map((_, idx) => {
+          const r = Math.floor(idx / 4);
+          const c = idx % 4;
+          const dark = (r + c) % 2 === 1;
+          return (
+            <div
+              key={idx}
+              className={dark ? 'bg-amber-900' : 'bg-amber-100'}
+            />
+          );
+        })}
+      </div>
+      <motion.span
+        animate={{ x: [-16, 16, -16], y: [14, -14, 14] }}
+        transition={{ duration: 1.15, repeat: Infinity, ease: 'easeInOut' }}
+        className="absolute w-7 h-7 rounded-full bg-rose-600 border-2 border-rose-200 shadow-md flex items-center justify-center text-[11px] font-bold text-amber-200"
+      >
+        ♛
+      </motion.span>
+      <motion.span
+        animate={{ x: [16, -16, 16], y: [-14, 14, -14] }}
+        transition={{ duration: 1.15, repeat: Infinity, ease: 'easeInOut' }}
+        className="absolute w-7 h-7 rounded-full bg-slate-800 border-2 border-slate-300 shadow-md"
+      />
+    </div>
+  );
+}
+
+function TicTacToeLaunchAnimation() {
+  return (
+    <div className="relative w-28 h-28 mx-auto rounded-2xl bg-slate-900 border-2 border-fuchsia-500/45 p-2 shadow-md grid grid-cols-3 grid-rows-3 gap-1.5">
+      {[0, 1, 2, 3, 4, 5, 6, 7, 8].map((cell) => {
+        const isX = cell === 0 || cell === 4 || cell === 8;
+        const isO = cell === 2 || cell === 6;
+        return (
+          <div
+            key={cell}
+            className="rounded-lg bg-slate-800/90 border border-slate-700/80 flex items-center justify-center font-black text-base"
+          >
+            {isX && (
+              <motion.span
+                animate={{ scale: [0.85, 1.15, 0.85] }}
+                transition={{ duration: 1, repeat: Infinity, delay: cell * 0.08 }}
+                className="text-rose-400"
+              >
+                ✕
+              </motion.span>
+            )}
+            {isO && (
+              <motion.span
+                animate={{ scale: [1, 0.85, 1] }}
+                transition={{ duration: 1, repeat: Infinity, delay: cell * 0.08 }}
+                className="text-cyan-400"
+              >
+                ◯
+              </motion.span>
+            )}
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
 export function MatchLaunchOverlay({
   launch,
   reducedMotion,
@@ -202,11 +273,17 @@ export function MatchLaunchOverlay({
         transition={{ duration: 0.22, ease: 'easeOut' }}
         className="w-full max-w-md rounded-3xl bg-white dark:bg-[#11192a] border border-slate-200 dark:border-slate-800 shadow-2xl game-card p-6 sm:p-7 text-center space-y-5"
       >
-        <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-blue-500/10 text-blue-700 dark:text-blue-300 text-xs font-semibold">
-          <Sparkles size={13} />
-          <span>
-            0{game?.order ?? 1}. {game?.name ?? launch.gameId} · {launch.formatLabel}
-          </span>
+        <div className="flex flex-col items-center gap-2.5">
+          <BrandGameLogo
+            size={54}
+            className="ring-2 ring-amber-400/50 shadow-lg"
+          />
+          <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-blue-500/10 text-blue-700 dark:text-blue-300 text-xs font-semibold">
+            <Sparkles size={13} />
+            <span>
+              0{game?.order ?? 1}. {game?.name ?? launch.gameId} · {launch.formatLabel}
+            </span>
+          </div>
         </div>
 
         {/* Game-specific animated board emblem */}
@@ -215,6 +292,8 @@ export function MatchLaunchOverlay({
           {launch.gameId === 'chess' && <ChessLaunchAnimation />}
           {launch.gameId === 'carrom' && <CarromLaunchAnimation />}
           {launch.gameId === 'connect4' && <Connect4LaunchAnimation />}
+          {launch.gameId === 'checkers' && <CheckersLaunchAnimation />}
+          {launch.gameId === 'tictactoe' && <TicTacToeLaunchAnimation />}
         </div>
 
         {/* Matchup Pill */}

@@ -40,8 +40,8 @@ interface AimDragState {
   baselineNorm: number;
 }
 
-const MAX_PULL_DISTANCE = 175;
-const MIN_PULL_DISTANCE = 28;
+const MAX_PULL_DISTANCE = 128;
+const MIN_PULL_DISTANCE = 24;
 
 function clientToBoardCoords(
   canvas: HTMLCanvasElement,
@@ -515,60 +515,40 @@ function drawBoard(
     }
   }
 
-  // 8. Carrom-Pool Precision Target Aim & Range Gauge
+  // 8. Carrom-Pool Compact Striker Aim & Power Ring
   if (aim && interactive) {
     const powerColor =
       aim.power > 0.78 ? '#f43f5e' : aim.power > 0.45 ? '#f59e0b' : '#10b981';
+    const powerRingRadius = STRIKER_RADIUS + 13;
 
-    // Outer calibrated range boundary ring (shows max pull range)
     ctx.save();
-    ctx.strokeStyle = 'rgba(15, 23, 42, 0.28)';
-    ctx.lineWidth = 2;
-    ctx.setLineDash([6, 6]);
-    ctx.beginPath();
-    ctx.arc(sx, sy, MAX_PULL_DISTANCE, 0, Math.PI * 2);
-    ctx.stroke();
-    ctx.setLineDash([]);
-
-    // Inner cancel zone ring
-    ctx.fillStyle = aim.isValidShot
-      ? 'rgba(15, 23, 42, 0.10)'
-      : 'rgba(244, 63, 94, 0.22)';
-    ctx.beginPath();
-    ctx.arc(sx, sy, MIN_PULL_DISTANCE + 4, 0, Math.PI * 2);
-    ctx.fill();
-
-    // Graded directional power wedge along pull direction
-    const gaugeRadius = STRIKER_RADIUS + 26 + aim.power * 34;
-    const powerGrad = ctx.createRadialGradient(sx, sy, STRIKER_RADIUS + 10, sx, sy, MAX_PULL_DISTANCE);
-    powerGrad.addColorStop(0, 'rgba(16, 185, 129, 0.28)');
-    powerGrad.addColorStop(0.55, 'rgba(245, 158, 11, 0.24)');
-    powerGrad.addColorStop(1, 'rgba(244, 63, 94, 0.30)');
-
-    if (aim.isValidShot) {
-      const pullAngle = Math.atan2(aim.pullY - sy, aim.pullX - sx);
-      ctx.fillStyle = powerGrad;
+    if (!aim.isValidShot) {
+      // Compact inner cancel zone halo around the striker
+      ctx.fillStyle = 'rgba(244, 63, 94, 0.18)';
       ctx.beginPath();
-      ctx.moveTo(sx, sy);
-      ctx.arc(sx, sy, Math.min(MAX_PULL_DISTANCE, Math.hypot(aim.pullX - sx, aim.pullY - sy)), pullAngle - 0.36, pullAngle + 0.36);
-      ctx.closePath();
+      ctx.arc(sx, sy, STRIKER_RADIUS + 9, 0, Math.PI * 2);
       ctx.fill();
-
-      // Dynamic circular power progress ring around striker
-      ctx.strokeStyle = 'rgba(15, 23, 42, 0.35)';
-      ctx.lineWidth = 7;
+      ctx.strokeStyle = 'rgba(244, 63, 94, 0.55)';
+      ctx.lineWidth = 2;
       ctx.beginPath();
-      ctx.arc(sx, sy, gaugeRadius, 0, Math.PI * 2);
+      ctx.arc(sx, sy, STRIKER_RADIUS + 9, 0, Math.PI * 2);
+      ctx.stroke();
+    } else {
+      // Sleek tight power ring hugging the striker
+      ctx.strokeStyle = 'rgba(15, 23, 42, 0.32)';
+      ctx.lineWidth = 4.5;
+      ctx.beginPath();
+      ctx.arc(sx, sy, powerRingRadius, 0, Math.PI * 2);
       ctx.stroke();
 
       ctx.strokeStyle = powerColor;
-      ctx.lineWidth = 7;
+      ctx.lineWidth = 4.5;
       ctx.lineCap = 'round';
       ctx.beginPath();
       ctx.arc(
         sx,
         sy,
-        gaugeRadius,
+        powerRingRadius,
         -Math.PI / 2,
         -Math.PI / 2 + Math.PI * 2 * aim.power,
       );
@@ -577,9 +557,9 @@ function drawBoard(
     }
     ctx.restore();
 
-    // Single clean pull tether from striker center to pull handle
+    // Clean pull tether from striker edge/center to pull handle
     ctx.strokeStyle = aim.isValidShot ? powerColor : 'rgba(100, 116, 139, 0.65)';
-    ctx.lineWidth = 3;
+    ctx.lineWidth = 2.6;
     ctx.lineCap = 'round';
     ctx.beginPath();
     ctx.moveTo(sx, sy);
@@ -716,24 +696,24 @@ function drawBoard(
     // Pull Thumb Handle + Power Readout Badge
     ctx.fillStyle = aim.isValidShot ? powerColor : '#64748b';
     ctx.beginPath();
-    ctx.arc(aim.pullX, aim.pullY, 13, 0, Math.PI * 2);
+    ctx.arc(aim.pullX, aim.pullY, 10.5, 0, Math.PI * 2);
     ctx.fill();
     ctx.strokeStyle = '#ffffff';
-    ctx.lineWidth = 3;
+    ctx.lineWidth = 2.5;
     ctx.stroke();
 
-    const badgeX = Math.max(54, Math.min(BOARD_SIZE - 54, aim.pullX));
-    const badgeY = Math.max(26, Math.min(BOARD_SIZE - 26, aim.pullY + (aim.pullY > BOARD_SIZE - 90 ? -32 : 32)));
+    const badgeX = Math.max(50, Math.min(BOARD_SIZE - 50, aim.pullX));
+    const badgeY = Math.max(24, Math.min(BOARD_SIZE - 24, aim.pullY + (aim.pullY > BOARD_SIZE - 85 ? -28 : 28)));
     const pct = Math.round(aim.power * 100);
     ctx.fillStyle = 'rgba(15, 23, 42, 0.92)';
     ctx.beginPath();
-    ctx.roundRect(badgeX - 38, badgeY - 12, 76, 24, 9);
+    ctx.roundRect(badgeX - 35, badgeY - 11, 70, 22, 8);
     ctx.fill();
     ctx.strokeStyle = aim.isValidShot ? powerColor : '#94a3b8';
-    ctx.lineWidth = 1.6;
+    ctx.lineWidth = 1.5;
     ctx.stroke();
     ctx.fillStyle = '#ffffff';
-    ctx.font = 'bold 11px "JetBrains Mono", monospace';
+    ctx.font = 'bold 10.5px "JetBrains Mono", monospace';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillText(aim.isValidShot ? `${pct}% PWR` : 'CANCEL', badgeX, badgeY);

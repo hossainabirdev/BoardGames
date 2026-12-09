@@ -1,9 +1,11 @@
 import type { Square } from 'chess.js';
 import type { CarromFrameCoin, CarromShotParams } from '../../engines/carrom/carromPhysics';
 import type { CarromGameState } from '../../engines/carrom/carromRules';
+import type { CheckersGameState } from '../../engines/checkers/checkersEngine';
 import type { ChessPromotionPiece, ChessSnapshot } from '../../engines/chess/chessEngine';
 import type { Connect4GameState } from '../../engines/connect4/connect4Engine';
 import type { LudoGameState } from '../../engines/ludo/ludoEngine';
+import type { TicTacToeGameState } from '../../engines/tictactoe/tictactoeEngine';
 import type { AiDifficulty, AvatarKey, GameId, GameMode } from './domain';
 
 export interface OnlineSeatPlayer {
@@ -36,7 +38,9 @@ export type ServerGameStateEnvelope =
       state: CarromGameState;
       lastShotFrames: CarromFrameCoin[][] | null;
     }
-  | { gameId: 'connect4'; state: Connect4GameState };
+  | { gameId: 'connect4'; state: Connect4GameState }
+  | { gameId: 'checkers'; state: CheckersGameState }
+  | { gameId: 'tictactoe'; state: TicTacToeGameState };
 
 export interface OnlineRoomSnapshot {
   roomId: string;
@@ -67,7 +71,15 @@ export type OnlineGameAction =
   | { type: 'chess:move'; from: Square; to: Square; promotion?: ChessPromotionPiece }
   | { type: 'chess:resign' }
   | { type: 'carrom:shot'; shot: CarromShotParams }
-  | { type: 'connect4:drop'; col: number };
+  | { type: 'connect4:drop'; col: number }
+  | {
+      type: 'checkers:move';
+      fromRow: number;
+      fromCol: number;
+      toRow: number;
+      toCol: number;
+    }
+  | { type: 'tictactoe:place'; cell: number };
 
 export interface MatchmakingTicketStatus {
   ticketId: string;

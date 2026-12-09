@@ -138,13 +138,25 @@ describe('Phase 10: Tiered AI Rewards, Username Login, Daily Noon Leaderboard, G
 
     // Day 2 at 12:05 PM Asia/Dhaka (+06:00) -> 06:05 UTC -> new noon snapshot picks up the new score
     const day2Noon = Date.UTC(2026, 11, 9, 6, 5, 0);
+    await persistenceStore.recordCompletedOnlineMatch({
+      matchId: `m_noon_online_${uniq}`,
+      gameId: 'chess',
+      matchFormat: '1v1',
+      mode: 'online_quick',
+      isBotMatch: false,
+      winnerUserId: acc.user.userId,
+      playerUserIds: [acc.user.userId, 'dummy_opp_id'],
+      endedAt: day2Noon - 1000,
+      durationSeconds: 90,
+    });
+    await persistenceStore.refreshDailyLeaderboardSnapshots(day2Noon);
     const snapNextNoon = await persistenceStore.getLeaderboard('all', null, {
       useDailyNoonSnapshot: true,
       nowMs: day2Noon,
     });
     const nextNoonPts =
       snapNextNoon.entries.find((e) => e.userId === acc.user.userId)?.points ?? 0;
-    expect(nextNoonPts).toBe(beforePts + 10);
+    expect(nextNoonPts).toBe(beforePts + 35);
   });
 
   it('calibrates Connect 4 AI difficulty tiers accurately without transposition bound errors', () => {

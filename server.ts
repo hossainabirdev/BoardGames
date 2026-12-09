@@ -45,7 +45,7 @@ import type {
   WsServerMessage,
 } from './src/shared/types/multiplayer';
 
-const VALID_GAMES = new Set<GameId>(['ludo', 'chess', 'carrom', 'connect4']);
+const VALID_GAMES = new Set<GameId>(['ludo', 'chess', 'carrom', 'connect4', 'checkers', 'tictactoe']);
 const VALID_DIFFICULTIES = new Set<AiDifficulty>(['easy', 'medium', 'hard', 'expert']);
 
 interface AuthedRequest extends Request {

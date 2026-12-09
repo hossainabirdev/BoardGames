@@ -1,4 +1,4 @@
-# BoardVerse — Cloudflare version: FINAL REPORT
+# BoardGames — Cloudflare version: FINAL REPORT
 
 **Prepared:** 9 Dec 2026, ~07:25 UTC (13:25 Dhaka) — verification pass.
 **Base commit:** `1c23f93` — "style(home): optimize dashboard layout and spacing" (9 Dec 2026, 06:39 UTC).
@@ -36,7 +36,7 @@ Diff run with `diff -rq` (excluding `node_modules`, `dist`). The Firebase versio
 | `PLAYSTORE.md` | ~12 KB | TWA packaging, PWA audit, store-listing drafts, closed-test plan |
 | `public/privacy.html` | — | Full privacy-policy page (hosted on Pages) |
 | `public/.well-known/assetlinks.json` | 1 line | Digital Asset Links (fingerprint placeholder — fill after keystore) |
-| `src/vite-env.d.ts` | — | Types for `VITE_BOARDVERSE_API_URL`, `VITE_GOOGLE_CLIENT_ID` |
+| `src/vite-env.d.ts` | — | Types for `VITE_BOARDGAMES_API_URL`, `VITE_GOOGLE_CLIENT_ID` |
 | `package-lock.json` | — | New (npm install was run in this folder) |
 
 ### Changed files (frontend — games, AI, PWA untouched)
@@ -44,14 +44,14 @@ Diff run with `diff -rq` (excluding `node_modules`, `dist`). The Firebase versio
 | File | Diff lines | Change |
 |---|---|---|
 | `src/services/firebase/firestoreService.ts` | 326 → 15 | Replaced with a no-op stub (same exports). Firestore sync is gone; D1 + `POST /api/sync/events` is the only store |
-| `src/services/backend/backendAdapter.ts` | ~149 | API base from `VITE_BOARDVERSE_API_URL`, `credentials:'include'` cross-origin, **401 clears local session**, no silent guest fallback for dead cloud sessions, guest-id passed on register/login for coin migration, new `changePassword` / `setRecoveryEmail` / `logoutAllDevices` / `revalidateSession` |
+| `src/services/backend/backendAdapter.ts` | ~149 | API base from `VITE_BOARDGAMES_API_URL`, `credentials:'include'` cross-origin, **401 clears local session**, no silent guest fallback for dead cloud sessions, guest-id passed on register/login for coin migration, new `changePassword` / `setRecoveryEmail` / `logoutAllDevices` / `revalidateSession` |
 | `src/services/auth/socialAuthProvider.ts` | ~223 | **Rewritten:** Google Identity Services (GIS) instead of Firebase Auth; same interface, `AuthModal` unchanged |
 | `src/features/settings/SettingsScreen.tsx` | ~220 | New "Account Security" section (change password, recovery email, sign out everywhere) for cloud accounts |
-| `src/services/backend/realtimeClient.ts` | ~18 | WebSocket URL derived from `VITE_BOARDVERSE_API_URL` when set |
+| `src/services/backend/realtimeClient.ts` | ~18 | WebSocket URL derived from `VITE_BOARDGAMES_API_URL` when set |
 | `src/App.tsx` | ~6 | Tab-focus re-validates the session (`revalidateSession`) before auto-sync |
 | `src/shared/types/domain.ts` | ~5 | Added `guest_wallet_migration` to `CoinTransactionType` |
 | `package.json` | ~23 | `dev` is now `vite` (frontend only), `dev:legacy` keeps Express; added `worker:dev` / `worker:deploy` / `worker:d1:migrate` scripts; added `wrangler` 4.172.1; esbuild `^0.25.0` → `^0.28.0` (fixes a pre-existing ERESOLVE with Vite 8) |
-| `.env.example` | ~11 | Added `VITE_BOARDVERSE_API_URL`, `VITE_GOOGLE_CLIENT_ID` |
+| `.env.example` | ~11 | Added `VITE_BOARDGAMES_API_URL`, `VITE_GOOGLE_CLIENT_ID` |
 
 ### Kept as legacy reference (not deleted, not used by the Worker)
 
@@ -72,8 +72,8 @@ All run in `cloudflare-version/` with the existing `node_modules` (no reinstall 
 | Frontend build | `npm run build` | **PASS** — exit 0, 2,138 modules, 1.61 s, PWA generateSW, **69 precache entries** (31.2 MB), `dist/index.html` + `dist/manifest.webmanifest` + `dist/sw.js` produced. Chunk-size warning only (983 KB JS chunk, pre-existing) |
 | Type-check | `npm run lint` (`tsc --noEmit`) | **PASS** — exit 0 (covers `src/` **and** `workers/` — tsconfig has no `include` restriction) |
 | Unit tests | `npx vitest run` | **PASS** — 12 files, **75/75 tests**, 10.45 s. (One non-fatal stderr note: "Port 24678 is already in use" in the phase-12 WebSocket test — tests still passed) |
-| Wrangler config | `npx wrangler deploy --dry-run` | **PASS** — exit 0, upload 157.17 KiB / gzip 33.63 KiB, bindings resolved: `ROOM_DO` (Durable Object), `DB` (boardverse-db D1), `LEADERBOARD_TZ_OFFSET_MINUTES`, `GOOGLE_CLIENT_ID`. **Dry-run only — nothing deployed** |
-| D1 migrations (local) | `npx wrangler d1 migrations apply boardverse-db --local` | **PASS** — all 3 migrations ✅ (`0001`, `0002`, `0003`), exit 0 |
+| Wrangler config | `npx wrangler deploy --dry-run` | **PASS** — exit 0, upload 157.17 KiB / gzip 33.63 KiB, bindings resolved: `ROOM_DO` (Durable Object), `DB` (boardgames-db D1), `LEADERBOARD_TZ_OFFSET_MINUTES`, `GOOGLE_CLIENT_ID`. **Dry-run only — nothing deployed** |
+| D1 migrations (local) | `npx wrangler d1 migrations apply boardgames-db --local` | **PASS** — all 3 migrations ✅ (`0001`, `0002`, `0003`), exit 0 |
 | Local Worker (live) | `wrangler dev --local` on 127.0.0.1:8787 + curl | **PASS** — see §3. Temp files (`wrangler.local.toml`, `.dev.vars`, `.wrangler/`) removed afterwards |
 
 No build/test failure was found, so no fix was needed in this pass.
@@ -136,13 +136,13 @@ What was verified in code + live (this pass):
 
 ## 6. Play Store readiness status
 
-- **Packaging:** TWA chosen (fastest v1). Instructions in PLAYSTORE.md §1 (Bubblewrap or PWABuilder). Package name suggested: `dev.hossainabir.boardverse` — **choose once, it can never change after first release.** Version plan: `versionName` 1.4.0, `versionCode` 1.
+- **Packaging:** TWA chosen (fastest v1). Instructions in PLAYSTORE.md §1 (Bubblewrap or PWABuilder). Package name suggested: `dev.hossainabir.boardgames` — **choose once, it can never change after first release.** Version plan: `versionName` 1.4.0, `versionCode` 1.
 - **PWA audit (verified in this pass from `dist/`):** manifest name/short_name/description, theme/background `#0f172a`, display `standalone`, start_url/scope/id `/`, categories games/entertainment/strategy, icons 192/512 + maskable 512 + apple-touch-icon, service worker `dist/sw.js` (Workbox generateSW, **69** precache entries — PLAYSTORE.md says 68, small stale count, see §7), `navigateFallback /index.html` with `/api/` + `/ws` denylisted. `screenshots` and `shortcuts` in the manifest are missing (optional).
 - **Privacy policy:** draft in `public/privacy.html` (account/gameplay/device data, Google Sign-In, Cloudflare hosting, no real-money payments in v1, account-deletion path via Settings or `hossainabirdev@gmail.com`). In-app Settings policy is only two short paragraphs — the hosted page is the one to link in Play Console.
 - **Data safety draft:** in PLAYSTORE.md §3 (collects account + gameplay + device data, HTTPS, deletion available, no third-party selling, no precise location, no financial info).
 - **Content rating draft:** Everyone / PEGI 3 expected (no violence, no real-money gambling, virtual coins only); target audience general, **not** directed at under-13s.
 - **Closed test plan:** 12 testers × 14 continuous days, in PLAYSTORE.md §4. **Do not start the 14 days until the AAB exists and DEPLOY.md smoke tests pass.**
-- **Asset Links:** `public/.well-known/assetlinks.json` exists with package `dev.hossainabir.boardverse` but the SHA-256 fingerprint is still the placeholder `REPLACE_WITH_YOUR_KEYSTORE_SHA256_FINGERPRINT` — fill it after generating the signing key, then redeploy Pages.
+- **Asset Links:** `public/.well-known/assetlinks.json` exists with package `dev.hossainabir.boardgames` but the SHA-256 fingerprint is still the placeholder `REPLACE_WITH_YOUR_KEYSTORE_SHA256_FINGERPRINT` — fill it after generating the signing key, then redeploy Pages.
 - **⚠️ Store description problem:** PLAYSTORE.md's full-description draft advertises "Online rooms, friends, invites, and leaderboards" — **online rooms are not in this version (501)**. The description must be corrected before submission (either drop online rooms from the v1 copy, or wait until the Durable Object port lands).
 
 ---
@@ -185,14 +185,12 @@ What was verified in code + live (this pass):
 
 (Per DEPLOY.md — full steps there; summary only.)
 
-> ⚠️ The names in this section are PRE-RENAME and no longer valid: `boardverse-db`, `VITE_BOARDVERSE_API_URL` and Pages project `boardverse` are now `boardgames-db`, `VITE_BOARDGAMES_API_URL` and Pages project `boardgames`. Follow DEPLOY.md for the deploy steps — do not paste the old names from this section.
-
 1. Copy `cloudflare-version/` to his PC; `npm install`; `npx wrangler login`.
-2. `npx wrangler d1 create boardverse-db` → paste the database id into `wrangler.toml`.
+2. `npx wrangler d1 create boardgames-db` → paste the database id into `wrangler.toml`.
 3. (Optional, for Google login) Create the Google OAuth client; set `SESSION_SECRET` and `GOOGLE_CLIENT_ID` via `wrangler secret put`.
-4. `npx wrangler d1 migrations apply boardverse-db --remote`, then `npx wrangler deploy` → copy the Worker URL.
-5. `npm run build` → upload `dist/` to Cloudflare Pages (dashboard Direct Upload, project `boardverse`).
-6. Set Pages env `VITE_BOARDVERSE_API_URL` = Worker URL, redeploy Pages; set Worker var `ALLOWED_ORIGINS` = Pages URL, redeploy Worker.
+4. `npx wrangler d1 migrations apply boardgames-db --remote`, then `npx wrangler deploy` → copy the Worker URL.
+5. `npm run build` → upload `dist/` to Cloudflare Pages (dashboard Direct Upload, project `boardgames`).
+6. Set Pages env `VITE_BOARDGAMES_API_URL` = Worker URL, redeploy Pages; set Worker var `ALLOWED_ORIGINS` = Pages URL, redeploy Worker.
 7. Run DEPLOY.md Part C smoke tests on phone + PC (login, guest coins 60→70, sign-up, password change logs out the other device, leaderboard, friends, PWA install; room test **should** return 501 for now).
 8. After the rooms Durable Object port lands: correct the store description, make the store assets, generate the signing key, fill `assetlinks.json`, build the AAB (targetSdk 36), create the Play account ($25, not yet approved), upload to the closed track, run 12 testers × 14 days, then production.
 

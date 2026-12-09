@@ -5,6 +5,8 @@ export const OFFICIAL_GAME_ORDER: readonly GameId[] = [
   'chess',
   'carrom',
   'connect4',
+  'checkers',
+  'tictactoe',
 ] as const;
 
 export const HOME_HERO_ART = '/src/assets/images/boardgames_home_hero_1796655421272.jpg';
@@ -140,12 +142,50 @@ export const GAME_CATALOG: readonly GameDefinition[] = [
     enginePhaseLabel: 'Playable Offline (Phase 5)',
     isEngineAvailable: true,
   },
+  {
+    id: 'checkers',
+    order: 5,
+    name: 'Checkers',
+    tagline: '8×8 forced captures & multi-jumps',
+    description:
+      'Classic 8×8 Draughts with mandatory captures, multi-jump chains, King promotions, and 4 tactical AI tiers.',
+    imageUrl: '/src/assets/images/checkers_play_art_1796814060952.jpg',
+    formats: [
+      {
+        id: 'standard',
+        label: 'Standard 1v1',
+        playerCount: 2,
+        summary: '8×8 board with Crimson vs Obsidian pieces and crowned Kings.',
+      },
+    ],
+    enginePhaseLabel: 'Playable (1v1)',
+    isEngineAvailable: true,
+  },
+  {
+    id: 'tictactoe',
+    order: 6,
+    name: 'Tic-Tac-Toe',
+    tagline: 'Fast 3×3 neon tactical duels',
+    description:
+      'Crisp 3×3 classic rounds from forgiving beginner bots up to an unbeatable Expert Minimax strategist.',
+    imageUrl: '/src/assets/images/tictactoe_play_art_1796814060714.jpg',
+    formats: [
+      {
+        id: 'standard',
+        label: 'Standard 1v1',
+        playerCount: 2,
+        summary: '3×3 grid where X plays first against O.',
+      },
+    ],
+    enginePhaseLabel: 'Playable (1v1)',
+    isEngineAvailable: true,
+  },
 ] as const;
 
 export const UPCOMING_GAME_SLOTS: readonly UpcomingGameSlot[] = [
   {
     id: 'snakes_and_ladders',
-    order: 5,
+    order: 7,
     name: 'Snakes & Ladders',
     tagline: '10×10 classic climb & slide tabletop race up to 6 players.',
     playersLabel: '2P–6P',
@@ -153,17 +193,8 @@ export const UPCOMING_GAME_SLOTS: readonly UpcomingGameSlot[] = [
     accentGradient: 'from-emerald-500/15 to-teal-500/10 border-emerald-500/30',
   },
   {
-    id: 'checkers',
-    order: 6,
-    name: 'Checkers / Draughts',
-    tagline: '8×8 forced-capture diagonal tactics with King promotions.',
-    playersLabel: '1v1',
-    statusLabel: 'Slot Reserved',
-    accentGradient: 'from-purple-500/15 to-indigo-500/10 border-purple-500/30',
-  },
-  {
     id: 'uno_cards',
-    order: 7,
+    order: 8,
     name: 'Color Cards Arena',
     tagline: 'Fast turn-based action card duels for local & online rooms.',
     playersLabel: '2P–6P',

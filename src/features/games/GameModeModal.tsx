@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import {
+  ArrowRight,
   Bot,
   Clock,
   Globe,
@@ -19,6 +20,7 @@ import {
 import { Avatar } from '../../design-system/components/Avatar';
 import { CountryFlag } from '../../design-system/components/CountryFlag';
 import {
+  BrandGameLogo,
   CraftCoinEmblem,
   CraftGameEmblem,
 } from '../../design-system/components/GameCraftIcons';
@@ -48,19 +50,24 @@ import type { LudoMatchConfig } from '../ludo/LudoGameScreen';
 import type { ChessMatchConfig } from '../chess/ChessGameScreen';
 import type { CarromMatchConfig } from '../carrom/CarromGameScreen';
 import type { Connect4MatchConfig } from '../connect4/Connect4GameScreen';
+import type { CheckersMatchConfig } from '../checkers/CheckersGameScreen';
+import type { TicTacToeMatchConfig } from '../tictactoe/TicTacToeGameScreen';
 
 interface GameModeModalProps {
   gameId: GameId | null;
   profile: PlayerProfile;
   onClose: () => void;
   onSelectGame?: (gameId: GameId) => void;
+  onOpenOnlineHub?: (gameId: GameId) => void;
+  onOpenFriendsHub?: (gameId: GameId) => void;
   onStartLudo: (config: LudoMatchConfig) => void;
   onStartChess: (config: ChessMatchConfig) => void;
   onStartCarrom: (config: CarromMatchConfig) => void;
   onStartConnect4: (config: Connect4MatchConfig) => void;
+  onStartCheckers: (config: CheckersMatchConfig) => void;
+  onStartTicTacToe: (config: TicTacToeMatchConfig) => void;
   onEnterRoom: (room: OnlineRoomSnapshot) => void;
   onOpenAuth: () => void;
-  onOpenFriendsHub?: (gameId: GameId) => void;
 }
 
 type SelectedMode = 'offline_ai' | 'pass_and_play' | 'online_quick' | 'friends';
@@ -79,19 +86,25 @@ const INTERNATIONAL_RULE_LABEL: Record<GameId, string> = {
   chess: 'FIDE Rules · Castling, en passant, promotion & draw detection',
   carrom: 'ICF Rules · Queen cover required, striker foul penalty',
   connect4: 'Standard 7×6 · Gravity drop, 4-in-a-row win or draw',
+  checkers: 'American Draughts · Forced jumps, multi-capture chains & Kings',
+  tictactoe: 'Classic 3×3 Grid · First three-in-a-row wins or draw',
 };
 
 export function GameModeModal({
   gameId,
   profile,
   onClose,
+  onSelectGame,
+  onOpenOnlineHub,
+  onOpenFriendsHub,
   onStartLudo,
   onStartChess,
   onStartCarrom,
   onStartConnect4,
+  onStartCheckers,
+  onStartTicTacToe,
   onEnterRoom,
   onOpenAuth,
-  onOpenFriendsHub,
 }: GameModeModalProps) {
   const isOnline = useOnlineStatus();
   const isCloudUser = profile.accountType === 'cloud_authenticated';
@@ -510,7 +523,25 @@ export function GameModeModal({
       return;
     }
 
-    onStartConnect4({
+    if (gameId === 'connect4') {
+      onStartConnect4({
+        mode,
+        aiDifficulty,
+        botOpponent: mode === 'offline_ai' ? pickRandomBotIdentity() : undefined,
+      });
+      return;
+    }
+
+    if (gameId === 'checkers') {
+      onStartCheckers({
+        mode,
+        aiDifficulty,
+        botOpponent: mode === 'offline_ai' ? pickRandomBotIdentity() : undefined,
+      });
+      return;
+    }
+
+    onStartTicTacToe({
       mode,
       aiDifficulty,
       botOpponent: mode === 'offline_ai' ? pickRandomBotIdentity() : undefined,
@@ -667,6 +698,10 @@ export function GameModeModal({
                 />
               )}
               <div className="absolute inset-0 bg-gradient-to-t from-slate-950/95 via-slate-950/45 to-slate-950/20" />
+              <div className="absolute top-2.5 left-3 inline-flex items-center gap-1.5 px-2 py-1 rounded-lg bg-slate-950/65 backdrop-blur-xs border border-white/15 text-white">
+                <BrandGameLogo size={18} className="shrink-0" />
+                <span className="text-[10px] font-bold tracking-tight">BoardGames</span>
+              </div>
               <button
                 type="button"
                 onClick={handleCloseSafely}
@@ -691,6 +726,33 @@ export function GameModeModal({
 
             {/* Compact Body: 4 Mode Tiles + Focused Options for Selected Mode */}
             <div className="p-4 space-y-3.5">
+              {/* Quick Game Switcher Row */}
+              <div className="grid grid-cols-3 gap-1.5 p-1 rounded-xl bg-slate-100 dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800">
+                {GAME_CATALOG.map((g) => {
+                  const isActive = g.id === gameId;
+                  return (
+                    <button
+                      key={g.id}
+                      type="button"
+                      disabled={isSearchingOnline}
+                      onClick={() => {
+                        if (isActive || isSearchingOnline) return;
+                        soundService.playClick();
+                        onSelectGame?.(g.id);
+                      }}
+                      className={`py-1.5 px-1 rounded-lg text-[11px] font-bold inline-flex items-center justify-center gap-1 transition-all ${
+                        isActive
+                          ? 'bg-white dark:bg-slate-800 text-slate-900 dark:text-white shadow-xs border border-slate-200 dark:border-slate-700'
+                          : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
+                      } disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer`}
+                    >
+                      <CraftGameEmblem gameId={g.id} size={15} />
+                      <span className="truncate">{g.name}</span>
+                    </button>
+                  );
+                })}
+              </div>
+
               <div className="grid grid-cols-2 gap-2">
                 {modeTiles.map((tile) => {
                   const Icon = tile.icon;
@@ -829,6 +891,18 @@ export function GameModeModal({
                           Classic 7×6 local 2-player turn-by-turn match on this device.
                         </p>
                       )}
+
+                      {selectedMode === 'pass_and_play' && gameId === 'checkers' && (
+                        <p className="text-[11px] text-slate-600 dark:text-slate-300">
+                          Classic 8×8 Draughts on this device with mandatory captures &amp; Kings.
+                        </p>
+                      )}
+
+                      {selectedMode === 'pass_and_play' && gameId === 'tictactoe' && (
+                        <p className="text-[11px] text-slate-600 dark:text-slate-300">
+                          Quick 3×3 X vs O local pass-and-play duel on this device.
+                        </p>
+                      )}
                     </>
                   )}
 
@@ -879,6 +953,22 @@ export function GameModeModal({
                         </div>
                       ) : (
                         renderFormatSelector(onlineLudoFormat, setOnlineLudoFormat)
+                      )}
+
+                      {onOpenOnlineHub && !isSearchingOnline && (
+                        <div className="pt-1.5 border-t border-slate-200/70 dark:border-slate-800 flex justify-end">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              soundService.playClick();
+                              onOpenOnlineHub(gameId);
+                            }}
+                            className="text-[11px] font-semibold text-blue-600 dark:text-blue-400 hover:underline inline-flex items-center gap-1 cursor-pointer"
+                          >
+                            <span>Open Online Arena &amp; Leaderboards</span>
+                            <ArrowRight size={12} />
+                          </button>
+                        </div>
                       )}
                     </div>
                   )}
@@ -1015,6 +1105,22 @@ export function GameModeModal({
                               </button>
                             </div>
                           </form>
+
+                          {onOpenFriendsHub && (
+                            <div className="pt-1.5 border-t border-slate-200/70 dark:border-slate-800 flex justify-end">
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  soundService.playClick();
+                                  onOpenFriendsHub(gameId);
+                                }}
+                                className="text-[11px] font-semibold text-emerald-600 dark:text-emerald-400 hover:underline inline-flex items-center gap-1 cursor-pointer"
+                              >
+                                <span>Open Friends Hub (@search &amp; direct invites)</span>
+                                <ArrowRight size={12} />
+                              </button>
+                            </div>
+                          )}
                         </>
                       )}
                     </div>

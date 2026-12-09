@@ -1,9 +1,63 @@
-import { useId } from 'react';
+import { useId, useState } from 'react';
 import type { GameId } from '../../shared/types/domain';
 
 interface CraftIconProps {
   size?: number;
   className?: string;
+}
+
+export const BRAND_LOGO_URL = '/src/assets/images/boardgames_gaming_logo_1796811836166.jpg';
+
+export function BrandGameLogo({ size = 38, className = '' }: CraftIconProps) {
+  const [imgError, setImgError] = useState(false);
+
+  if (imgError) {
+    return (
+      <svg width={size} height={size} viewBox="0 0 64 64" fill="none" className={className} aria-hidden="true">
+        <defs>
+          <radialGradient id="bgl-fallback" cx="50%" cy="50%" r="65%">
+            <stop offset="0%" stopColor="#EC4899" />
+            <stop offset="45%" stopColor="#2563EB" />
+            <stop offset="100%" stopColor="#0E1662" />
+          </radialGradient>
+        </defs>
+        <rect width="64" height="64" rx="15" fill="url(#bgl-fallback)" />
+        {/* Large Fanned Playing Cards Behind */}
+        <rect x="11" y="10" width="18" height="26" rx="2.5" transform="rotate(-14 11 10)" fill="#FFFFFF" stroke="#CBD5E1" strokeWidth="1" />
+        <rect x="23" y="7" width="19" height="27" rx="2.5" fill="#FFFFFF" stroke="#CBD5E1" strokeWidth="1" />
+        <rect x="35" y="10" width="18" height="26" rx="2.5" transform="rotate(14 35 10)" fill="#FFFFFF" stroke="#CBD5E1" strokeWidth="1" />
+        {/* Colorful Ludo Board */}
+        <polygon points="8,47 32,39 54,47 30,57" fill="#F8FAFC" stroke="#94A3B8" strokeWidth="1" />
+        <polygon points="12,47 24,43 32,46 20,50" fill="#EF4444" />
+        <polygon points="30,45 42,42 50,46 38,49" fill="#22C55E" />
+        <polygon points="20,50 32,46 40,50 28,54" fill="#3B82F6" />
+        {/* White Chess Knight & Black Chess King */}
+        <path
+          d="M21 44H33V41H21V44ZM23 40C24 35 26 33 28 31C26 31 23 31 21 30C20 29 20 27 21 26L27 20L30 22C34 23 35 27 34 32C34 36 32 39 31 40H23Z"
+          fill="#F8FAFC"
+          stroke="#475569"
+          strokeWidth="0.9"
+        />
+        <path d="M36 43H43L41 25H38L36 43Z" fill="#0F172A" stroke="#94A3B8" strokeWidth="0.9" />
+        <circle cx="39.5" cy="23" r="2.2" fill="#0F172A" stroke="#94A3B8" strokeWidth="0.8" />
+        {/* Carrom Striker + Red Queen */}
+        <circle cx="49" cy="46" r="6" fill="#C2713A" stroke="#78350F" strokeWidth="1" />
+        <circle cx="53" cy="50" r="4" fill="#E11D48" stroke="#881337" strokeWidth="1" />
+      </svg>
+    );
+  }
+
+  return (
+    <img
+      src={BRAND_LOGO_URL}
+      alt="BoardGames logo"
+      width={size}
+      height={size}
+      referrerPolicy="no-referrer"
+      onError={() => setImgError(true)}
+      className={`rounded-[22%] object-cover ring-1 ring-white/25 shadow-md shadow-indigo-950/40 bg-[#0e1662] select-none shrink-0 ${className}`}
+    />
+  );
 }
 
 export function CraftHomeEmblem({ size = 28, className = '' }: CraftIconProps) {
@@ -179,11 +233,59 @@ export function CraftConnect4Emblem({ size = 28, className = '' }: CraftIconProp
   );
 }
 
+export function CraftCheckersEmblem({ size = 28, className = '' }: CraftIconProps) {
+  const uid = useId();
+  return (
+    <svg width={size} height={size} viewBox="0 0 40 40" fill="none" className={className} aria-hidden="true">
+      <defs>
+        <linearGradient id={`${uid}-board`} x1="4" y1="4" x2="36" y2="36" gradientUnits="userSpaceOnUse">
+          <stop stopColor="#6D4C41" />
+          <stop offset="1" stopColor="#3E2723" />
+        </linearGradient>
+      </defs>
+      <rect x="3" y="3" width="34" height="34" rx="8" fill={`url(#${uid}-board)`} stroke="#26150C" strokeWidth="1.4" />
+      <rect x="6" y="6" width="14" height="14" rx="2" fill="#F5E6C8" />
+      <rect x="20" y="20" width="14" height="14" rx="2" fill="#F5E6C8" />
+      {/* Crimson King Piece */}
+      <circle cx="14.5" cy="24" r="7.5" fill="#DC2626" stroke="#FEE2E2" strokeWidth="1.2" />
+      <circle cx="14.5" cy="24" r="4.5" stroke="#FCA5A5" strokeOpacity="0.6" strokeWidth="1" />
+      <path d="M11 25.5L11.8 22L13.5 23.5L14.5 21.3L15.5 23.5L17.2 22L18 25.5H11Z" fill="#FDE047" />
+      {/* Obsidian Piece */}
+      <circle cx="26" cy="14" r="7" fill="#0F172A" stroke="#94A3B8" strokeWidth="1.2" />
+      <circle cx="26" cy="14" r="4" stroke="#64748B" strokeOpacity="0.65" strokeWidth="1" />
+    </svg>
+  );
+}
+
+export function CraftTicTacToeEmblem({ size = 28, className = '' }: CraftIconProps) {
+  const uid = useId();
+  return (
+    <svg width={size} height={size} viewBox="0 0 40 40" fill="none" className={className} aria-hidden="true">
+      <defs>
+        <linearGradient id={`${uid}-tile`} x1="3" y1="3" x2="37" y2="37" gradientUnits="userSpaceOnUse">
+          <stop stopColor="#1E293B" />
+          <stop offset="1" stopColor="#0F172A" />
+        </linearGradient>
+      </defs>
+      <rect x="3" y="3" width="34" height="34" rx="9" fill={`url(#${uid}-tile)`} stroke="#38BDF8" strokeOpacity="0.45" strokeWidth="1.4" />
+      <path d="M15 7V33M25 7V33M7 15H33M7 25H33" stroke="#475569" strokeWidth="1.3" strokeLinecap="round" />
+      {/* Glowing Crimson X */}
+      <path d="M9.5 9.5L13 13M13 9.5L9.5 13" stroke="#FB7185" strokeWidth="2.4" strokeLinecap="round" />
+      <path d="M27 27L30.5 30.5M30.5 27L27 30.5" stroke="#FB7185" strokeWidth="2.4" strokeLinecap="round" />
+      {/* Glowing Cyan O */}
+      <circle cx="20" cy="20" r="3" stroke="#38BDF8" strokeWidth="2.3" />
+      <circle cx="29" cy="11.2" r="2.2" stroke="#38BDF8" strokeWidth="2" />
+    </svg>
+  );
+}
+
 export function CraftGameEmblem({ gameId, size = 28, className = '' }: CraftIconProps & { gameId: GameId }) {
   if (gameId === 'ludo') return <CraftLudoEmblem size={size} className={className} />;
   if (gameId === 'chess') return <CraftChessEmblem size={size} className={className} />;
   if (gameId === 'carrom') return <CraftCarromEmblem size={size} className={className} />;
-  return <CraftConnect4Emblem size={size} className={className} />;
+  if (gameId === 'connect4') return <CraftConnect4Emblem size={size} className={className} />;
+  if (gameId === 'checkers') return <CraftCheckersEmblem size={size} className={className} />;
+  return <CraftTicTacToeEmblem size={size} className={className} />;
 }
 
 export function CraftCoinEmblem({ size = 24, className = '' }: CraftIconProps) {

@@ -3,41 +3,95 @@ class SoundService {
   private masterGain: GainNode | null = null;
   private compressor: DynamicsCompressorNode | null = null;
   private soundEnabled = true;
-  private musicEnabled = false;
-  private musicNodes: {
-    oscs: OscillatorNode[];
-    filter: BiquadFilterNode;
-    gain: GainNode;
-  } | null = null;
+  private musicEnabled = true;
+  private musicGain: GainNode | null = null;
+  private musicLoopTimer: number | null = null;
+  private musicStepIndex = 0;
+  private isMusicPlaying = false;
   private unlockListenersAttached = false;
+  private visibilityListenerAttached = false;
   private unlockedByGesture = false;
 
   initAutoUnlock() {
-    if (typeof window === 'undefined' || this.unlockListenersAttached) return;
+    if (typeof window === 'undefined') return;
+
+    if (!this.visibilityListenerAttached && typeof document !== 'undefined') {
+      this.visibilityListenerAttached = true;
+      document.addEventListener('visibilitychange', () => {
+        if (document.hidden) {
+          this.stopGentleMusicLoop(true);
+        } else if (this.musicEnabled && this.soundEnabled && this.unlockedByGesture) {
+          this.startGentleMusicLoop();
+        }
+      });
+    }
+
+    if (this.unlockListenersAttached) return;
     this.unlockListenersAttached = true;
+
+    const detachGestureListeners = () => {
+      window.removeEventListener('pointerdown', handleGesture, true);
+      window.removeEventListener('touchstart', handleGesture, true);
+      window.removeEventListener('keydown', handleGesture, true);
+      window.removeEventListener('click', handleGesture, true);
+    };
 
     const handleGesture = () => {
       this.unlockedByGesture = true;
       const ctx = this.ensureContext();
       if (!ctx) return;
-      if (ctx.state === 'suspended') {
-        void ctx.resume().then(() => {
-          this.playSilentUnlockPulse(ctx);
-          if (this.musicEnabled && this.soundEnabled && !this.musicNodes) {
-            this.startAmbientPad();
-          }
-        }).catch(() => {});
-      } else {
+
+      const onRunning = () => {
         this.playSilentUnlockPulse(ctx);
+        if (this.musicEnabled && this.soundEnabled && !this.isMusicPlaying) {
+          this.startGentleMusicLoop();
+        }
+        detachGestureListeners();
+      };
+
+      if (ctx.state === 'suspended') {
+        void ctx
+          .resume()
+          .then(() => {
+            if (ctx.state === 'running') {
+              onRunning();
+            }
+          })
+          .catch(() => {});
+      } else if (ctx.state === 'running') {
+        onRunning();
       }
-      window.removeEventListener('pointerdown', handleGesture, true);
-      window.removeEventListener('touchstart', handleGesture, true);
-      window.removeEventListener('keydown', handleGesture, true);
     };
 
     window.addEventListener('pointerdown', handleGesture, { capture: true, passive: true });
     window.addEventListener('touchstart', handleGesture, { capture: true, passive: true });
     window.addEventListener('keydown', handleGesture, { capture: true, passive: true });
+    window.addEventListener('click', handleGesture, { capture: true, passive: true });
+
+    // Best-effort auto-start for standalone PWAs / environments that allow immediate playback
+    const existingCtx = this.ensureContext();
+    if (existingCtx) {
+      if (existingCtx.state === 'running') {
+        this.unlockedByGesture = true;
+        if (this.musicEnabled && this.soundEnabled && !this.isMusicPlaying) {
+          this.startGentleMusicLoop();
+        }
+        detachGestureListeners();
+      } else if (existingCtx.state === 'suspended') {
+        void existingCtx
+          .resume()
+          .then(() => {
+            if (existingCtx.state === 'running') {
+              this.unlockedByGesture = true;
+              if (this.musicEnabled && this.soundEnabled && !this.isMusicPlaying) {
+                this.startGentleMusicLoop();
+              }
+              detachGestureListeners();
+            }
+          })
+          .catch(() => {});
+      }
+    }
   }
 
   private playSilentUnlockPulse(ctx: AudioContext) {
@@ -64,24 +118,31 @@ class SoundService {
         );
       }
       if (!this.soundEnabled) {
-        this.stopAmbientPad();
-      } else if (this.musicEnabled && !this.musicNodes) {
-        this.startAmbientPad();
+        this.stopGentleMusicLoop(true);
+      } else if (this.musicEnabled && !this.isMusicPlaying) {
+        this.startGentleMusicLoop();
       }
     }
 
-    if (options.musicEnabled !== undefined && this.musicEnabled !== options.musicEnabled) {
+    if (options.musicEnabled !== undefined) {
+      const changed = this.musicEnabled !== options.musicEnabled;
       this.musicEnabled = options.musicEnabled;
       if (this.musicEnabled && this.soundEnabled) {
-        this.startAmbientPad();
-      } else {
-        this.stopAmbientPad();
+        if (!this.isMusicPlaying) {
+          this.startGentleMusicLoop();
+        }
+      } else if (changed || this.isMusicPlaying) {
+        this.stopGentleMusicLoop();
       }
     }
   }
 
   isSoundEnabled(): boolean {
     return this.soundEnabled;
+  }
+
+  isMusicEnabled(): boolean {
+    return this.musicEnabled;
   }
 
   private ensureContext(): AudioContext | null {
@@ -544,16 +605,102 @@ class SoundService {
     });
   }
 
-  private startAmbientPad() {
-    if (!this.soundEnabled || !this.unlockedByGesture) return;
+  private scheduleMusicStep() {
+    if (!this.isMusicPlaying || !this.musicEnabled || !this.soundEnabled) return;
+    if (typeof document !== 'undefined' && document.hidden) return;
+    const ctx = this.audioCtx;
+    const bus = this.musicGain;
+    if (!ctx || !bus || ctx.state !== 'running') return;
+
+    const now = ctx.currentTime + 0.03;
+    const step = this.musicStepIndex % 16;
+    this.musicStepIndex += 1;
+
+    // Gentle 4-bar tabletop lo-fi chord progression (Cmaj7 -> Am7 -> Fmaj7 -> G6)
+    const chords: readonly (readonly number[])[] = [
+      [130.81, 196.0, 246.94, 329.63], // Cmaj7
+      [110.0, 164.81, 220.0, 261.63],  // Am7
+      [87.31, 130.81, 174.61, 220.0],  // Fmaj7
+      [98.0, 146.83, 196.0, 246.94],   // G6
+    ];
+
+    if (step % 4 === 0) {
+      const chord = chords[Math.floor(step / 4) % chords.length];
+      chord.forEach((freq) => {
+        this.scheduleTone(ctx, bus, {
+          type: 'sine',
+          startTime: now,
+          duration: 3.1,
+          freqStart: freq,
+          gainPeak: 0.065,
+          attack: 0.45,
+          lowpassHz: 460,
+        });
+      });
+    }
+
+    // Soft mellow kalimba / electric-piano melody with natural breathing rests
+    const melodyHz: readonly (number | null)[] = [
+      329.63, // E4
+      392.0,  // G4
+      493.88, // B4
+      392.0,  // G4
+      523.25, // C5
+      440.0,  // A4
+      329.63, // E4
+      null,   // breath
+      440.0,  // A4
+      392.0,  // G4
+      349.23, // F4
+      329.63, // E4
+      293.66, // D4
+      329.63, // E4
+      392.0,  // G4
+      null,   // breath
+    ];
+
+    const noteFreq = melodyHz[step];
+    if (noteFreq) {
+      this.scheduleTone(ctx, bus, {
+        type: 'sine',
+        startTime: now,
+        duration: 1.45,
+        freqStart: noteFreq,
+        gainPeak: 0.14,
+        attack: 0.028,
+        lowpassHz: 980,
+      });
+      this.scheduleTone(ctx, bus, {
+        type: 'triangle',
+        startTime: now,
+        duration: 0.75,
+        freqStart: noteFreq * 2,
+        gainPeak: 0.018,
+        attack: 0.02,
+        lowpassHz: 1100,
+      });
+    }
+  }
+
+  private startGentleMusicLoop() {
+    if (!this.soundEnabled || !this.musicEnabled || this.isMusicPlaying) return;
+    if (typeof document !== 'undefined' && document.hidden) return;
+
     const ctx = this.ensureContext();
-    if (!ctx || !this.masterGain || this.musicNodes) return;
+    if (!ctx || !this.masterGain) return;
+
     if (ctx.state === 'suspended') {
       void ctx
         .resume()
         .then(() => {
-          if (this.musicEnabled && this.soundEnabled && !this.musicNodes) {
-            this.startAmbientPad();
+          if (
+            this.audioCtx === ctx &&
+            ctx.state === 'running' &&
+            this.musicEnabled &&
+            this.soundEnabled &&
+            !this.isMusicPlaying
+          ) {
+            this.startGentleMusicLoop();
           }
         })
         .catch(() => {});
@@ -561,53 +708,60 @@ class SoundService {
     }
     if (ctx.state !== 'running') return;
 
-    const filter = ctx.createBiquadFilter();
-    filter.type = 'lowpass';
-    filter.frequency.setValueAtTime(420, ctx.currentTime);
+    const bus = ctx.createGain();
+    bus.gain.setValueAtTime(0.0001, ctx.currentTime);
+    bus.gain.linearRampToValueAtTime(0.2, ctx.currentTime + 1.0);
+    bus.connect(this.masterGain);
 
-    const gain = ctx.createGain();
-    gain.gain.setValueAtTime(0.0001, ctx.currentTime);
-    gain.gain.linearRampToValueAtTime(0.024, ctx.currentTime + 1.2);
+    this.musicGain = bus;
+    this.isMusicPlaying = true;
+    this.musicStepIndex = 0;
 
-    filter.connect(gain);
-    gain.connect(this.masterGain);
-
-    // Warm soft tabletop Cmaj7 chord pad (C3, G3, B3, E4)
-    const freqs = [130.81, 196.0, 246.94, 329.63];
-    const oscs = freqs.map((freq) => {
-      const osc = ctx.createOscillator();
-      osc.type = 'sine';
-      osc.frequency.setValueAtTime(freq, ctx.currentTime);
-      osc.connect(filter);
-      osc.start();
-      return osc;
-    });
-
-    this.musicNodes = { oscs, filter, gain };
+    this.scheduleMusicStep();
+    this.musicLoopTimer = window.setInterval(() => {
+      this.scheduleMusicStep();
+    }, 800);
   }
 
-  private stopAmbientPad() {
-    if (!this.musicNodes) return;
-    const nodes = this.musicNodes;
-    this.musicNodes = null;
-    nodes.oscs.forEach((osc) => {
+  private stopGentleMusicLoop(immediate = false) {
+    this.isMusicPlaying = false;
+    if (this.musicLoopTimer !== null && typeof window !== 'undefined') {
+      window.clearInterval(this.musicLoopTimer);
+      this.musicLoopTimer = null;
+    }
+
+    const bus = this.musicGain;
+    this.musicGain = null;
+    if (!bus) return;
+
+    if (!immediate && this.audioCtx && this.audioCtx.state === 'running') {
       try {
-        osc.stop();
-        osc.disconnect();
+        const now = this.audioCtx.currentTime;
+        bus.gain.cancelScheduledValues(now);
+        bus.gain.setValueAtTime(Math.max(0.0001, bus.gain.value), now);
+        bus.gain.exponentialRampToValueAtTime(0.0001, now + 0.35);
+        window.setTimeout(() => {
+          try {
+            bus.disconnect();
+          } catch {
+            // Ignore disconnected node
+          }
+        }, 400);
+        return;
       } catch {
-        // Ignore already stopped oscillators
+        // Fall through to immediate disconnect
       }
-    });
+    }
+
     try {
-      nodes.filter.disconnect();
-      nodes.gain.disconnect();
+      bus.disconnect();
     } catch {
-      // Ignore already disconnected nodes
+      // Ignore already disconnected node
     }
   }
 
   dispose() {
-    this.stopAmbientPad();
+    this.stopGentleMusicLoop(true);
     if (this.audioCtx) {
       void this.audioCtx.close().catch(() => {});
       this.audioCtx = null;

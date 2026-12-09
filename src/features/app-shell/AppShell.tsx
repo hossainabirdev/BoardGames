@@ -3,9 +3,9 @@ import { Cloud, Crown, Moon, Sun } from 'lucide-react';
 import { Avatar } from '../../design-system/components/Avatar';
 import { CountryFlag } from '../../design-system/components/CountryFlag';
 import {
+  BrandGameLogo,
   CraftArenaEmblem,
   CraftCoinEmblem,
-  CraftCrownCrest,
   CraftFriendsEmblem,
   CraftHomeEmblem,
   CraftSettingsEmblem,
@@ -168,9 +168,9 @@ export function AppShell({
             onClick={() => onNavigate('home')}
             className="flex items-center gap-3 cursor-pointer text-left group"
           >
-            <CraftCrownCrest
-              size={38}
-              className="transition-transform group-hover:scale-105 drop-shadow-xs shrink-0"
+            <BrandGameLogo
+              size={40}
+              className="transition-transform group-hover:scale-105 shrink-0"
             />
             <div>
               <span className="block text-lg font-bold tracking-tight font-display leading-none">
@@ -328,7 +328,7 @@ export function AppShell({
             onClick={() => onNavigate('home')}
             className="flex items-center gap-1.5 text-[13px] font-bold font-display whitespace-nowrap shrink-0 cursor-pointer min-w-0"
           >
-            <CraftCrownCrest size={26} className="shrink-0" />
+            <BrandGameLogo size={28} className="shrink-0" />
             <span className="truncate">BoardGames</span>
           </button>
 

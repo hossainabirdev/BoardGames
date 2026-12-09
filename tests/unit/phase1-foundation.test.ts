@@ -18,16 +18,27 @@ describe('BoardGames Phase 1 Foundation Invariants', () => {
     await localRepository.resetAllLocalData();
   });
 
-  it('maintains the exact official game ordering: ludo, chess, carrom, connect4', () => {
-    expect(OFFICIAL_GAME_ORDER).toEqual(['ludo', 'chess', 'carrom', 'connect4']);
+  it('maintains the exact official game ordering: ludo, chess, carrom, connect4, checkers, tictactoe', () => {
+    expect(OFFICIAL_GAME_ORDER).toEqual([
+      'ludo',
+      'chess',
+      'carrom',
+      'connect4',
+      'checkers',
+      'tictactoe',
+    ]);
     expect(GAME_CATALOG.map((g) => g.id)).toEqual([
       'ludo',
       'chess',
       'carrom',
       'connect4',
+      'checkers',
+      'tictactoe',
     ]);
-    expect(GAME_CATALOG.map((g) => g.order)).toEqual([1, 2, 3, 4]);
+    expect(GAME_CATALOG.map((g) => g.order)).toEqual([1, 2, 3, 4, 5, 6]);
     expect(getGameById('carrom').order).toBe(3);
+    expect(getGameById('checkers').order).toBe(5);
+    expect(getGameById('tictactoe').order).toBe(6);
   });
 
   it('enforces explicit BOT identity labeling with human-like names ending in Bot', () => {

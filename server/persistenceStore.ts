@@ -1360,6 +1360,8 @@ class PersistenceStore {
             chess: emptyGameBreakdown(),
             carrom: emptyGameBreakdown(),
             connect4: emptyGameBreakdown(),
+            checkers: emptyGameBreakdown(),
+            tictactoe: emptyGameBreakdown(),
           },
         };
         statsByUser.set(uid, agg);
@@ -1495,7 +1497,15 @@ class PersistenceStore {
   async refreshDailyLeaderboardSnapshots(nowMs = Date.now()): Promise<number> {
     const db = await this.ensureLoaded();
     const windowInfo = getDailyNoonScheduleWindow(nowMs);
-    const categories: (GameId | 'all')[] = ['all', 'ludo', 'chess', 'carrom', 'connect4'];
+    const categories: (GameId | 'all')[] = [
+      'all',
+      'ludo',
+      'chess',
+      'carrom',
+      'connect4',
+      'checkers',
+      'tictactoe',
+    ];
     for (const cat of categories) {
       const { ranked } = this.computeRankedLeaderboardEntries(db, cat, null);
       db.leaderboardSnapshots[cat] = {

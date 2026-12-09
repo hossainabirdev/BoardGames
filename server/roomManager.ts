@@ -1,9 +1,11 @@
 import crypto from 'node:crypto';
 import type { Chess } from 'chess.js';
 import { chooseCarromShot } from '../src/ai/carrom/carromAi';
+import { chooseCheckersMove } from '../src/ai/checkers/checkersAi';
 import { chooseChessMove } from '../src/ai/chess/chessAi';
 import { chooseConnect4Column } from '../src/ai/connect4/connect4Ai';
 import { chooseLudoMove } from '../src/ai/ludo/ludoAi';
+import { chooseTicTacToeCell } from '../src/ai/tictactoe/tictactoeAi';
 import {
   applyCarromShot,
   createInitialCarromState,
@@ -11,6 +13,11 @@ import {
   type CarromGameState,
 } from '../src/engines/carrom/carromRules';
 import type { CarromFrameCoin } from '../src/engines/carrom/carromPhysics';
+import {
+  applyCheckersMove,
+  createInitialCheckersState,
+  type CheckersGameState,
+} from '../src/engines/checkers/checkersEngine';
 import {
   applyChessMove,
   createChessInstance,
@@ -29,6 +36,11 @@ import {
   type LudoFormat,
   type LudoGameState,
 } from '../src/engines/ludo/ludoEngine';
+import {
+  createInitialTicTacToeState,
+  placeTicTacToeMark,
+  type TicTacToeGameState,
+} from '../src/engines/tictactoe/tictactoeEngine';
 import { pickRandomBotIdentity } from '../src/shared/constants/bots';
 import { getGameById } from '../src/shared/constants/games';
 import type {
@@ -93,6 +105,8 @@ interface InternalRoom {
   carromState: CarromGameState | null;
   lastCarromFrames: CarromFrameCoin[][] | null;
   connect4State: Connect4GameState | null;
+  checkersState: CheckersGameState | null;
+  tictactoeState: TicTacToeGameState | null;
   rematchVotes: Set<string>;
   winnerSeatIndices: number[];
   createdAt: number;
@@ -499,6 +513,8 @@ export class MultiplayerRoomManager {
       carromState: null,
       lastCarromFrames: null,
       connect4State: null,
+      checkersState: null,
+      tictactoeState: null,
       rematchVotes: new Set<string>(),
       winnerSeatIndices: [],
       createdAt: now,
@@ -1048,6 +1064,43 @@ export class MultiplayerRoomManager {
           else if (room.connect4State.winner === 2) room.winnerSeatIndices = [1];
           else room.winnerSeatIndices = [];
         }
+      } else if (room.gameId === 'checkers' && room.checkersState) {
+        const expectedSeat = room.checkersState.currentTurn - 1;
+        if (expectedSeat !== seatIndex) {
+          return { error: { code: 'NOT_YOUR_TURN', message: 'Wait for your turn in Checkers.' } };
+        }
+        if (action.type !== 'checkers:move') {
+          return { error: { code: 'INVALID_ACTION', message: 'Action does not match Checkers.' } };
+        }
+        room.checkersState = applyCheckersMove(room.checkersState, {
+          fromRow: action.fromRow,
+          fromCol: action.fromCol,
+          toRow: action.toRow,
+          toCol: action.toCol,
+        });
+        if (room.checkersState.phase === 'finished') {
+          room.status = 'finished';
+          room.endedAt = Date.now();
+          if (room.checkersState.winner === 1) room.winnerSeatIndices = [0];
+          else if (room.checkersState.winner === 2) room.winnerSeatIndices = [1];
+          else room.winnerSeatIndices = [];
+        }
+      } else if (room.gameId === 'tictactoe' && room.tictactoeState) {
+        const expectedSeat = room.tictactoeState.currentTurn - 1;
+        if (expectedSeat !== seatIndex) {
+          return { error: { code: 'NOT_YOUR_TURN', message: 'Wait for your turn in Tic-Tac-Toe.' } };
+        }
+        if (action.type !== 'tictactoe:place') {
+          return { error: { code: 'INVALID_ACTION', message: 'Action does not match Tic-Tac-Toe.' } };
+        }
+        room.tictactoeState = placeTicTacToeMark(room.tictactoeState, action.cell);
+        if (room.tictactoeState.phase === 'finished') {
+          room.status = 'finished';
+          room.endedAt = Date.now();
+          if (room.tictactoeState.winner === 1) room.winnerSeatIndices = [0];
+          else if (room.tictactoeState.winner === 2) room.winnerSeatIndices = [1];
+          else room.winnerSeatIndices = [];
+        }
       } else {
         return { error: { code: 'UNSUPPORTED_ENGINE', message: 'Game state not initialized.' } };
       }
@@ -1086,8 +1139,13 @@ export class MultiplayerRoomManager {
       }
       return 950 + crypto.randomInt(0, 850);
     }
-    if (room.gameId === 'connect4') {
-      return 800 + crypto.randomInt(0, 1000);
+    if (room.gameId === 'connect4' || room.gameId === 'tictactoe') {
+      return 700 + crypto.randomInt(0, 900);
+    }
+    if (room.gameId === 'checkers') {
+      return room.checkersState?.mustContinueFrom
+        ? 450 + crypto.randomInt(0, 350)
+        : 900 + crypto.randomInt(0, 900);
     }
     return 1050 + crypto.randomInt(0, 1300);
   }
@@ -1179,6 +1237,37 @@ export class MultiplayerRoomManager {
         room.aiDifficulty,
       );
       this.executeSeatAction(room, seatIdx, { type: 'connect4:drop', col });
+      return;
+    }
+
+    if (room.gameId === 'checkers' && room.checkersState) {
+      const activeSeat = room.checkersState.currentTurn - 1;
+      if (activeSeat !== seatIdx) return;
+      const mv = chooseCheckersMove(
+        room.checkersState.board,
+        room.checkersState.currentTurn,
+        room.aiDifficulty,
+        room.checkersState.mustContinueFrom,
+      );
+      this.executeSeatAction(room, seatIdx, {
+        type: 'checkers:move',
+        fromRow: mv.fromRow,
+        fromCol: mv.fromCol,
+        toRow: mv.toRow,
+        toCol: mv.toCol,
+      });
+      return;
+    }
+
+    if (room.gameId === 'tictactoe' && room.tictactoeState) {
+      const activeSeat = room.tictactoeState.currentTurn - 1;
+      if (activeSeat !== seatIdx) return;
+      const cell = chooseTicTacToeCell(
+        room.tictactoeState.board,
+        room.tictactoeState.currentTurn,
+        room.aiDifficulty,
+      );
+      this.executeSeatAction(room, seatIdx, { type: 'tictactoe:place', cell });
     }
   }
 
@@ -1194,6 +1283,12 @@ export class MultiplayerRoomManager {
     }
     if (room.gameId === 'connect4' && room.connect4State && room.connect4State.phase === 'playing') {
       return room.connect4State.currentTurn - 1;
+    }
+    if (room.gameId === 'checkers' && room.checkersState && room.checkersState.phase === 'playing') {
+      return room.checkersState.currentTurn - 1;
+    }
+    if (room.gameId === 'tictactoe' && room.tictactoeState && room.tictactoeState.phase === 'playing') {
+      return room.tictactoeState.currentTurn - 1;
     }
     return null;
   }
@@ -1259,6 +1354,8 @@ export class MultiplayerRoomManager {
       carromState: null,
       lastCarromFrames: null,
       connect4State: null,
+      checkersState: null,
+      tictactoeState: null,
       rematchVotes: new Set<string>(),
       winnerSeatIndices: [],
       createdAt: now,
@@ -1338,7 +1435,7 @@ export class MultiplayerRoomManager {
       return;
     }
 
-    if (room.gameId === 'connect4') {
+    if (room.gameId === 'connect4' || room.gameId === 'checkers' || room.gameId === 'tictactoe') {
       const setups: [
         { name: string; isBot: boolean; aiDifficulty?: AiDifficulty },
         { name: string; isBot: boolean; aiDifficulty?: AiDifficulty },
@@ -1354,7 +1451,13 @@ export class MultiplayerRoomManager {
           aiDifficulty: room.seats[1].isBot ? room.aiDifficulty : undefined,
         },
       ];
-      room.connect4State = createInitialConnect4State(setups, now);
+      if (room.gameId === 'connect4') {
+        room.connect4State = createInitialConnect4State(setups, now);
+      } else if (room.gameId === 'checkers') {
+        room.checkersState = createInitialCheckersState(setups, now);
+      } else {
+        room.tictactoeState = createInitialTicTacToeState(setups, now);
+      }
     }
   }
 
@@ -1380,6 +1483,12 @@ export class MultiplayerRoomManager {
     }
     if (room.gameId === 'connect4' && room.connect4State) {
       return { gameId: 'connect4', state: room.connect4State };
+    }
+    if (room.gameId === 'checkers' && room.checkersState) {
+      return { gameId: 'checkers', state: room.checkersState };
+    }
+    if (room.gameId === 'tictactoe' && room.tictactoeState) {
+      return { gameId: 'tictactoe', state: room.tictactoeState };
     }
     return null;
   }

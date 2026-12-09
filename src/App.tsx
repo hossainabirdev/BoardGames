@@ -7,8 +7,10 @@ import { AchievementsScreen } from './features/achievements/AchievementsScreen';
 import { PostMatchInterstitialModal } from './features/ads/TimedAdModals';
 import { AppShell } from './features/app-shell/AppShell';
 import { OnboardingModal } from './features/app-shell/OnboardingModal';
+import { SplashScreen } from './features/app-shell/SplashScreen';
 import { AuthModal } from './features/auth/AuthModal';
 import { CarromGameScreen, type CarromMatchConfig } from './features/carrom/CarromGameScreen';
+import { CheckersGameScreen, type CheckersMatchConfig } from './features/checkers/CheckersGameScreen';
 import { ChessGameScreen, type ChessMatchConfig } from './features/chess/ChessGameScreen';
 import { Connect4GameScreen, type Connect4MatchConfig } from './features/connect4/Connect4GameScreen';
 import { DirectInvitePopup } from './features/friends/DirectInvitePopup';
@@ -24,6 +26,7 @@ import { OnlineGameArena } from './features/online/OnlineGameArena';
 import { OnlineHubScreen } from './features/online/OnlineHubScreen';
 import { ProfileScreen } from './features/profile/ProfileScreen';
 import { SettingsScreen } from './features/settings/SettingsScreen';
+import { TicTacToeGameScreen, type TicTacToeMatchConfig } from './features/tictactoe/TicTacToeGameScreen';
 import { WalletScreen } from './features/wallet/WalletScreen';
 import { localRepository, type RecordMatchInput } from './offline/repositories/localRepository';
 import {
@@ -56,10 +59,20 @@ type PendingMatchEntry =
   | { kind: 'chess'; config: ChessMatchConfig; launch: MatchLaunchPayload }
   | { kind: 'carrom'; config: CarromMatchConfig; launch: MatchLaunchPayload }
   | { kind: 'connect4'; config: Connect4MatchConfig; launch: MatchLaunchPayload }
+  | { kind: 'checkers'; config: CheckersMatchConfig; launch: MatchLaunchPayload }
+  | { kind: 'tictactoe'; config: TicTacToeMatchConfig; launch: MatchLaunchPayload }
   | { kind: 'online'; room: OnlineRoomSnapshot; launch: MatchLaunchPayload };
 
 export default function App() {
   const [loading, setLoading] = useState(true);
+  const [showBootSplash, setShowBootSplash] = useState(() => {
+    if (typeof window === 'undefined') return false;
+    try {
+      return window.sessionStorage.getItem('boardgames_splash_seen') !== '1';
+    } catch {
+      return false;
+    }
+  });
   const [loadError, setLoadError] = useState<string | null>(null);
 
   const [activeNav, setActiveNav] = useState<NavDestination>('home');
@@ -74,6 +87,8 @@ export default function App() {
   const [activeChessConfig, setActiveChessConfig] = useState<ChessMatchConfig | null>(null);
   const [activeCarromConfig, setActiveCarromConfig] = useState<CarromMatchConfig | null>(null);
   const [activeConnect4Config, setActiveConnect4Config] = useState<Connect4MatchConfig | null>(null);
+  const [activeCheckersConfig, setActiveCheckersConfig] = useState<CheckersMatchConfig | null>(null);
+  const [activeTicTacToeConfig, setActiveTicTacToeConfig] = useState<TicTacToeMatchConfig | null>(null);
   const [activeOnlineRoom, setActiveOnlineRoom] = useState<OnlineRoomSnapshot | null>(null);
 
   const [postMatchAdOpen, setPostMatchAdOpen] = useState(false);
@@ -100,7 +115,7 @@ export default function App() {
     lastCheckedAt: Date.now(),
   });
 
-  // Detect ?room=CODE invitation link and ?ref=CODE referral download link
+  // Detect ?room=CODE, ?ref=CODE, ?tab=, and ?game= deep-links / PWA shortcuts
   useEffect(() => {
     if (typeof window === 'undefined') return;
     const params = new URLSearchParams(window.location.search);
@@ -112,6 +127,28 @@ export default function App() {
     const refCode = params.get('ref')?.trim().toUpperCase();
     if (refCode && /^[A-Z0-9_]{4,32}$/.test(refCode)) {
       setPendingReferralCode(refCode);
+    }
+    const tabParam = params.get('tab')?.trim().toLowerCase();
+    if (
+      tabParam === 'online' ||
+      tabParam === 'friends' ||
+      tabParam === 'wallet' ||
+      tabParam === 'profile' ||
+      tabParam === 'settings' ||
+      tabParam === 'achievements'
+    ) {
+      setActiveNav(tabParam);
+    }
+    const gameParam = params.get('game')?.trim().toLowerCase();
+    if (
+      gameParam === 'ludo' ||
+      gameParam === 'chess' ||
+      gameParam === 'carrom' ||
+      gameParam === 'connect4' ||
+      gameParam === 'checkers' ||
+      gameParam === 'tictactoe'
+    ) {
+      setSelectedGameForMode(gameParam);
     }
   }, []);
 
@@ -379,6 +416,8 @@ export default function App() {
     setActiveChessConfig(null);
     setActiveCarromConfig(null);
     setActiveConnect4Config(null);
+    setActiveCheckersConfig(null);
+    setActiveTicTacToeConfig(null);
     setActiveOnlineRoom(null);
     matchCompletedInArenaRef.current = false;
     await socialAuthProvider.signOut();
@@ -529,6 +568,8 @@ export default function App() {
     setActiveChessConfig(null);
     setActiveCarromConfig(null);
     setActiveConnect4Config(null);
+    setActiveCheckersConfig(null);
+    setActiveTicTacToeConfig(null);
     setActiveNav('home');
 
     const isAdFree = Boolean(wallet?.adFreeUntil && wallet.adFreeUntil > Date.now());
@@ -577,9 +618,22 @@ export default function App() {
       else if (current.kind === 'chess') setActiveChessConfig(current.config);
       else if (current.kind === 'carrom') setActiveCarromConfig(current.config);
       else if (current.kind === 'connect4') setActiveConnect4Config(current.config);
+      else if (current.kind === 'checkers') setActiveCheckersConfig(current.config);
+      else if (current.kind === 'tictactoe') setActiveTicTacToeConfig(current.config);
       else if (current.kind === 'online') setActiveOnlineRoom(current.room);
       return null;
     });
+  }, []);
+
+  const dismissBootSplash = useCallback(() => {
+    setShowBootSplash(false);
+    if (typeof window !== 'undefined') {
+      try {
+        window.sessionStorage.setItem('boardgames_splash_seen', '1');
+      } catch {
+        // Ignore private mode storage failure
+      }
+    }
   }, []);
 
   if (loading) {
@@ -587,6 +641,15 @@ export default function App() {
       <div className="min-h-screen bg-[#f5f7fb] dark:bg-[#080e1a] flex items-center justify-center">
         <LoadingState message="Loading BoardGames workspace..." />
       </div>
+    );
+  }
+
+  if (showBootSplash) {
+    return (
+      <SplashScreen
+        reducedMotion={Boolean(settings?.reducedMotion)}
+        onDismiss={dismissBootSplash}
+      />
     );
   }
 
@@ -642,6 +705,8 @@ export default function App() {
     setActiveChessConfig(null);
     setActiveCarromConfig(null);
     setActiveConnect4Config(null);
+    setActiveCheckersConfig(null);
+    setActiveTicTacToeConfig(null);
     handleEnterOnlineRoom(res.data.room);
   };
 
@@ -752,6 +817,34 @@ export default function App() {
     );
   }
 
+  if (activeCheckersConfig) {
+    return (
+      <MotionConfig reducedMotion={settings.reducedMotion ? 'always' : 'user'}>
+        <CheckersGameScreen
+          config={activeCheckersConfig}
+          profile={profile}
+          onRecordMatch={handleRecordMatch}
+          onExit={handleExitArena}
+        />
+        {renderDirectInvitePopup()}
+      </MotionConfig>
+    );
+  }
+
+  if (activeTicTacToeConfig) {
+    return (
+      <MotionConfig reducedMotion={settings.reducedMotion ? 'always' : 'user'}>
+        <TicTacToeGameScreen
+          config={activeTicTacToeConfig}
+          profile={profile}
+          onRecordMatch={handleRecordMatch}
+          onExit={handleExitArena}
+        />
+        {renderDirectInvitePopup()}
+      </MotionConfig>
+    );
+  }
+
   return (
     <MotionConfig reducedMotion={settings.reducedMotion ? 'always' : 'user'}>
       <AppShell
@@ -760,6 +853,9 @@ export default function App() {
           soundService.playClick();
           if (dest === 'online') {
             setOnlineInitialTab('matchmaking');
+            setPreselectedOnlineGame(undefined);
+          } else if (dest === 'friends') {
+            setPreselectedOnlineGame(undefined);
           }
           setActiveNav(dest);
         }}
@@ -771,9 +867,6 @@ export default function App() {
           hapticService.tap();
           const nextMode = settings.themeMode === 'dark' ? 'light' : 'dark';
           void handleUpdateSettings({ themeMode: nextMode });
-          toastService.info(
-            nextMode === 'dark' ? 'Neon Dark Mode enabled' : 'Light Mode enabled',
-          );
         }}
         onOpenAuth={() => {
           soundService.playClick();
@@ -823,6 +916,9 @@ export default function App() {
                 onNavigate={(dest) => {
                   if (dest === 'online') {
                     setOnlineInitialTab('matchmaking');
+                    setPreselectedOnlineGame(undefined);
+                  } else if (dest === 'friends') {
+                    setPreselectedOnlineGame(undefined);
                   }
                   setActiveNav(dest);
                 }}
@@ -911,6 +1007,17 @@ export default function App() {
         profile={profile}
         onClose={() => setSelectedGameForMode(null)}
         onSelectGame={(nextId) => setSelectedGameForMode(nextId)}
+        onOpenOnlineHub={(targetGameId) => {
+          setSelectedGameForMode(null);
+          setPreselectedOnlineGame(targetGameId);
+          setOnlineInitialTab('matchmaking');
+          setActiveNav('online');
+        }}
+        onOpenFriendsHub={(targetGameId) => {
+          setSelectedGameForMode(null);
+          setPreselectedOnlineGame(targetGameId);
+          setActiveNav('friends');
+        }}
         onEnterRoom={(room) => {
           setSelectedGameForMode(null);
           handleEnterOnlineRoom(room);
@@ -918,11 +1025,6 @@ export default function App() {
         onOpenAuth={() => {
           setSelectedGameForMode(null);
           setAuthModalOpen(true);
-        }}
-        onOpenFriendsHub={(targetGameId) => {
-          setSelectedGameForMode(null);
-          setPreselectedOnlineGame(targetGameId);
-          setActiveNav('friends');
         }}
         onStartLudo={(cfg) => {
           setSelectedGameForMode(null);
@@ -999,6 +1101,46 @@ export default function App() {
                 cfg.mode === 'pass_and_play'
                   ? 'Player 2 (Gold)'
                   : (cfg.botOpponent?.displayName ?? 'Liam').replace(/\s+Bot$/i, ''),
+              opponentIsBot: cfg.mode === 'offline_ai',
+              aiDifficulty: cfg.mode === 'offline_ai' ? cfg.aiDifficulty : undefined,
+            },
+          });
+        }}
+        onStartCheckers={(cfg) => {
+          setSelectedGameForMode(null);
+          setPendingLaunch({
+            kind: 'checkers',
+            config: cfg,
+            launch: {
+              gameId: 'checkers',
+              modeLabel: cfg.mode === 'pass_and_play' ? 'Pass & Play' : 'vs AI',
+              formatLabel: '8×8 Draughts',
+              playerName: profile.displayName,
+              playerCountryCode: profile.countryCode,
+              opponentName:
+                cfg.mode === 'pass_and_play'
+                  ? 'Player 2 (Obsidian)'
+                  : (cfg.botOpponent?.displayName ?? 'Sofia').replace(/\s+Bot$/i, ''),
+              opponentIsBot: cfg.mode === 'offline_ai',
+              aiDifficulty: cfg.mode === 'offline_ai' ? cfg.aiDifficulty : undefined,
+            },
+          });
+        }}
+        onStartTicTacToe={(cfg) => {
+          setSelectedGameForMode(null);
+          setPendingLaunch({
+            kind: 'tictactoe',
+            config: cfg,
+            launch: {
+              gameId: 'tictactoe',
+              modeLabel: cfg.mode === 'pass_and_play' ? 'Pass & Play' : 'vs AI',
+              formatLabel: '3×3 Grid',
+              playerName: profile.displayName,
+              playerCountryCode: profile.countryCode,
+              opponentName:
+                cfg.mode === 'pass_and_play'
+                  ? 'Player 2 (O)'
+                  : (cfg.botOpponent?.displayName ?? 'Noah').replace(/\s+Bot$/i, ''),
               opponentIsBot: cfg.mode === 'offline_ai',
               aiDifficulty: cfg.mode === 'offline_ai' ? cfg.aiDifficulty : undefined,
             },

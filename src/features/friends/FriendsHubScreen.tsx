@@ -580,8 +580,8 @@ export function FriendsHubScreen({
         </div>
       )}
 
-      {/* Sleek Compact 4-Board Switcher */}
-      <section className="grid grid-cols-2 lg:grid-cols-4 gap-2.5">
+      {/* Sleek Compact 6-Board Switcher */}
+      <section className="grid grid-cols-2 lg:grid-cols-3 gap-2.5">
         {GAME_CATALOG.map((game) => {
           const theme = GAME_VISUAL_THEMES[game.id];
           const isSelected = selectedGame === game.id;

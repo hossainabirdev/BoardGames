@@ -42,11 +42,19 @@ export interface DurableObjectNamespace {
   get(id: DurableObjectId): DurableObjectStub;
 }
 
+export interface HibernatedWebSocket extends WebSocket {
+  serializeAttachment(value: unknown): void;
+  deserializeAttachment(): unknown;
+}
+
 export interface DurableObjectStorage {
   get<T = unknown>(key: string): Promise<T | undefined>;
   put<T = unknown>(key: string, value: T): Promise<void>;
   delete(key: string): Promise<boolean>;
   list<T = unknown>(options?: { prefix?: string }): Promise<Map<string, T>>;
+  setAlarm(scheduledTime: number | Date): Promise<void>;
+  deleteAlarm(): Promise<void>;
+  getAlarm(): Promise<number | null>;
 }
 
 export interface DurableObjectState {
@@ -54,11 +62,17 @@ export interface DurableObjectState {
   storage: DurableObjectStorage;
   waitUntil(promise: Promise<unknown>): void;
   blockConcurrencyWhile<T>(callback: () => Promise<T>): Promise<T>;
+  acceptWebSocket(ws: WebSocket, tags?: string[]): void;
+  getWebSockets(tag?: string): HibernatedWebSocket[];
 }
 
 export declare abstract class DurableObject<Env = unknown> {
   constructor(state: DurableObjectState, env: Env);
   fetch(request: Request): Promise<Response>;
+  webSocketMessage?(ws: HibernatedWebSocket, message: string | ArrayBuffer): Promise<void> | void;
+  webSocketClose?(ws: HibernatedWebSocket, code: number, reason: string, wasClean: boolean): Promise<void> | void;
+  webSocketError?(ws: HibernatedWebSocket, error: unknown): Promise<void> | void;
+  alarm?(): Promise<void> | void;
 }
 
 export interface ExecutionContext {
@@ -73,7 +87,7 @@ export interface ScheduledEvent {
 
 export interface WebSocketPair {
   0: WebSocket;
-  1: WebSocket;
+  1: HibernatedWebSocket;
 }
 
 export declare const WebSocketPair: {

@@ -14,6 +14,7 @@ import {
   Gamepad2,
   Gem,
   Grid2X2,
+  Grid3X3,
   KeyRound,
   Layers,
   Lock,
@@ -273,6 +274,74 @@ const UNIQUE_BADGE_MAP: Record<string, BadgeVisualSpec> = {
     iconColorClass: 'text-emerald-600 dark:text-emerald-300',
     motionMode: 'float',
   },
+
+  // 5. CHECKERS
+  checkers_beginner: {
+    icon: Disc,
+    gradientClass: 'from-emerald-400/30 via-teal-500/25 to-amber-400/25',
+    glowClass: 'bg-emerald-400/35',
+    ringClass: 'border-emerald-400/75',
+    iconColorClass: 'text-emerald-600 dark:text-emerald-300',
+    motionMode: 'float',
+  },
+  checkers_expert: {
+    icon: Swords,
+    gradientClass: 'from-rose-500/30 via-emerald-500/25 to-amber-400/25',
+    glowClass: 'bg-rose-400/35',
+    ringClass: 'border-rose-400/75',
+    iconColorClass: 'text-rose-600 dark:text-rose-300',
+    motionMode: 'tilt',
+  },
+  checkers_king_maker: {
+    icon: Crown,
+    gradientClass: 'from-amber-400/30 via-rose-500/25 to-yellow-400/30',
+    glowClass: 'bg-amber-400/40',
+    ringClass: 'border-amber-500/80',
+    iconColorClass: 'text-amber-600 dark:text-amber-300',
+    motionMode: 'pulse',
+  },
+  checkers_champion: {
+    icon: Trophy,
+    gradientClass: 'from-emerald-500/35 via-teal-500/25 to-amber-400/30',
+    glowClass: 'bg-emerald-400/45',
+    ringClass: 'border-emerald-500/85',
+    iconColorClass: 'text-emerald-600 dark:text-emerald-300',
+    motionMode: 'float',
+  },
+
+  // 6. TIC-TAC-TOE
+  tictactoe_beginner: {
+    icon: Grid3X3,
+    gradientClass: 'from-fuchsia-400/30 via-purple-500/25 to-cyan-400/25',
+    glowClass: 'bg-fuchsia-400/35',
+    ringClass: 'border-fuchsia-400/75',
+    iconColorClass: 'text-fuchsia-600 dark:text-fuchsia-300',
+    motionMode: 'float',
+  },
+  tictactoe_strategist: {
+    icon: Target,
+    gradientClass: 'from-cyan-500/30 via-fuchsia-500/25 to-indigo-500/25',
+    glowClass: 'bg-cyan-400/40',
+    ringClass: 'border-cyan-400/75',
+    iconColorClass: 'text-cyan-600 dark:text-cyan-300',
+    motionMode: 'tilt',
+  },
+  tictactoe_master: {
+    icon: Zap,
+    gradientClass: 'from-purple-500/30 via-fuchsia-500/25 to-rose-400/25',
+    glowClass: 'bg-purple-400/40',
+    ringClass: 'border-purple-500/80',
+    iconColorClass: 'text-purple-600 dark:text-purple-300',
+    motionMode: 'pulse',
+  },
+  tictactoe_arena_champion: {
+    icon: Sparkles,
+    gradientClass: 'from-cyan-500/35 via-purple-500/25 to-fuchsia-500/30',
+    glowClass: 'bg-cyan-400/45',
+    ringClass: 'border-fuchsia-500/85',
+    iconColorClass: 'text-fuchsia-600 dark:text-fuchsia-300',
+    motionMode: 'spin-slow',
+  },
 };
 
 function getBadgeVisualSpec(
@@ -283,7 +352,16 @@ function getBadgeVisualSpec(
   if (mapped) return mapped;
 
   return {
-    icon: gameId === 'ludo' ? Dice5 : gameId === 'chess' ? Swords : Award,
+    icon:
+      gameId === 'ludo'
+        ? Dice5
+        : gameId === 'chess'
+          ? Swords
+          : gameId === 'checkers'
+            ? Crown
+            : gameId === 'tictactoe'
+              ? Grid3X3
+              : Award,
     gradientClass: 'from-amber-400/25 via-yellow-500/20 to-blue-500/20',
     glowClass: 'bg-amber-400/30',
     ringClass: 'border-amber-400/65',

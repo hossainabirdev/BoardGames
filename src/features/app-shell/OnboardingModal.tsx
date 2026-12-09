@@ -8,6 +8,7 @@ import {
   type AvatarCategory,
 } from '../../design-system/components/Avatar';
 import { CountryFlag } from '../../design-system/components/CountryFlag';
+import { BrandGameLogo } from '../../design-system/components/GameCraftIcons';
 import { COUNTRY_OPTIONS } from '../../shared/constants/economy';
 import type { AvatarKey, PlayerProfile } from '../../shared/types/domain';
 
@@ -71,6 +72,7 @@ export function OnboardingModal({
     >
       <div className="space-y-4">
         <div className="flex items-center gap-3.5 p-3.5 rounded-2xl bg-slate-100/90 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700/70">
+          <BrandGameLogo size={42} className="shrink-0" />
           <Avatar avatarKey={avatarKey} size="lg" />
           <div className="min-w-0 flex-1">
             <div className="flex items-center gap-2">

@@ -51,10 +51,12 @@ import type {
   OnlineRoomSnapshot,
 } from '../../shared/types/multiplayer';
 import { CarromBoardCanvas } from '../carrom/CarromBoardCanvas';
+import { CheckersBoard } from '../checkers/CheckersBoard';
 import { ChessBoard } from '../chess/ChessBoard';
 import { Connect4Board } from '../connect4/Connect4Board';
 import { LudoBoard } from '../ludo/LudoBoard';
 import { LudoDice } from '../ludo/LudoDice';
+import { TicTacToeBoard } from '../tictactoe/TicTacToeBoard';
 
 interface OnlineGameArenaProps {
   initialRoom: OnlineRoomSnapshot;
@@ -489,6 +491,19 @@ export function OnlineGameArena({
           void dispatchAction({ type: 'connect4:drop', col });
         }
       } else if (
+        env.gameId === 'tictactoe' &&
+        e.key >= '1' &&
+        e.key <= '9' &&
+        env.state.currentTurn - 1 === seatIdx
+      ) {
+        const cell = Number(e.key) - 1;
+        if (env.state.board[cell] === 0) {
+          e.preventDefault();
+          soundService.playTokenMove();
+          hapticService.move();
+          void dispatchAction({ type: 'tictactoe:place', cell });
+        }
+      } else if (
         env.gameId === 'ludo' &&
         (e.key === ' ' || e.key === 'Enter') &&
         env.state.currentTurnIndex === seatIdx &&
@@ -888,6 +903,12 @@ export function OnlineGameArena({
             } else if (envelope?.gameId === 'connect4') {
               isActive = !isFinished && envelope.state.currentTurn - 1 === seat.seatIndex;
               accentHex = seat.seatIndex === 0 ? '#e11d48' : '#f59e0b';
+            } else if (envelope?.gameId === 'checkers') {
+              isActive = !isFinished && envelope.state.currentTurn - 1 === seat.seatIndex;
+              accentHex = seat.seatIndex === 0 ? '#e11d48' : '#334155';
+            } else if (envelope?.gameId === 'tictactoe') {
+              isActive = !isFinished && envelope.state.currentTurn - 1 === seat.seatIndex;
+              accentHex = seat.seatIndex === 0 ? '#e11d48' : '#0ea5e9';
             }
 
             const isSelf = seat.userId === myUserId;
@@ -1187,6 +1208,74 @@ export function OnlineGameArena({
                   soundService.playDiscDrop();
                   hapticService.move();
                   void dispatchAction({ type: 'connect4:drop', col });
+                }}
+              />
+            </div>
+          );
+        })()}
+
+        {envelope?.gameId === 'checkers' && (() => {
+          const st = envelope.state;
+          const isMyTurn =
+            !isFinished && st.currentTurn - 1 === mySeatIdx && !submitting;
+          const lastMove =
+            st.moveHistory.length > 0
+              ? st.moveHistory[st.moveHistory.length - 1]
+              : null;
+
+          return (
+            <div className="w-full max-w-[min(94vw,520px)] flex flex-col items-center gap-3">
+              <p className="text-xs font-semibold text-slate-700 dark:text-slate-200 text-center">
+                {st.lastActionSummary}
+              </p>
+              <CheckersBoard
+                board={st.board}
+                currentTurn={st.currentTurn}
+                mustContinueFrom={st.mustContinueFrom}
+                lastMove={lastMove}
+                interactive={isMyTurn}
+                flipped={mySeatIdx === 1}
+                onMove={(move) => {
+                  const isCapture = Math.abs(move.toRow - move.fromRow) === 2;
+                  soundService.playChessMove(isCapture);
+                  hapticService.move();
+                  void dispatchAction({
+                    type: 'checkers:move',
+                    fromRow: move.fromRow,
+                    fromCol: move.fromCol,
+                    toRow: move.toRow,
+                    toCol: move.toCol,
+                  });
+                }}
+              />
+            </div>
+          );
+        })()}
+
+        {envelope?.gameId === 'tictactoe' && (() => {
+          const st = envelope.state;
+          const isMyTurn =
+            !isFinished && st.currentTurn - 1 === mySeatIdx && !submitting;
+          const lastMove =
+            st.moveHistory.length > 0
+              ? st.moveHistory[st.moveHistory.length - 1]
+              : null;
+
+          return (
+            <div className="w-full max-w-[min(94vw,420px)] flex flex-col items-center gap-3">
+              <p className="text-xs font-semibold text-slate-700 dark:text-slate-200 text-center">
+                {st.lastActionSummary}
+              </p>
+              <TicTacToeBoard
+                board={st.board}
+                currentTurn={st.currentTurn}
+                winningCells={st.winningCells}
+                lastMove={lastMove}
+                interactive={isMyTurn}
+                onPlaceMark={(cell) => {
+                  soundService.playTokenMove();
+                  hapticService.move();
+                  void dispatchAction({ type: 'tictactoe:place', cell });
                 }}
               />
             </div>

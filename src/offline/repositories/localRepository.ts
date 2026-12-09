@@ -227,7 +227,19 @@ class LocalRepository implements ILocalRepository {
 
   async getOrCreateSettings(): Promise<UserSettings> {
     const existing = await indexedDbClient.get<UserSettings>('kv', SETTINGS_KEY);
-    if (existing) return existing;
+    if (existing) {
+      if ((existing.musicDefaultVersion ?? 0) < 2) {
+        const migrated: UserSettings = {
+          ...existing,
+          musicEnabled: true,
+          musicDefaultVersion: 2,
+          updatedAt: Date.now(),
+        };
+        await indexedDbClient.put('kv', migrated, SETTINGS_KEY);
+        return migrated;
+      }
+      return existing;
+    }
 
     const prefersReducedMotion =
       typeof window !== 'undefined' &&
@@ -236,7 +248,8 @@ class LocalRepository implements ILocalRepository {
 
     const defaults: UserSettings = {
       soundEnabled: true,
-      musicEnabled: false,
+      musicEnabled: true,
+      musicDefaultVersion: 2,
       vibrationEnabled: true,
       animationIntensity: prefersReducedMotion ? 'minimal' : 'standard',
       reducedMotion: prefersReducedMotion,
@@ -383,6 +396,12 @@ class LocalRepository implements ILocalRepository {
     const connect4Wins = allStats
       .filter((s) => s.gameId === 'connect4')
       .reduce((sum, s) => sum + s.wins, 0);
+    const checkersWins = allStats
+      .filter((s) => s.gameId === 'checkers')
+      .reduce((sum, s) => sum + s.wins, 0);
+    const tictactoeWins = allStats
+      .filter((s) => s.gameId === 'tictactoe')
+      .reduce((sum, s) => sum + s.wins, 0);
 
     const currentStates = await this.getAchievementsState();
     const stateMap = new Map(currentStates.map((s) => [s.achievementId, { ...s }]));
@@ -424,6 +443,12 @@ class LocalRepository implements ILocalRepository {
       .reduce((sum, s) => sum + s.wins, 0);
     const humanOnlineConnect4Wins = allStats
       .filter((s) => s.gameId === 'connect4' && s.opponentCategory === 'human_online')
+      .reduce((sum, s) => sum + s.wins, 0);
+    const humanOnlineCheckersWins = allStats
+      .filter((s) => s.gameId === 'checkers' && s.opponentCategory === 'human_online')
+      .reduce((sum, s) => sum + s.wins, 0);
+    const humanOnlineTicTacToeWins = allStats
+      .filter((s) => s.gameId === 'tictactoe' && s.opponentCategory === 'human_online')
       .reduce((sum, s) => sum + s.wins, 0);
 
     await applyProgress('general_first_victory', totalWins >= 1 ? 1 : 0);
@@ -484,6 +509,30 @@ class LocalRepository implements ILocalRepository {
         (input.aiDifficulty === 'hard' || input.aiDifficulty === 'expert')
       ) {
         await applyProgress('connect4_expert', 1);
+      }
+    }
+
+    if (input.gameId === 'checkers') {
+      await applyProgress('checkers_beginner', checkersWins >= 1 ? 1 : 0);
+      await applyProgress('checkers_king_maker', checkersWins);
+      await applyProgress('checkers_champion', humanOnlineCheckersWins);
+      if (
+        isWin &&
+        (input.aiDifficulty === 'hard' || input.aiDifficulty === 'expert')
+      ) {
+        await applyProgress('checkers_expert', 1);
+      }
+    }
+
+    if (input.gameId === 'tictactoe') {
+      await applyProgress('tictactoe_beginner', tictactoeWins >= 1 ? 1 : 0);
+      await applyProgress('tictactoe_master', tictactoeWins);
+      await applyProgress('tictactoe_arena_champion', humanOnlineTicTacToeWins);
+      if (
+        (isWin && (input.aiDifficulty === 'hard' || input.aiDifficulty === 'expert')) ||
+        isHumanOnlineWin
+      ) {
+        await applyProgress('tictactoe_strategist', 1);
       }
     }
 

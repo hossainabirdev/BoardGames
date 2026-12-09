@@ -1,0 +1,449 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { ArrowLeft, Pause, RotateCcw, Undo2 } from 'lucide-react';
+import { chooseTicTacToeCell } from '../../ai/tictactoe/tictactoeAi';
+import { GamePauseModal } from '../../design-system/components/GamePauseModal';
+import { MatchChatBox } from '../../design-system/components/MatchChatBox';
+import { MatchPlayersBar } from '../../design-system/components/MatchPlayersBar';
+import { MatchResultOverlay } from '../../design-system/components/MatchResultOverlay';
+import {
+  createInitialTicTacToeState,
+  placeTicTacToeMark,
+  undoTicTacToeMoves,
+  type TicTacToeGameState,
+  type TicTacToePlayerSetup,
+} from '../../engines/tictactoe/tictactoeEngine';
+import type {
+  RecordMatchInput,
+  RecordMatchResult,
+} from '../../offline/repositories/localRepository';
+import { soundService } from '../../services/audio/soundService';
+import { hapticService } from '../../services/haptics/hapticService';
+import { pickRandomBotIdentity } from '../../shared/constants/bots';
+import { getAiBotWinReward } from '../../shared/constants/economy';
+import type {
+  AiDifficulty,
+  BotIdentity,
+  PlayerProfile,
+} from '../../shared/types/domain';
+import { TicTacToeBoard } from './TicTacToeBoard';
+
+export interface TicTacToeMatchConfig {
+  mode: 'offline_ai' | 'pass_and_play';
+  aiDifficulty: AiDifficulty;
+  botOpponent?: BotIdentity;
+}
+
+interface TicTacToeGameScreenProps {
+  config: TicTacToeMatchConfig;
+  profile: PlayerProfile;
+  onRecordMatch: (input: RecordMatchInput) => Promise<RecordMatchResult>;
+  onExit: () => void;
+}
+
+function buildPlayersSetup(
+  config: TicTacToeMatchConfig,
+  humanName: string,
+): [TicTacToePlayerSetup, TicTacToePlayerSetup] {
+  if (config.mode === 'offline_ai') {
+    const bot = config.botOpponent ?? pickRandomBotIdentity();
+    return [
+      { name: humanName, isBot: false },
+      {
+        name: bot.displayName,
+        isBot: true,
+        botIdentity: bot,
+        aiDifficulty: config.aiDifficulty,
+      },
+    ];
+  }
+
+  return [
+    { name: humanName, isBot: false },
+    { name: 'Player 2', isBot: false },
+  ];
+}
+
+export function TicTacToeGameScreen({
+  config,
+  profile,
+  onRecordMatch,
+  onExit,
+}: TicTacToeGameScreenProps) {
+  const [gameState, setGameState] = useState<TicTacToeGameState>(() =>
+    createInitialTicTacToeState(buildPlayersSetup(config, profile.displayName)),
+  );
+  const [aiThinking, setAiThinking] = useState(false);
+  const [isPaused, setIsPaused] = useState(false);
+  const [resultDismissed, setResultDismissed] = useState(false);
+  const [newlyUnlockedIds, setNewlyUnlockedIds] = useState<string[]>([]);
+  const recordedRef = useRef(false);
+
+  const activePlayer = gameState.players[gameState.currentTurn - 1];
+  const isHumanTurn =
+    gameState.phase === 'playing' &&
+    !isPaused &&
+    !activePlayer.isBot &&
+    !aiThinking;
+
+  const executePlace = useCallback((cell: number) => {
+    setGameState((prev) => {
+      if (prev.phase !== 'playing') return prev;
+      const next = placeTicTacToeMark(prev, cell);
+      soundService.playTokenMove();
+      hapticService.move();
+      return next;
+    });
+  }, []);
+
+  // AI Turn Execution
+  useEffect(() => {
+    if (gameState.phase !== 'playing' || !activePlayer.isBot || isPaused) return;
+
+    setAiThinking(true);
+    const timer = window.setTimeout(() => {
+      try {
+        const cell = chooseTicTacToeCell(
+          gameState.board,
+          activePlayer.mark,
+          activePlayer.aiDifficulty ?? config.aiDifficulty,
+        );
+        executePlace(cell);
+      } finally {
+        setAiThinking(false);
+      }
+    }, 320);
+
+    return () => {
+      window.clearTimeout(timer);
+      setAiThinking(false);
+    };
+  }, [
+    activePlayer.aiDifficulty,
+    activePlayer.isBot,
+    activePlayer.mark,
+    config.aiDifficulty,
+    executePlace,
+    gameState.board,
+    gameState.phase,
+    isPaused,
+  ]);
+
+  // Persist Match Completion Once
+  useEffect(() => {
+    if (gameState.phase !== 'finished' || recordedRef.current) return;
+    recordedRef.current = true;
+
+    const outcome: 'win' | 'loss' | 'draw' =
+      gameState.winner === 1 ? 'win' : gameState.winner === 2 ? 'loss' : 'draw';
+
+    if (outcome === 'draw') {
+      soundService.playDraw();
+    } else if (outcome === 'win' || config.mode === 'pass_and_play') {
+      soundService.playVictory();
+      hapticService.success();
+    } else {
+      soundService.playDefeat();
+      hapticService.tap();
+    }
+
+    const durationSeconds = Math.max(
+      1,
+      Math.round((Date.now() - gameState.startedAt) / 1000),
+    );
+
+    void onRecordMatch({
+      gameId: 'tictactoe',
+      mode: config.mode,
+      matchFormat: 'standard',
+      opponentName: gameState.players[1].name,
+      opponentIsBot: gameState.players[1].isBot,
+      aiDifficulty:
+        config.mode === 'offline_ai' ? config.aiDifficulty : undefined,
+      outcome,
+      durationSeconds,
+    }).then((res) => {
+      setNewlyUnlockedIds(res.newlyUnlockedAchievementIds);
+    });
+  }, [
+    config.aiDifficulty,
+    config.mode,
+    gameState.phase,
+    gameState.players,
+    gameState.startedAt,
+    gameState.winner,
+    onRecordMatch,
+  ]);
+
+  const handleUndo = () => {
+    if (
+      aiThinking ||
+      gameState.phase !== 'playing' ||
+      gameState.moveHistory.length === 0
+    ) {
+      return;
+    }
+    soundService.playClick();
+    const plies = config.mode === 'offline_ai' ? 2 : 1;
+    setGameState((prev) => undoTicTacToeMoves(prev, plies));
+  };
+
+  const handleRematch = () => {
+    soundService.playClick();
+    recordedRef.current = false;
+    setIsPaused(false);
+    setResultDismissed(false);
+    setNewlyUnlockedIds([]);
+    setGameState(
+      createInitialTicTacToeState(
+        buildPlayersSetup(config, profile.displayName),
+      ),
+    );
+  };
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (
+        target &&
+        (target.tagName === 'INPUT' ||
+          target.tagName === 'TEXTAREA' ||
+          target.tagName === 'SELECT' ||
+          target.isContentEditable)
+      ) {
+        return;
+      }
+
+      if (e.key === 'Escape' && gameState.phase !== 'finished') {
+        e.preventDefault();
+        soundService.playClick();
+        setIsPaused((prev) => !prev);
+        return;
+      }
+
+      if (!isHumanTurn || e.ctrlKey || e.metaKey || e.altKey) return;
+      if (e.key >= '1' && e.key <= '9') {
+        const cell = Number(e.key) - 1;
+        if (gameState.board[cell] === 0) {
+          e.preventDefault();
+          executePlace(cell);
+        }
+      }
+    };
+
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [executePlace, gameState.board, gameState.phase, isHumanTurn]);
+
+  const xCount = gameState.moveHistory.filter((m) => m.player === 1).length;
+  const oCount = gameState.moveHistory.filter((m) => m.player === 2).length;
+  const lastMove =
+    gameState.moveHistory.length > 0
+      ? gameState.moveHistory[gameState.moveHistory.length - 1]
+      : null;
+
+  return (
+    <div className="fixed inset-0 z-50 h-[100dvh] w-full flex flex-col bg-[#f5f7fb] dark:bg-[#050814] text-slate-900 dark:text-slate-100 overflow-hidden pt-safe pb-safe">
+      {/* Compact Header */}
+      <header className="h-12 shrink-0 px-3 sm:px-6 border-b border-slate-200/80 dark:border-cyan-400/15 bg-white/95 dark:bg-[#080d1c]/95 backdrop-blur-md flex items-center justify-between gap-2">
+        <button
+          type="button"
+          onClick={onExit}
+          className="min-h-[40px] px-2.5 -ml-1 inline-flex items-center gap-1.5 rounded-xl text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer whitespace-nowrap shrink-0"
+        >
+          <ArrowLeft size={16} />
+          <span>Exit</span>
+        </button>
+
+        <div className="text-center min-w-0">
+          <p className="text-sm font-bold truncate">
+            Tic-Tac-Toe ·{' '}
+            {config.mode === 'offline_ai'
+              ? `vs AI (${config.aiDifficulty})`
+              : '2P Local'}
+          </p>
+          <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
+            {aiThinking
+              ? `${activePlayer.name.replace(/\s+Bot$/i, '')} thinking...`
+              : `${activePlayer.name.replace(/\s+Bot$/i, '')}'s turn`}
+          </p>
+        </div>
+
+        <div className="flex items-center gap-1 shrink-0">
+          <button
+            type="button"
+            onClick={handleUndo}
+            disabled={
+              aiThinking ||
+              isPaused ||
+              gameState.phase !== 'playing' ||
+              gameState.moveHistory.length === 0
+            }
+            aria-label="Undo last move"
+            className="min-h-[40px] min-w-[40px] inline-flex items-center justify-center rounded-xl text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-35 cursor-pointer"
+          >
+            <Undo2 size={16} />
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              soundService.playClick();
+              setIsPaused(true);
+            }}
+            disabled={gameState.phase === 'finished'}
+            aria-label="Pause Tic-Tac-Toe match"
+            className="min-h-[40px] min-w-[40px] inline-flex items-center justify-center rounded-xl text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-35 cursor-pointer"
+          >
+            <Pause size={16} />
+          </button>
+          <button
+            type="button"
+            onClick={handleRematch}
+            aria-label="Restart Tic-Tac-Toe match"
+            className="min-h-[40px] min-w-[40px] inline-flex items-center justify-center rounded-xl text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+          >
+            <RotateCcw size={16} />
+          </button>
+        </div>
+      </header>
+
+      {/* Player Nameplates */}
+      <div className="shrink-0 py-2 bg-white/70 dark:bg-[#080d1c]/75 border-b border-slate-200/70 dark:border-cyan-400/15">
+        <MatchPlayersBar
+          players={gameState.players.map((p) => {
+            const isActive =
+              gameState.phase === 'playing' && gameState.currentTurn === p.mark;
+            const count = p.mark === 1 ? xCount : oCount;
+            const symbol = p.mark === 1 ? 'X' : 'O';
+            return {
+              id: p.seatIndex,
+              name: p.name,
+              avatarKey:
+                p.botIdentity?.avatarKey ??
+                (p.seatIndex === 0 ? profile.avatarKey : 'golden_queen'),
+              countryCode:
+                p.seatIndex === 0 && !p.isBot ? profile.countryCode : undefined,
+              isBot: p.isBot,
+              isActiveTurn: isActive,
+              accentHex: p.mark === 1 ? '#e11d48' : '#0ea5e9',
+              subtitle: `${symbol} · ${count} mark${count === 1 ? '' : 's'} · ${
+                isActive ? 'Turn' : 'Wait'
+              }`,
+            };
+          })}
+        />
+      </div>
+
+      {/* Centered 3x3 Board */}
+      <div className="flex-1 min-h-0 flex items-center justify-center px-4 py-2">
+        <div className="w-[min(88vw,56dvh)] sm:w-[min(78vw,58dvh)] max-w-[420px]">
+          <TicTacToeBoard
+            board={gameState.board}
+            currentTurn={gameState.currentTurn}
+            winningCells={gameState.winningCells}
+            lastMove={lastMove}
+            interactive={isHumanTurn}
+            onPlaceMark={executePlace}
+          />
+        </div>
+      </div>
+
+      {/* Bottom Status Bar */}
+      <div className="shrink-0 max-w-xl w-full mx-auto px-3 pt-1 pb-2.5">
+        <div className="rounded-2xl bg-white/95 dark:bg-[#0a1020]/95 backdrop-blur-md border border-slate-200/85 dark:border-cyan-400/20 dark:shadow-[0_12px_30px_-14px_rgba(34,211,238,0.22)] px-4 py-2.5 flex items-center justify-between gap-3 shadow-xs">
+          <p className="text-xs font-medium text-slate-700 dark:text-slate-300 truncate">
+            {gameState.lastActionSummary}
+          </p>
+          <span className="text-[11px] font-mono font-semibold text-slate-500 dark:text-slate-400 tabular-nums whitespace-nowrap shrink-0 flex items-center gap-2">
+            <span className="hidden sm:inline text-slate-400 dark:text-cyan-300/70">
+              Keys 1–9
+            </span>
+            <span>Turn {gameState.turnCount}</span>
+          </span>
+        </div>
+      </div>
+
+      {/* Result Overlay */}
+      {gameState.phase === 'finished' && (() => {
+        const resultOutcome =
+          gameState.winner === 'draw'
+            ? 'draw'
+            : gameState.winner === 1 || config.mode === 'pass_and_play'
+              ? 'win'
+              : 'loss';
+        return (
+          <MatchResultOverlay
+            titleId="tictactoe-result-title"
+            outcome={resultOutcome}
+            isVictory={resultOutcome === 'win'}
+            gameId="tictactoe"
+            subtitleBadge={
+              resultOutcome === 'draw'
+                ? 'Grid Locked'
+                : resultOutcome === 'win'
+                  ? 'Three In A Row'
+                  : 'Round Lost'
+            }
+            heading={
+              gameState.winner === 'draw'
+                ? 'Match Draw!'
+                : `${gameState.players[gameState.winner! - 1].name.replace(/\s+Bot$/i, '')} Wins!`
+            }
+            detail={
+              gameState.winner === 'draw'
+                ? 'All 9 squares played to a stalemate.'
+                : 'Aligned three matching marks in a row.'
+            }
+            rewardCoins={
+              config.mode === 'offline_ai' && gameState.winner === 1
+                ? getAiBotWinReward(config.aiDifficulty)
+                : undefined
+            }
+            stats={[
+              { label: 'Moves Played', value: gameState.moveHistory.length },
+              {
+                label: 'Mode',
+                value:
+                  config.mode === 'offline_ai'
+                    ? config.aiDifficulty
+                    : '2P Local',
+              },
+            ]}
+            newlyUnlockedIds={newlyUnlockedIds}
+            dismissed={resultDismissed}
+            onDismiss={() => setResultDismissed(true)}
+            onRestore={() => setResultDismissed(false)}
+            onExit={onExit}
+            onRematch={handleRematch}
+          />
+        );
+      })()}
+
+      <GamePauseModal
+        isOpen={isPaused && gameState.phase !== 'finished'}
+        gameId="tictactoe"
+        matchSubtitle={`Tic-Tac-Toe · ${
+          config.mode === 'offline_ai'
+            ? `vs AI (${config.aiDifficulty})`
+            : '2P Local'
+        }`}
+        onResume={() => setIsPaused(false)}
+        onRestart={handleRematch}
+        onExit={onExit}
+      />
+
+      {gameState.phase !== 'finished' && !isPaused && (
+        <MatchChatBox
+          resetKey={gameState.startedAt}
+          currentUserId={profile.playerId}
+          currentUserName={
+            config.mode === 'pass_and_play'
+              ? activePlayer.name
+              : profile.displayName
+          }
+          currentAvatarKey={profile.avatarKey}
+          positionClass="bottom-[66px] right-3 sm:bottom-5 sm:right-5"
+        />
+      )}
+    </div>
+  );
+}

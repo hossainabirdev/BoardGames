@@ -22,7 +22,7 @@ import {
 } from 'lucide-react';
 import { Button } from '../../design-system/components/Button';
 import {
-  CraftCrownCrest,
+  BrandGameLogo,
   CraftFriendsEmblem,
   CraftSettingsEmblem,
 } from '../../design-system/components/GameCraftIcons';
@@ -401,8 +401,8 @@ export function SettingsScreen({
 
               <ToggleSwitch
                 id="setting-music"
-                label="Ambient Music"
-                description="Soft tabletop background ambience."
+                label="Background Music"
+                description="Soft, relaxing tabletop song playing gently in the app."
                 checked={settings.musicEnabled}
                 onChange={(val) => void onUpdateSettings({ musicEnabled: val })}
               />
@@ -505,7 +505,7 @@ export function SettingsScreen({
             {showAccount && (
               <section className="p-4 rounded-2xl bg-white dark:bg-[#11192a] border border-slate-200 dark:border-slate-800 game-card space-y-3">
                 <div className="flex items-center gap-2.5">
-                  <CraftCrownCrest size={28} className="shrink-0" />
+                  <BrandGameLogo size={32} className="shrink-0" />
                   <div>
                     <h2 className="text-sm font-bold">Player Account</h2>
                     <p className="text-[11px] text-slate-500 dark:text-slate-400">
@@ -1053,6 +1053,16 @@ export function SettingsScreen({
               </p>
               <p>
                 You can delete your account anytime from Settings to remove your profile, coin balance, and stored game records.
+              </p>
+              <p>
+                <a
+                  href="/privacy.html"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="font-semibold text-blue-600 dark:text-blue-400 hover:underline"
+                >
+                  Open Full Privacy Policy Page
+                </a>
               </p>
             </>
           ) : (

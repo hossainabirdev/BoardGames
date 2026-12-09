@@ -282,7 +282,7 @@ export function PostMatchInterstitialModal({
               Skip All Match-End Ads
             </h2>
             <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
-              Upgrade to a Weekly, 15-Day, Monthly, or Quarterly Pass starting at $2 USD in Wallet for ad-free play plus bonus coins, or redeem coins directly.
+              Claim your free 2-day Cloud Trial or redeem in-game Coins in Wallet for instant Ad-Free play.
             </p>
           </div>
 

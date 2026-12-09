@@ -190,6 +190,7 @@ export function WalletScreen({ profile, wallet: externalWallet, onOpenAuth }: Wa
   }
 
   const isAdFreeActive = Boolean(wallet.adFreeUntil && wallet.adFreeUntil > Date.now());
+  const isLiveBilling = paymentConfig?.billingMode === 'live_gateway';
   const shareUrl = wallet.referralCode ? buildShareUrl({ ref: wallet.referralCode }) : '';
   const adLimit = paymentConfig?.dailyAdLimit ?? wallet.dailyAdClaimsLimit ?? COIN_ECONOMY.REWARDED_AD_DAILY_LIMIT;
   const adDurationSec =
@@ -244,6 +245,13 @@ export function WalletScreen({ profile, wallet: externalWallet, onOpenAuth }: Wa
   const handleOpenPassCheckout = (pass: PaidMonthlyPassPackage) => {
     soundService.playClick();
     hapticService.tap();
+    if (!isLiveBilling) {
+      setFeedback({
+        type: 'ok',
+        text: 'Paid passes are coming in a future store update. In v1, use your in-game Coins or the free 2-Day Cloud Trial above to unlock Ad-Free play.',
+      });
+      return;
+    }
     if (profile.accountType === 'local_guest') {
       setFeedback({
         type: 'err',
@@ -259,6 +267,10 @@ export function WalletScreen({ profile, wallet: externalWallet, onOpenAuth }: Wa
 
   const handleConfirmMonthlyPassPurchase = async () => {
     if (!checkoutPass) return;
+    if (!isLiveBilling) {
+      setCheckoutError('Paid store checkout is not enabled in v1. Unlock Ad-Free using Coins or your free 2-day trial.');
+      return;
+    }
     soundService.playClick();
     hapticService.tap();
     setCheckoutError(null);
@@ -779,11 +791,19 @@ export function WalletScreen({ profile, wallet: externalWallet, onOpenAuth }: Wa
                 Pass &amp; Coin Bundles
               </h2>
               <p className="text-xs text-slate-600 dark:text-slate-400">
-                Weekly, 15 Days, Monthly &amp; Quarterly passes auto-priced in{' '}
-                <span className="font-semibold text-slate-800 dark:text-slate-200">
-                  {selectedCurrency}
-                </span>{' '}
-                for {getCountryName(detectedLocationCountry)} · Starts at $2.00 USD.
+                {isLiveBilling ? (
+                  <>
+                    Weekly, 15 Days, Monthly &amp; Quarterly passes auto-priced in{' '}
+                    <span className="font-semibold text-slate-800 dark:text-slate-200">
+                      {selectedCurrency}
+                    </span>{' '}
+                    for {getCountryName(detectedLocationCountry)} · Starts at $2.00 USD.
+                  </>
+                ) : (
+                  <>
+                    Future paid pass catalog ({selectedCurrency} · {getCountryName(detectedLocationCountry)}) — use Coins or your free 2-Day Trial in v1.
+                  </>
+                )}
               </p>
             </div>
           </div>
@@ -886,14 +906,17 @@ export function WalletScreen({ profile, wallet: externalWallet, onOpenAuth }: Wa
 
                 <div className="relative z-10">
                   <Button
-                    variant={isFeatured ? 'primary' : 'gold'}
+                    variant={isLiveBilling ? (isFeatured ? 'primary' : 'gold') : 'secondary'}
                     size="sm"
                     fullWidth
+                    disabled={!isLiveBilling}
                     onClick={() => handleOpenPassCheckout(pass)}
                   >
-                    {isAdFreeActive
-                      ? `Extend +${pass.durationDays}d`
-                      : `Get (${localized.currency.symbol}${localized.currency.decimals === 0 ? localized.amount.toLocaleString() : localized.amount.toFixed(localized.currency.decimals)})`}
+                    {!isLiveBilling
+                      ? 'Coming Soon'
+                      : isAdFreeActive
+                        ? `Extend +${pass.durationDays}d`
+                        : `Get (${localized.currency.symbol}${localized.currency.decimals === 0 ? localized.amount.toLocaleString() : localized.amount.toFixed(localized.currency.decimals)})`}
                   </Button>
                 </div>
               </div>
@@ -902,26 +925,23 @@ export function WalletScreen({ profile, wallet: externalWallet, onOpenAuth }: Wa
         </div>
 
         <p className="text-[11px] text-slate-500 dark:text-slate-400 flex flex-wrap items-center gap-x-3 gap-y-1">
-          <span className="font-semibold text-slate-600 dark:text-slate-300">Accepted Methods:</span>
-          <span>Google Pay</span>
-          <span aria-hidden="true">·</span>
-          <span>Debit &amp; Credit Cards (Visa / Mastercard / Amex)</span>
-          <span aria-hidden="true">·</span>
-          <span>Local &amp; International Bank</span>
-          <span aria-hidden="true">·</span>
-          <span>
-            {paymentConfig?.merchantPayoutSummary ??
-              'Merchant payouts via Payoneer or Direct Bank Transfer'}
-          </span>
-          {paymentConfig && (
+          {isLiveBilling ? (
             <>
+              <span className="font-semibold text-slate-600 dark:text-slate-300">Accepted Methods:</span>
+              <span>Google Pay</span>
+              <span aria-hidden="true">·</span>
+              <span>Debit &amp; Credit Cards (Visa / Mastercard / Amex)</span>
+              <span aria-hidden="true">·</span>
+              <span>Local &amp; International Bank</span>
               <span aria-hidden="true">·</span>
               <span>
-                {paymentConfig.billingMode === 'live_gateway'
-                  ? `Live Billing (${paymentConfig.billingProvider?.toUpperCase() ?? 'GATEWAY'})`
-                  : 'Sandbox Checkout Preview'}
+                Live Billing ({paymentConfig?.billingProvider?.toUpperCase() ?? 'GATEWAY'})
               </span>
             </>
+          ) : (
+            <span>
+              v1 uses virtual Coins and your free 2-day Cloud Trial only — no real-money payments are charged in this release. Paid store passes will open in a future update.
+            </span>
           )}
         </p>
       </section>
@@ -1268,12 +1288,14 @@ export function WalletScreen({ profile, wallet: externalWallet, onOpenAuth }: Wa
               <Button
                 variant="primary"
                 fullWidth
-                disabled={Boolean(busyAction?.startsWith('checkout_'))}
+                disabled={Boolean(busyAction?.startsWith('checkout_')) || !isLiveBilling}
                 onClick={() => void handleConfirmMonthlyPassPurchase()}
               >
                 {busyAction?.startsWith('checkout_')
                   ? 'Confirming Pass...'
-                  : `Confirm ${checkoutPrice.formatted}`}
+                  : !isLiveBilling
+                    ? 'Paid Billing Unavailable in v1'
+                    : `Confirm ${checkoutPrice.formatted}`}
               </Button>
             </div>
           </div>

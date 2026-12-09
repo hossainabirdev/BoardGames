@@ -1,6 +1,7 @@
 import { Component, type ErrorInfo, type ReactNode } from 'react';
 import { AlertTriangle, Check, Copy, RefreshCw, RotateCcw } from 'lucide-react';
 import { Button } from '../../design-system/components/Button';
+import { BrandGameLogo } from '../../design-system/components/GameCraftIcons';
 
 interface Props {
   children: ReactNode;
@@ -68,8 +69,11 @@ export class ErrorBoundary extends Component<Props, State> {
       return (
         <div className="min-h-screen flex items-center justify-center bg-[#f5f7fb] dark:bg-[#050814] p-6">
           <div className="max-w-md w-full rounded-3xl bg-white dark:bg-[#0b1325] border border-slate-200 dark:border-cyan-400/25 p-6 text-center shadow-xl dark:shadow-[0_24px_60px_-14px_rgba(34,211,238,0.22)]">
-            <div className="mx-auto w-12 h-12 rounded-2xl bg-rose-100 dark:bg-rose-950/50 border border-rose-200 dark:border-rose-400/30 text-rose-600 dark:text-rose-300 flex items-center justify-center">
-              <AlertTriangle size={24} />
+            <div className="flex items-center justify-center gap-3">
+              <BrandGameLogo size={44} className="shrink-0" />
+              <div className="w-11 h-11 rounded-2xl bg-rose-100 dark:bg-rose-950/50 border border-rose-200 dark:border-rose-400/30 text-rose-600 dark:text-rose-300 flex items-center justify-center">
+                <AlertTriangle size={22} />
+              </div>
             </div>
             <h1 className="mt-4 text-xl font-bold font-display text-slate-900 dark:text-slate-100">
               Something went wrong

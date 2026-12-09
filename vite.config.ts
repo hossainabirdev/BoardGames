@@ -25,6 +25,36 @@ export default defineConfig(() => {
           start_url: '/',
           scope: '/',
           categories: ['games', 'entertainment', 'strategy'],
+          shortcuts: [
+            {
+              name: 'Play Ludo',
+              short_name: 'Ludo',
+              description: 'Start a Ludo match online or vs AI',
+              url: '/?game=ludo',
+              icons: [{ src: '/pwa-192x192.png', sizes: '192x192', type: 'image/png' }],
+            },
+            {
+              name: 'Play Chess',
+              short_name: 'Chess',
+              description: 'Start a Chess match online or vs AI',
+              url: '/?game=chess',
+              icons: [{ src: '/pwa-192x192.png', sizes: '192x192', type: 'image/png' }],
+            },
+            {
+              name: 'Play Carrom',
+              short_name: 'Carrom',
+              description: 'Start a Carrom match online or vs AI',
+              url: '/?game=carrom',
+              icons: [{ src: '/pwa-192x192.png', sizes: '192x192', type: 'image/png' }],
+            },
+            {
+              name: 'Online Arena',
+              short_name: 'Online',
+              description: 'Open online matchmaking and leaderboard',
+              url: '/?tab=online',
+              icons: [{ src: '/pwa-192x192.png', sizes: '192x192', type: 'image/png' }],
+            },
+          ],
           icons: [
             {
               src: '/pwa-192x192.png',
@@ -97,8 +127,9 @@ export default defineConfig(() => {
           if (error) {
             return;
           }
-          const distDir = path.resolve(__dirname, 'dist');
-          const srcAssets = path.resolve(__dirname, 'src/assets');
+          const rootDir = import.meta.dirname;
+          const distDir = path.resolve(rootDir, 'dist');
+          const srcAssets = path.resolve(rootDir, 'src/assets');
           const distAssets = path.resolve(distDir, 'src/assets');
           if (fs.existsSync(distDir) && fs.existsSync(srcAssets)) {
             fs.cpSync(srcAssets, distAssets, {recursive: true, force: true});
@@ -106,9 +137,27 @@ export default defineConfig(() => {
         },
       },
     ],
+    build: {
+      rollupOptions: {
+        output: {
+          manualChunks(id: string): string | undefined {
+            if (id.includes('node_modules/react/') || id.includes('node_modules/react-dom/')) {
+              return 'react-vendor';
+            }
+            if (id.includes('node_modules/motion/') || id.includes('node_modules/lucide-react/')) {
+              return 'ui-vendor';
+            }
+            if (id.includes('node_modules/chess.js/')) {
+              return 'chess-engine';
+            }
+            return undefined;
+          },
+        },
+      },
+    },
     resolve: {
       alias: {
-        '@': path.resolve(__dirname, '.'),
+        '@': path.resolve(import.meta.dirname, '.'),
       },
     },
     server: {

@@ -1762,6 +1762,8 @@ export class D1PersistenceStore {
             chess: emptyGameBreakdown(),
             carrom: emptyGameBreakdown(),
             connect4: emptyGameBreakdown(),
+            checkers: emptyGameBreakdown(),
+            tictactoe: emptyGameBreakdown(),
           },
         };
         statsByUser.set(uid, agg);
@@ -1896,7 +1898,15 @@ export class D1PersistenceStore {
 
   async refreshDailyLeaderboardSnapshots(nowMs = Date.now()): Promise<number> {
     const windowInfo = getDailyNoonScheduleWindow(nowMs, this.tzOffsetMinutes);
-    const categories: (GameId | 'all')[] = ['all', 'ludo', 'chess', 'carrom', 'connect4'];
+    const categories: (GameId | 'all')[] = [
+      'all',
+      'ludo',
+      'chess',
+      'carrom',
+      'connect4',
+      'checkers',
+      'tictactoe',
+    ];
     const stmts: D1PreparedStatement[] = [];
     for (const cat of categories) {
       const { ranked } = await this.computeRankedLeaderboardEntries(cat, null);

@@ -1,5 +1,5 @@
 -- BoardGames Cloudflare D1 Initial Relational Schema
--- Canonical Game IDs: 'ludo', 'chess', 'carrom', 'connect4'
+-- Canonical Game IDs: 'ludo', 'chess', 'carrom', 'connect4', 'checkers', 'tictactoe'
 -- Compatible with SQLite / Cloudflare D1
 
 PRAGMA foreign_keys = ON;
@@ -69,7 +69,7 @@ CREATE TABLE IF NOT EXISTS bot_identity_pool (
 CREATE TABLE IF NOT EXISTS game_stats (
   id TEXT PRIMARY KEY,
   user_id TEXT NOT NULL,
-  game_id TEXT NOT NULL CHECK (game_id IN ('ludo', 'chess', 'carrom', 'connect4')),
+  game_id TEXT NOT NULL CHECK (game_id IN ('ludo', 'chess', 'carrom', 'connect4', 'checkers', 'tictactoe')),
   opponent_category TEXT NOT NULL CHECK (opponent_category IN ('human_online', 'ai_offline', 'ai_fallback', 'pass_and_play')),
   match_format TEXT NOT NULL DEFAULT 'standard',
   matches_played INTEGER NOT NULL DEFAULT 0,
@@ -89,7 +89,7 @@ CREATE INDEX IF NOT EXISTS idx_game_stats_user_game ON game_stats(user_id, game_
 -- 5. MATCH HISTORY & PARTICIPANTS
 CREATE TABLE IF NOT EXISTS match_history (
   id TEXT PRIMARY KEY,
-  game_id TEXT NOT NULL CHECK (game_id IN ('ludo', 'chess', 'carrom', 'connect4')),
+  game_id TEXT NOT NULL CHECK (game_id IN ('ludo', 'chess', 'carrom', 'connect4', 'checkers', 'tictactoe')),
   mode TEXT NOT NULL CHECK (mode IN ('online_quick', 'online_private', 'offline_ai', 'pass_and_play')),
   match_format TEXT NOT NULL,
   status TEXT NOT NULL CHECK (status IN ('completed', 'abandoned', 'draw', 'void')),
@@ -136,7 +136,7 @@ CREATE INDEX IF NOT EXISTS idx_match_events_match ON match_events(match_id);
 -- 6. ACHIEVEMENTS & PROGRESSION
 CREATE TABLE IF NOT EXISTS achievements (
   id TEXT PRIMARY KEY,
-  game_id TEXT CHECK (game_id IN ('ludo', 'chess', 'carrom', 'connect4') OR game_id IS NULL),
+  game_id TEXT CHECK (game_id IN ('ludo', 'chess', 'carrom', 'connect4', 'checkers', 'tictactoe') OR game_id IS NULL),
   title TEXT NOT NULL,
   description TEXT NOT NULL,
   requires_human_online INTEGER NOT NULL DEFAULT 0,
@@ -170,7 +170,7 @@ CREATE TABLE IF NOT EXISTS achievement_progress (
 CREATE TABLE IF NOT EXISTS private_rooms (
   id TEXT PRIMARY KEY,
   room_code TEXT NOT NULL UNIQUE,
-  game_id TEXT NOT NULL CHECK (game_id IN ('ludo', 'chess', 'carrom', 'connect4')),
+  game_id TEXT NOT NULL CHECK (game_id IN ('ludo', 'chess', 'carrom', 'connect4', 'checkers', 'tictactoe')),
   match_format TEXT NOT NULL,
   host_user_id TEXT NOT NULL,
   durable_object_id TEXT NOT NULL,

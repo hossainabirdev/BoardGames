@@ -18,7 +18,7 @@ import {
 import boardgamesHeroImg from '../../assets/images/boardgames_home_hero_1796655421272.jpg';
 import { Button } from '../../design-system/components/Button';
 import {
-  CraftCrownCrest,
+  BrandGameLogo,
   CraftGameEmblem,
 } from '../../design-system/components/GameCraftIcons';
 import { Modal } from '../../design-system/components/Modal';
@@ -120,6 +120,8 @@ const ARENA_TITLES: readonly { id: GameId; name: string }[] = [
   { id: 'chess', name: 'Chess' },
   { id: 'carrom', name: 'Carrom' },
   { id: 'connect4', name: 'Connect 4' },
+  { id: 'checkers', name: 'Checkers' },
+  { id: 'tictactoe', name: 'Tic-Tac-Toe' },
 ];
 
 export function AuthModal({
@@ -447,12 +449,13 @@ export function AuthModal({
             <img
               src={boardgamesHeroImg}
               alt="BoardGames indoor tabletop games"
+              referrerPolicy="no-referrer"
               className="absolute inset-0 w-full h-full object-cover opacity-55"
             />
             <div className="absolute inset-0 bg-gradient-to-t from-slate-950 via-slate-950/70 to-slate-950/35" />
 
             <div className="relative flex items-center gap-3">
-              <CraftCrownCrest size={42} className="shrink-0 drop-shadow-lg" />
+              <BrandGameLogo size={52} className="shrink-0 drop-shadow-xl ring-2 ring-amber-400/50" />
               <div>
                 <p className="font-display font-bold text-xl tracking-tight text-white">
                   BoardGames
@@ -466,14 +469,14 @@ export function AuthModal({
             <div className="relative space-y-4">
               <div className="space-y-1.5">
                 <h2 className="text-2xl font-display font-bold leading-snug text-white">
-                  Four Classics. One Arena.
+                  Six Classics. One Arena.
                 </h2>
                 <p className="text-xs text-slate-200/85 leading-relaxed">
-                  Save your profile, climb the Leaderboard, and challenge friends across Ludo, Chess, Carrom, and Connect 4.
+                  Save your profile, climb the Leaderboard, and challenge friends across Ludo, Chess, Carrom, Connect 4, Checkers, and Tic-Tac-Toe.
                 </p>
               </div>
 
-              <div className="grid grid-cols-4 gap-2 pt-1">
+              <div className="grid grid-cols-3 gap-2 pt-1">
                 {ARENA_TITLES.map((game) => (
                   <div
                     key={game.id}
@@ -495,7 +498,7 @@ export function AuthModal({
               {/* Top Header Row */}
               <div className="flex items-center justify-between gap-3 pb-4 border-b border-slate-200/80 dark:border-slate-800">
                 <div className="flex items-center gap-2.5">
-                  <CraftCrownCrest size={34} className="lg:hidden shrink-0" />
+                  <BrandGameLogo size={38} className="shrink-0" />
                   <div>
                     <h1 className="text-lg sm:text-xl font-display font-bold tracking-tight">
                       {isCloudSignedIn
@@ -510,7 +513,7 @@ export function AuthModal({
                       {isCloudSignedIn
                         ? 'Signed in and ready for Online Arena'
                         : mode === 'register'
-                          ? 'One account for all 4 classic board games'
+                          ? 'One account for all 6 classic board games'
                           : mode === 'forgot'
                             ? 'Recover using your registered email'
                             : 'Sign in with Username, Email, or Google'}
@@ -530,7 +533,7 @@ export function AuthModal({
 
               {/* Mobile Game Emblems Strip */}
               {!isCloudSignedIn && (
-                <div className="flex lg:hidden items-center justify-between gap-2 py-2.5 px-3 mt-3 rounded-xl bg-slate-100/80 dark:bg-slate-900/70 border border-slate-200/70 dark:border-slate-800">
+                <div className="grid grid-cols-3 lg:hidden gap-x-2 gap-y-1.5 py-2.5 px-3 mt-3 rounded-xl bg-slate-100/80 dark:bg-slate-900/70 border border-slate-200/70 dark:border-slate-800">
                   {ARENA_TITLES.map((game) => (
                     <div key={game.id} className="flex items-center gap-1.5 min-w-0">
                       <CraftGameEmblem gameId={game.id} size={20} className="shrink-0" />

@@ -10,12 +10,10 @@
 //     comma-separated) is the allow-list; unset = same-origin + localhost.
 //   - Cookie auth across origins needs credentials:'include' on the
 //     frontend (see frontend wiring) and SameSite=None on the cookie.
-//   - Presence (isUserConnected / health counts) is approximated until the
-//     room Durable Object lands (workers/rooms.ts stub returns zeros).
+//   - Presence, matchmaking, rooms, invites, and /ws WebSockets run via
+//     RoomDurableObject (`arena-hub`, WebSocket hibernation + alarms).
 //   - Noon leaderboard refresh runs on the cron trigger (wrangler.toml)
 //     instead of a Node setTimeout.
-//   - Rooms / matchmaking / invites / /ws are 501 ROOM_SERVICE_PENDING
-//     until the room Durable Object port lands (see workers/rooms.ts).
 
 import {
   COIN_ECONOMY,
@@ -62,10 +60,15 @@ import {
   withCors,
   withSecurityHeaders,
 } from './http';
-import { createRoomServiceStub, RoomServicePendingError, type RoomService } from './rooms';
+import {
+  createDurableObjectRoomService,
+  getArenaHubStub,
+  RoomServicePendingError,
+  type RoomService,
+} from './rooms';
 import { D1PersistenceStore, WalletMutationError } from './store';
 
-const VALID_GAMES = new Set<GameId>(['ludo', 'chess', 'carrom', 'connect4']);
+const VALID_GAMES = new Set<GameId>(['ludo', 'chess', 'carrom', 'connect4', 'checkers', 'tictactoe']);
 const VALID_DIFFICULTIES = new Set<AiDifficulty>(['easy', 'medium', 'hard', 'expert']);
 
 interface Ctx {
@@ -92,7 +95,7 @@ function makeCtx(env: Env): Ctx {
     rateLimiter: new D1EndpointRateLimiter(env.DB),
     authGuard: new D1AuthSecurityGuard(env.DB),
     adGuard: new D1RewardedAdGuard(env.DB, env.SESSION_SECRET ?? '', admobUnitId),
-    rooms: createRoomServiceStub(),
+    rooms: createDurableObjectRoomService(env.ROOM_DO),
   };
 }
 
@@ -226,11 +229,12 @@ async function readBody(req: Request): Promise<{ body: unknown } | { response: R
 // ------------------------------------------------------------- health etc.
 
 route('GET', '/api/health', async (ctx) => {
+  const presence = await ctx.rooms.getPresenceCounts();
   return json({
     ok: true,
     data: {
       status: 'healthy',
-      ...ctx.rooms.getPresenceCounts(),
+      ...presence,
       timestamp: Date.now(),
     },
   });
@@ -240,7 +244,8 @@ route('GET', '/api/online/availability', async (ctx, req) => {
   const url = new URL(req.url);
   const rawGame = url.searchParams.get('gameId') ?? undefined;
   const gameId = rawGame && VALID_GAMES.has(rawGame as GameId) ? (rawGame as GameId) : undefined;
-  return json({ ok: true, data: ctx.rooms.getOnlineAvailability(gameId) });
+  const availability = await ctx.rooms.getOnlineAvailability(gameId);
+  return json({ ok: true, data: availability });
 });
 
 route('GET', '/api/leaderboard', async (ctx, req) => {
@@ -871,9 +876,10 @@ route('GET', '/api/friends', async (ctx, req) => {
   const cloud = requireCloudAccount(authed.session);
   if (cloud) return cloud;
   const friends = await ctx.store.listFriends(authed.session.userId);
+  const connectedMap = await ctx.rooms.getConnectedUserMap(friends.map((f) => f.userId));
   const enriched = friends.map((friend) => ({
     ...friend,
-    isOnline: ctx.rooms.isUserConnected(friend.userId),
+    isOnline: Boolean(connectedMap[friend.userId]),
   }));
   return json({ ok: true, data: enriched });
 });
@@ -893,9 +899,10 @@ route('GET', '/api/friends/search', async (ctx, req) => {
   const url = new URL(req.url);
   const q = url.searchParams.get('q') ?? '';
   const results = await ctx.store.searchPlayersByHandle(user.userId, q);
+  const connectedMap = await ctx.rooms.getConnectedUserMap(results.map((r) => r.userId));
   const enriched = results.map((entry) => ({
     ...entry,
-    isOnline: ctx.rooms.isUserConnected(entry.userId),
+    isOnline: Boolean(connectedMap[entry.userId]),
   }));
   return json({ ok: true, data: enriched });
 });
@@ -916,12 +923,13 @@ route('POST', '/api/friends/add', async (ctx, req, _params, body) => {
   const query = typeof b.query === 'string' ? b.query : '';
   try {
     const friend = await ctx.store.addFriendByHandle(user.userId, query);
+    const isOnline = await ctx.rooms.isUserConnected(friend.userId);
     return json(
       {
         ok: true,
         data: {
           ...friend,
-          isOnline: ctx.rooms.isUserConnected(friend.userId),
+          isOnline,
         },
       },
       201,
@@ -943,9 +951,10 @@ route('DELETE', '/api/friends/:friendId', async (ctx, req, params) => {
     return errJson('INVALID_FRIEND_ID', 'Invalid friend identifier.', 400);
   }
   const remaining = await ctx.store.removeFriend(user.userId, friendId);
+  const connectedMap = await ctx.rooms.getConnectedUserMap(remaining.map((f) => f.userId));
   const enriched = remaining.map((friend) => ({
     ...friend,
-    isOnline: ctx.rooms.isUserConnected(friend.userId),
+    isOnline: Boolean(connectedMap[friend.userId]),
   }));
   return json({ ok: true, data: enriched });
 });
@@ -1005,7 +1014,7 @@ route('POST', '/api/matchmaking/join', async (ctx, req, _params, body) => {
     : (allDiffs[randomInt(0, allDiffs.length)] as AiDifficulty);
 
   // Refund any previous waiting ticket before placing a fresh entry reservation
-  const priorCancelled = ctx.rooms.leaveMatchmaking(user.userId);
+  const priorCancelled = await ctx.rooms.leaveMatchmaking(user.userId);
   if (priorCancelled.cancelled && priorCancelled.reservationKey && priorCancelled.gameId) {
     await ctx.store.refundOnlineEntryFee(
       user.userId,
@@ -1023,16 +1032,20 @@ route('POST', '/api/matchmaking/join', async (ctx, req, _params, body) => {
     return errJson('ENTRY_FEE_FAILED', 'Could not verify coin balance for match entry.', 500);
   }
 
-  const status = ctx.rooms.joinMatchmaking({
-    player: toPlayerIdentity(user),
-    gameId,
-    matchFormat,
-    allowBotFallback,
-    preferredBotDifficulty,
-    reservationKey,
-  });
-
-  return json({ ok: true, data: status });
+  try {
+    const status = await ctx.rooms.joinMatchmaking({
+      player: toPlayerIdentity(user),
+      gameId,
+      matchFormat,
+      allowBotFallback,
+      preferredBotDifficulty,
+      reservationKey,
+    });
+    return json({ ok: true, data: status });
+  } catch (e) {
+    await ctx.store.refundOnlineEntryFee(user.userId, user.isGuest, reservationKey, gameId);
+    throw e;
+  }
 });
 
 route('GET', '/api/matchmaking/:ticketId', async (ctx, req, params) => {
@@ -1041,13 +1054,13 @@ route('GET', '/api/matchmaking/:ticketId', async (ctx, req, params) => {
   if (ctx.rooms.isPending()) {
     return errJson(
       'ROOM_SERVICE_PENDING',
-      'Online matchmaking is not yet available in the Cloudflare version (room Durable Object port in progress).',
+      'Online matchmaking is not yet available in the Cloudflare version.',
       501,
     );
   }
   const user = authed.session;
   const ticketId = String(params.ticketId);
-  const status = ctx.rooms.getTicketStatus(ticketId, user.userId);
+  const status = await ctx.rooms.getTicketStatus(ticketId, user.userId);
   if (!status) {
     return errJson('TICKET_NOT_FOUND', 'Matchmaking ticket not found.', 404);
   }
@@ -1060,14 +1073,14 @@ route('POST', '/api/matchmaking/leave', async (ctx, req, _params, body) => {
   if (ctx.rooms.isPending()) {
     return errJson(
       'ROOM_SERVICE_PENDING',
-      'Online matchmaking is not yet available in the Cloudflare version (room Durable Object port in progress).',
+      'Online matchmaking is not yet available in the Cloudflare version.',
       501,
     );
   }
   const user = authed.session;
   const b = (body ?? {}) as Record<string, unknown>;
   const ticketId = typeof b.ticketId === 'string' ? b.ticketId : undefined;
-  const cancelled = ctx.rooms.leaveMatchmaking(user.userId, ticketId);
+  const cancelled = await ctx.rooms.leaveMatchmaking(user.userId, ticketId);
   if (cancelled.cancelled && cancelled.reservationKey && cancelled.gameId) {
     await ctx.store.refundOnlineEntryFee(
       user.userId,
@@ -1085,7 +1098,7 @@ route('POST', '/api/matchmaking/bot-fallback', async (ctx, req, _params, body) =
   if (ctx.rooms.isPending()) {
     return errJson(
       'ROOM_SERVICE_PENDING',
-      'Online matchmaking is not yet available in the Cloudflare version (room Durable Object port in progress).',
+      'Online matchmaking is not yet available in the Cloudflare version.',
       501,
     );
   }
@@ -1097,7 +1110,7 @@ route('POST', '/api/matchmaking/bot-fallback', async (ctx, req, _params, body) =
     ? (rawDiff as AiDifficulty)
     : undefined;
 
-  const room = ctx.rooms.acceptBotFallback(user.userId, ticketId, diff);
+  const room = await ctx.rooms.acceptBotFallback(user.userId, ticketId, diff);
   if (!room) {
     return errJson('TICKET_NOT_WAITING', 'Matchmaking ticket is no longer waiting.', 404);
   }
@@ -1114,7 +1127,7 @@ route('POST', '/api/rooms', async (ctx, req, _params, body) => {
   if (ctx.rooms.isPending()) {
     return errJson(
       'ROOM_SERVICE_PENDING',
-      'Online rooms are not yet available in the Cloudflare version (room Durable Object port in progress).',
+      'Online rooms are not yet available in the Cloudflare version.',
       501,
     );
   }
@@ -1132,7 +1145,7 @@ route('POST', '/api/rooms', async (ctx, req, _params, body) => {
   }
   const matchFormat = typeof b.matchFormat === 'string' ? b.matchFormat : 'standard';
 
-  const room = ctx.rooms.createPrivateRoom({
+  const room = await ctx.rooms.createPrivateRoom({
     host: toPlayerIdentity(user),
     gameId,
     matchFormat,
@@ -1148,7 +1161,7 @@ route('POST', '/api/rooms/join', async (ctx, req, _params, body) => {
   if (ctx.rooms.isPending()) {
     return errJson(
       'ROOM_SERVICE_PENDING',
-      'Online rooms are not yet available in the Cloudflare version (room Durable Object port in progress).',
+      'Online rooms are not yet available in the Cloudflare version.',
       501,
     );
   }
@@ -1167,7 +1180,7 @@ route('POST', '/api/rooms/join', async (ctx, req, _params, body) => {
     return errJson('INVALID_ROOM_CODE', 'Enter a valid 6-character alphanumeric room code.', 400);
   }
 
-  const result = ctx.rooms.joinPrivateRoomByCode({
+  const result = await ctx.rooms.joinPrivateRoomByCode({
     player: toPlayerIdentity(user),
     roomCode,
   });
@@ -1183,12 +1196,12 @@ route('GET', '/api/rooms/:roomId', async (ctx, req, params) => {
   if (ctx.rooms.isPending()) {
     return errJson(
       'ROOM_SERVICE_PENDING',
-      'Online rooms are not yet available in the Cloudflare version (room Durable Object port in progress).',
+      'Online rooms are not yet available in the Cloudflare version.',
       501,
     );
   }
   const user = authed.session;
-  const room = ctx.rooms.getRoomSnapshot(String(params.roomId), user.userId);
+  const room = await ctx.rooms.getRoomSnapshot(String(params.roomId), user.userId);
   if (!room) {
     return errJson('ROOM_NOT_FOUND', 'Room not found or access denied.', 404);
   }
@@ -1204,7 +1217,7 @@ route('POST', '/api/rooms/:roomId/ready', async (ctx, req, params, body) => {
   const user = authed.session;
   const b = (body ?? {}) as Record<string, unknown>;
   const ready = Boolean(b.ready);
-  const result = ctx.rooms.setPlayerReady(String(params.roomId), user.userId, ready);
+  const result = await ctx.rooms.setPlayerReady(String(params.roomId), user.userId, ready);
   if (result.error) {
     return errJson(result.error.code, result.error.message, 400);
   }
@@ -1218,7 +1231,7 @@ route('POST', '/api/rooms/:roomId/start', async (ctx, req, params) => {
     return errJson('ROOM_SERVICE_PENDING', 'Online rooms are not yet available in the Cloudflare version.', 501);
   }
   const user = authed.session;
-  const result = ctx.rooms.startPrivateRoom(String(params.roomId), user.userId);
+  const result = await ctx.rooms.startPrivateRoom(String(params.roomId), user.userId);
   if (result.error) {
     return errJson(result.error.code, result.error.message, 400);
   }
@@ -1232,7 +1245,7 @@ route('POST', '/api/rooms/:roomId/leave', async (ctx, req, params) => {
     return errJson('ROOM_SERVICE_PENDING', 'Online rooms are not yet available in the Cloudflare version.', 501);
   }
   const user = authed.session;
-  const result = ctx.rooms.leaveRoom(String(params.roomId), user.userId);
+  const result = await ctx.rooms.leaveRoom(String(params.roomId), user.userId);
   if (result.error) {
     return errJson(result.error.code, result.error.message, 400);
   }
@@ -1246,7 +1259,7 @@ route('POST', '/api/rooms/:roomId/rematch', async (ctx, req, params) => {
     return errJson('ROOM_SERVICE_PENDING', 'Online rooms are not yet available in the Cloudflare version.', 501);
   }
   const user = authed.session;
-  const result = ctx.rooms.requestRematch(String(params.roomId), user.userId);
+  const result = await ctx.rooms.requestRematch(String(params.roomId), user.userId);
   if (result.error) {
     return errJson(result.error.code, result.error.message, 400);
   }
@@ -1265,7 +1278,7 @@ route('POST', '/api/rooms/:roomId/action', async (ctx, req, params, body) => {
   if (!action || typeof action !== 'object' || typeof (action as Record<string, unknown>).type !== 'string') {
     return errJson('INVALID_ACTION', 'Malformed game action payload.', 400);
   }
-  const result = ctx.rooms.performGameAction(String(params.roomId), user.userId, action);
+  const result = await ctx.rooms.performGameAction(String(params.roomId), user.userId, action);
   if (result.error) {
     return errJson(result.error.code, result.error.message, 400);
   }
@@ -1283,7 +1296,7 @@ route('GET', '/api/invites/pending', async (ctx, req) => {
     return errJson('ROOM_SERVICE_PENDING', 'Online invites are not yet available in the Cloudflare version.', 501);
   }
   const user = authed.session;
-  const pending = ctx.rooms.listPendingInvitesForUser(user.userId);
+  const pending = await ctx.rooms.listPendingInvitesForUser(user.userId);
   return json({ ok: true, data: pending });
 });
 
@@ -1314,7 +1327,7 @@ route('POST', '/api/rooms/:roomId/invite', async (ctx, req, params, body) => {
     return errJson('PLAYER_NOT_FOUND', 'Target player account not found.', 404);
   }
 
-  const result = ctx.rooms.createDirectInvite({
+  const result = await ctx.rooms.createDirectInvite({
     roomId,
     fromUser: {
       ...toPlayerIdentity(user),
@@ -1331,9 +1344,6 @@ route('POST', '/api/rooms/:roomId/invite', async (ctx, req, params, body) => {
     );
   }
 
-  // NOTE: live push to the target's sockets happens in the room Durable
-  // Object once it lands; until then the invite is visible via
-  // GET /api/invites/pending (and on WS connect).
   return json({ ok: true, data: result.invite }, 201);
 });
 
@@ -1354,7 +1364,7 @@ route('POST', '/api/invites/:inviteId/respond', async (ctx, req, params, body) =
     return errJson('INVALID_ACTION', 'Action must be accept or decline.', 400);
   }
 
-  const result = ctx.rooms.respondToDirectInvite(inviteId, toPlayerIdentity(user), action);
+  const result = await ctx.rooms.respondToDirectInvite(inviteId, toPlayerIdentity(user), action);
   if (result.error) {
     return errJson(result.error.code, result.error.message, 400);
   }
@@ -1380,20 +1390,20 @@ async function handleFetch(request: Request, env: Env): Promise<Response> {
   const preflight = handlePreflight(request, env);
   if (preflight) return withSecurityHeaders(preflight, pathname);
 
-  // WebSocket endpoint — the room Durable Object owns it once it lands.
+  // WebSocket endpoint — forwarded to the singleton RoomDurableObject hub.
   if (pathname === '/ws') {
-    return withSecurityHeaders(
-      withCors(
-        errJson(
-          'ROOM_SERVICE_PENDING',
-          'Realtime rooms are not yet available in the Cloudflare version (room Durable Object port in progress).',
-          501,
+    const upgradeHeader = request.headers.get('upgrade');
+    if (!upgradeHeader || upgradeHeader.toLowerCase() !== 'websocket') {
+      return withSecurityHeaders(
+        withCors(
+          errJson('UPGRADE_REQUIRED', 'WebSocket upgrade required on /ws.', 426),
+          request,
+          env,
         ),
-        request,
-        env,
-      ),
-      pathname,
-    );
+        pathname,
+      );
+    }
+    return getArenaHubStub(env.ROOM_DO).fetch(request);
   }
 
   // Origin/CSRF gate for mutating /api requests (mirrors server.ts).

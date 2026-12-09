@@ -132,7 +132,7 @@ CREATE TABLE IF NOT EXISTS leaderboard_snapshots (
 --    as rows; leaderboard computation reads the newest rows.
 CREATE TABLE IF NOT EXISTS online_matches (
   match_id TEXT PRIMARY KEY,
-  game_id TEXT NOT NULL CHECK (game_id IN ('ludo', 'chess', 'carrom', 'connect4')),
+  game_id TEXT NOT NULL CHECK (game_id IN ('ludo', 'chess', 'carrom', 'connect4', 'checkers', 'tictactoe')),
   match_format TEXT NOT NULL,
   mode TEXT NOT NULL CHECK (mode IN ('online_quick', 'online_private')),
   is_bot_match INTEGER NOT NULL DEFAULT 0,
@@ -146,7 +146,7 @@ CREATE INDEX IF NOT EXISTS idx_online_matches_ended ON online_matches(ended_at D
 CREATE TABLE IF NOT EXISTS ai_matches (
   match_id TEXT PRIMARY KEY,
   user_id TEXT NOT NULL,
-  game_id TEXT NOT NULL CHECK (game_id IN ('ludo', 'chess', 'carrom', 'connect4')),
+  game_id TEXT NOT NULL CHECK (game_id IN ('ludo', 'chess', 'carrom', 'connect4', 'checkers', 'tictactoe')),
   ai_difficulty TEXT CHECK (ai_difficulty IN ('easy', 'medium', 'hard', 'expert')),
   ended_at INTEGER NOT NULL
 );

@@ -580,7 +580,7 @@ export function ProfileScreen({
         </div>
 
         {/* Sleek Per-Game Breakdown Grid */}
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+        <div className="grid grid-cols-2 lg:grid-cols-3 gap-3">
           {GAME_CATALOG.map((game, idx) => {
             const theme = GAME_VISUAL_THEMES[game.id];
             const rows = filteredStats.filter((s) => s.gameId === game.id);
@@ -806,7 +806,7 @@ export function ProfileScreen({
             <EmptyState
               icon={<History size={20} />}
               title="No Completed Matches Yet"
-              description="Finished Ludo, Chess, Carrom, and Connect 4 matches appear here."
+              description="Finished Ludo, Chess, Carrom, Connect 4, Checkers, and Tic-Tac-Toe matches appear here."
             />
           ) : (
             <div className="space-y-2">

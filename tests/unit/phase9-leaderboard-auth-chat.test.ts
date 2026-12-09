@@ -80,7 +80,7 @@ describe('Phase 9: Leaderboard, Forgot Password, Google Account Bridge & Ephemer
       isGuest: false,
     });
     const entryBAll = allBoard.entries.find((e) => e.userId === playerB.user.userId);
-    expect(entryBAll?.points).toBeGreaterThanOrEqual(13); // 3 online loss + 10 AI win
+    expect(entryBAll?.points ?? 0).toBeGreaterThanOrEqual(13); // 3 online loss + 10 AI win
   });
 
   it('supports forgot password verification code and password reset', async () => {

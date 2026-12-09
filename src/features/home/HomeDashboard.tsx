@@ -233,7 +233,7 @@ export function HomeDashboard({
         </div>
       )}
 
-      {/* 2. Primary Above-the-Fold 4 Classic Boards Grid (Exact Order: 1. Ludo, 2. Chess, 3. Carrom, 4. Connect 4) */}
+      {/* 2. Primary Above-the-Fold 6 Classic Boards Grid (1. Ludo, 2. Chess, 3. Carrom, 4. Connect 4, 5. Checkers, 6. Tic-Tac-Toe) */}
       <section aria-labelledby="games-heading">
         <div className="flex items-center justify-between gap-2 mb-2.5">
           <h2
@@ -247,7 +247,7 @@ export function HomeDashboard({
           </span>
         </div>
 
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-4">
+        <div className="grid grid-cols-2 lg:grid-cols-3 gap-2.5 sm:gap-4">
           {GAME_CATALOG.map((game) => {
             const stats = getGameSummary(game.id);
             const imgFailed = Boolean(failedCardImages[game.id]);
