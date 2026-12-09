@@ -1074,16 +1074,22 @@ export class MultiplayerRoomManager {
   }
 
   private computeNaturalThinkingDelayMs(room: InternalRoom): number {
+    if (room.gameId === 'carrom') {
+      const framesCount = room.lastCarromFrames?.length ?? 0;
+      const playbackMs =
+        framesCount > 0 ? Math.min(7500, Math.round((framesCount * 1000) / 60)) : 0;
+      return playbackMs + 950 + crypto.randomInt(0, 900);
+    }
     if (room.gameId === 'ludo' && room.ludoState) {
       if (room.ludoState.phase === 'awaiting_roll') {
-        return 650 + crypto.randomInt(0, 650);
+        return 750 + crypto.randomInt(0, 650);
       }
-      return 850 + crypto.randomInt(0, 950);
+      return 950 + crypto.randomInt(0, 850);
     }
     if (room.gameId === 'connect4') {
-      return 800 + crypto.randomInt(0, 1100);
+      return 800 + crypto.randomInt(0, 1000);
     }
-    return 1050 + crypto.randomInt(0, 1350);
+    return 1050 + crypto.randomInt(0, 1300);
   }
 
   private maybeEmitBotReaction(room: InternalRoom, seatIdx: number): void {

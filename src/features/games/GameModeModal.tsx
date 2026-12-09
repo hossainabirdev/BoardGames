@@ -9,12 +9,15 @@ import {
   Lock,
   Play,
   Radio,
+  Send,
   ShieldCheck,
   Smartphone,
   Sparkles,
   Users,
   X,
 } from 'lucide-react';
+import { Avatar } from '../../design-system/components/Avatar';
+import { CountryFlag } from '../../design-system/components/CountryFlag';
 import {
   CraftCoinEmblem,
   CraftGameEmblem,
@@ -28,8 +31,10 @@ import { pickRandomBotIdentity } from '../../shared/constants/bots';
 import { COIN_ECONOMY, getAiBotWinReward } from '../../shared/constants/economy';
 import { GAME_CATALOG } from '../../shared/constants/games';
 import { GAME_VISUAL_THEMES } from '../../shared/constants/gameTheme';
+import { buildShareUrl } from '../../shared/utils/appUrl';
 import type {
   AiDifficulty,
+  FriendEntry,
   GameId,
   OnlineAvailabilityStatus,
   PlayerProfile,
@@ -55,6 +60,7 @@ interface GameModeModalProps {
   onStartConnect4: (config: Connect4MatchConfig) => void;
   onEnterRoom: (room: OnlineRoomSnapshot) => void;
   onOpenAuth: () => void;
+  onOpenFriendsHub?: (gameId: GameId) => void;
 }
 
 type SelectedMode = 'offline_ai' | 'pass_and_play' | 'online_quick' | 'friends';
@@ -85,6 +91,7 @@ export function GameModeModal({
   onStartConnect4,
   onEnterRoom,
   onOpenAuth,
+  onOpenFriendsHub,
 }: GameModeModalProps) {
   const isOnline = useOnlineStatus();
   const isCloudUser = profile.accountType === 'cloud_authenticated';
@@ -107,6 +114,9 @@ export function GameModeModal({
   const [joiningRoom, setJoiningRoom] = useState(false);
   const [joinCode, setJoinCode] = useState('');
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [quickFriends, setQuickFriends] = useState<FriendEntry[]>([]);
+  const [loadingQuickFriends, setLoadingQuickFriends] = useState(false);
+  const [invitingFriendId, setInvitingFriendId] = useState<string | null>(null);
 
   const activeTicketRef = useRef<MatchmakingTicketStatus | null>(null);
   activeTicketRef.current = activeTicket;
@@ -133,6 +143,7 @@ export function GameModeModal({
     setStartingOnline(false);
     setCreatingRoom(false);
     setJoiningRoom(false);
+    setInvitingFriendId(null);
     if (activeTicketRef.current?.status === 'waiting') {
       void backendAdapter.leaveMatchmaking(activeTicketRef.current.ticketId);
     }
@@ -140,6 +151,27 @@ export function GameModeModal({
     setActiveTicket(null);
     setElapsedSeconds(0);
   }, [gameId]);
+
+  useEffect(() => {
+    if (!gameId || selectedMode !== 'friends' || !isCloudUser || !isOnline) return;
+    let active = true;
+    setLoadingQuickFriends(true);
+    void backendAdapter
+      .ensureOnlineSession(profile)
+      .then((s) =>
+        s.ok ? backendAdapter.getFriends() : { ok: false as const, data: undefined },
+      )
+      .then((res) => {
+        if (!active) return;
+        setLoadingQuickFriends(false);
+        if (res.ok && res.data) {
+          setQuickFriends(res.data);
+        }
+      });
+    return () => {
+      active = false;
+    };
+  }, [gameId, selectedMode, isCloudUser, isOnline, profile]);
 
   // Cleanup on unmount
   useEffect(() => {
@@ -376,6 +408,55 @@ export function GameModeModal({
     onEnterRoomRef.current(res.data);
   };
 
+  const handleInviteFriendFromModal = async (friend: FriendEntry) => {
+    if (!gameId) return;
+    soundService.playClick();
+    hapticService.tap();
+
+    if (!isCloudUser) {
+      onOpenAuth();
+      return;
+    }
+
+    setErrorMsg(null);
+    setInvitingFriendId(friend.userId);
+
+    const sessionRes = await backendAdapter.ensureOnlineSession(profile);
+    if (!sessionRes.ok) {
+      setInvitingFriendId(null);
+      setErrorMsg(sessionRes.error?.message ?? 'Unable to connect to room server.');
+      return;
+    }
+    realtimeClient.ensureConnected();
+
+    const res = await backendAdapter.createPrivateRoom({
+      gameId,
+      matchFormat: getOnlineFormatForGame(gameId),
+    });
+    if (!res.ok || !res.data) {
+      setInvitingFriendId(null);
+      setErrorMsg(res.error?.message ?? 'Could not create private invite room.');
+      return;
+    }
+
+    const room = res.data.room;
+    await backendAdapter.sendRoomInvite(room.roomId, friend.userId);
+    setInvitingFriendId(null);
+
+    const inviteUrl = buildShareUrl({ room: room.roomCode ?? '' }) || (room.roomCode ?? '');
+    if (typeof navigator !== 'undefined' && navigator.clipboard && inviteUrl) {
+      try {
+        await navigator.clipboard.writeText(inviteUrl);
+      } catch {
+        // Ignore clipboard denial
+      }
+    }
+
+    soundService.playChime();
+    hapticService.success();
+    onEnterRoomRef.current(room);
+  };
+
   const handleStartMatch = () => {
     if (!gameId) return;
 
@@ -482,13 +563,14 @@ export function GameModeModal({
   const renderFormatSelector = (
     activeLudoFormat: LudoFormat,
     onChangeLudoFormat: (fmt: LudoFormat) => void,
+    tone: 'default' | 'friends' = 'default',
   ) => (
     <>
       {gameId === 'ludo' && (
         <div className="space-y-1.5">
           <div className="flex items-center justify-between gap-2">
             <span className="text-[11px] font-semibold text-slate-600 dark:text-slate-300">
-              Players
+              Match Format
             </span>
             <span className="text-[10px] font-medium text-slate-500 dark:text-slate-400">
               {activeLudoFormat === '5p' || activeLudoFormat === '6p'
@@ -507,7 +589,9 @@ export function GameModeModal({
                 }}
                 className={`py-1.5 rounded-lg text-xs font-bold border cursor-pointer transition-colors ${
                   activeLudoFormat === fmt
-                    ? 'bg-rose-600 text-white border-rose-600'
+                    ? tone === 'friends'
+                      ? 'bg-emerald-600 text-white border-emerald-600'
+                      : 'bg-rose-600 text-white border-rose-600'
                     : 'bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700'
                 }`}
               >
@@ -521,7 +605,7 @@ export function GameModeModal({
       {gameId === 'carrom' && (
         <div className="flex items-center justify-between gap-2">
           <span className="text-[11px] font-semibold text-slate-600 dark:text-slate-300">
-            Format
+            Match Format
           </span>
           <div className="flex gap-1.5">
             {(['singles', 'doubles'] as const).map((fmt) => (
@@ -532,13 +616,15 @@ export function GameModeModal({
                   soundService.playClick();
                   setCarromFormat(fmt);
                 }}
-                className={`px-3 py-1 rounded-lg text-xs font-bold border cursor-pointer transition-colors ${
+                className={`px-3 py-1 rounded-lg text-xs font-bold border cursor-pointer transition-colors whitespace-nowrap ${
                   carromFormat === fmt
-                    ? 'bg-amber-600 text-white border-amber-600'
+                    ? tone === 'friends'
+                      ? 'bg-emerald-600 text-white border-emerald-600'
+                      : 'bg-amber-600 text-white border-amber-600'
                     : 'bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700'
                 }`}
               >
-                {fmt === 'singles' ? '1v1' : '2v2'}
+                {fmt === 'singles' ? 'Singles 1v1' : 'Doubles 2v2'}
               </button>
             ))}
           </div>
@@ -798,31 +884,102 @@ export function GameModeModal({
                   )}
 
                   {selectedMode === 'friends' && (
-                    <div className="space-y-2.5">
+                    <div className="space-y-3">
                       <div className="flex items-center justify-between gap-2 text-xs">
-                        <span className="text-slate-600 dark:text-slate-300">
-                          Host private lobby or join a friend’s code
+                        <span className="font-semibold text-slate-800 dark:text-slate-100">
+                          Host {game.name} Room
                         </span>
-                        <span className="font-bold text-emerald-600 dark:text-emerald-400 inline-flex items-center gap-1 shrink-0">
-                          <ShieldCheck size={13} /> Free
+                        <span className="px-2 py-0.5 rounded-lg bg-emerald-500/12 border border-emerald-500/25 font-bold text-emerald-700 dark:text-emerald-300 inline-flex items-center gap-1 shrink-0 whitespace-nowrap">
+                          <ShieldCheck size={12} /> 0 Coins · Free
                         </span>
                       </div>
 
                       {!isCloudUser ? (
                         <div className="p-2.5 rounded-xl bg-emerald-500/10 border border-emerald-500/25 flex items-center gap-2 text-xs text-slate-700 dark:text-slate-200">
                           <Lock size={14} className="text-emerald-500 shrink-0" />
-                          <span>Sign in to host a private table or join with a 6-character room code.</span>
+                          <span>Sign in to host a private table, invite friends, or join by code.</span>
                         </div>
                       ) : (
                         <>
-                          {renderFormatSelector(onlineLudoFormat, setOnlineLudoFormat)}
+                          {renderFormatSelector(onlineLudoFormat, setOnlineLudoFormat, 'friends')}
 
-                          <form onSubmit={(e) => void handleJoinPrivateRoom(e)} className="pt-1 border-t border-slate-200/70 dark:border-slate-800 space-y-1.5">
+                          {/* Quick Friend List Invite aligned with Friends Hub */}
+                          <div className="pt-2 border-t border-slate-200/70 dark:border-slate-800 space-y-2">
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="text-[11px] font-semibold text-slate-600 dark:text-slate-300 inline-flex items-center gap-1.5">
+                                <Users size={12} className="text-emerald-500" />
+                                Quick Invite Friend
+                              </span>
+                              {onOpenFriendsHub && (
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    soundService.playClick();
+                                    handleCloseSafely();
+                                    onOpenFriendsHub(gameId);
+                                  }}
+                                  className="text-[11px] font-bold text-emerald-600 dark:text-emerald-400 hover:underline cursor-pointer whitespace-nowrap"
+                                >
+                                  Open Friends Hub →
+                                </button>
+                              )}
+                            </div>
+
+                            {loadingQuickFriends ? (
+                              <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                                Loading friends...
+                              </p>
+                            ) : quickFriends.length === 0 ? (
+                              <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                                No friends added yet. Search by @username in Friends Hub or share a room code below.
+                              </p>
+                            ) : (
+                              <div className="space-y-1.5 max-h-28 overflow-y-auto pr-0.5">
+                                {quickFriends.slice(0, 4).map((friend) => (
+                                  <div
+                                    key={friend.userId}
+                                    className="px-2.5 py-1.5 rounded-lg bg-white dark:bg-slate-800/80 border border-slate-200/80 dark:border-slate-700/80 flex items-center justify-between gap-2"
+                                  >
+                                    <div className="flex items-center gap-2 min-w-0">
+                                      <div className="relative shrink-0">
+                                        <Avatar avatarKey={friend.avatarKey} size="sm" />
+                                        <span
+                                          className={`absolute -bottom-0.5 -right-0.5 w-2 h-2 rounded-full border border-white dark:border-slate-800 ${
+                                            friend.isOnline ? 'bg-emerald-500' : 'bg-slate-400'
+                                          }`}
+                                        />
+                                      </div>
+                                      <span className="text-xs font-semibold text-slate-800 dark:text-slate-100 truncate">
+                                        {friend.displayName}
+                                      </span>
+                                      <CountryFlag countryCode={friend.countryCode} size="xs" />
+                                      <span className="text-[10px] font-mono text-slate-400 truncate hidden sm:inline">
+                                        @{friend.username}
+                                      </span>
+                                    </div>
+                                    <button
+                                      type="button"
+                                      disabled={invitingFriendId === friend.userId || creatingRoom}
+                                      onClick={() => void handleInviteFriendFromModal(friend)}
+                                      className="min-h-[26px] px-2.5 rounded-md bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer transition-colors disabled:opacity-50 shrink-0 whitespace-nowrap"
+                                    >
+                                      <Send size={10} />
+                                      <span>
+                                        {invitingFriendId === friend.userId ? '...' : 'Invite'}
+                                      </span>
+                                    </button>
+                                  </div>
+                                ))}
+                              </div>
+                            )}
+                          </div>
+
+                          <form onSubmit={(e) => void handleJoinPrivateRoom(e)} className="pt-2 border-t border-slate-200/70 dark:border-slate-800 space-y-1.5">
                             <label
                               htmlFor="modal-room-code-input"
                               className="block text-[11px] font-semibold text-slate-600 dark:text-slate-300"
                             >
-                              Join by Room Code
+                              Join with Room Code
                             </label>
                             <div className="flex items-center gap-2">
                               <div className="relative flex-1 min-w-0">

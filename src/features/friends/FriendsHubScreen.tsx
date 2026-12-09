@@ -80,6 +80,13 @@ export function FriendsHubScreen({
     }
   }, [initialInviteCode]);
 
+  useEffect(() => {
+    if (!initialGameId) return;
+    setSelectedGame(initialGameId);
+    const meta = GAME_CATALOG.find((g) => g.id === initialGameId);
+    setSelectedFormat(meta?.formats[0]?.id ?? 'standard');
+  }, [initialGameId]);
+
   const hydrateFriends = useCallback(async () => {
     setLoadingFriends(true);
     const localFriends = await localRepository.getFriendsForUser(profile.playerId);
@@ -133,7 +140,6 @@ export function FriendsHubScreen({
   }, [friendQuery, isCloudUser]);
 
   const gameMeta = GAME_CATALOG.find((g) => g.id === selectedGame) ?? GAME_CATALOG[0];
-  const selectedTheme = GAME_VISUAL_THEMES[selectedGame];
 
   const handleSelectGame = (gameId: GameId) => {
     soundService.playClick();
@@ -538,124 +544,144 @@ export function FriendsHubScreen({
         })}
       </section>
 
-      {/* Compact Host & Join Room Cards Side-by-Side */}
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
-        {/* Host Private Room Card */}
-        <motion.section
-          whileHover={prefersReduced ? undefined : { y: -1 }}
-          transition={{ duration: 0.14 }}
-          className="p-4 rounded-2xl bg-white dark:bg-[#11192a] border border-slate-200 dark:border-slate-800 game-card flex flex-col justify-between gap-3.5"
-        >
-          <div className="flex items-center justify-between gap-2">
-            <div className="flex items-center gap-2.5 min-w-0">
-              <CraftGameEmblem gameId={selectedGame} size={32} className="shrink-0" />
-              <div className="min-w-0">
-                <h2 className="text-sm font-bold text-slate-900 dark:text-slate-100 truncate">
-                  Host {gameMeta.name} Room
-                </h2>
-                <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                  Instant 6-char lobby code · Free
-                </p>
+      {/* 2-Column Split: Private Table Controls (Left) + Dedicated Friend List Side Panel (Right) */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
+        {/* Left Column: Host Selected Board + Join with Room Code */}
+        <div className="lg:col-span-7 space-y-3.5">
+          {/* Host Private Room Card */}
+          <motion.section
+            whileHover={prefersReduced ? undefined : { y: -1 }}
+            transition={{ duration: 0.14 }}
+            className="p-4 sm:p-5 rounded-2xl bg-white dark:bg-[#11192a] border border-slate-200 dark:border-slate-800 game-card space-y-4"
+          >
+            <div className="flex items-start justify-between gap-3">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <CraftGameEmblem gameId={selectedGame} size={34} className="shrink-0" />
+                <div className="min-w-0">
+                  <h2 className="text-sm sm:text-base font-bold text-slate-900 dark:text-slate-100 truncate">
+                    Host {gameMeta.name} Room
+                  </h2>
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
+                    Instant 6-char lobby code or direct friend invite · Free
+                  </p>
+                </div>
               </div>
+              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-emerald-500/12 border border-emerald-500/25 text-[11px] font-bold text-emerald-700 dark:text-emerald-300 shrink-0 whitespace-nowrap">
+                <ShieldCheck size={12} /> 0 Coins · Free
+              </span>
             </div>
-            <span className="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-600 dark:text-emerald-400 shrink-0">
-              <ShieldCheck size={13} /> 0 Coins
-            </span>
-          </div>
 
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex flex-wrap gap-1.5">
-              {gameMeta.formats.map((f) => (
-                <button
-                  key={f.id}
-                  type="button"
-                  onClick={() => {
-                    soundService.playClick();
-                    setSelectedFormat(f.id);
-                  }}
-                  className={`min-h-[34px] px-3 rounded-lg border text-xs font-semibold cursor-pointer transition-all ${
-                    selectedFormat === f.id
-                      ? 'bg-slate-900 text-white border-slate-900 dark:bg-blue-600 dark:border-blue-600 shadow-2xs'
-                      : 'bg-slate-50 dark:bg-slate-900 border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
-                  }`}
-                >
-                  {f.label}
-                </button>
-              ))}
+            <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-900/70 border border-slate-200/80 dark:border-slate-800 space-y-2.5">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[11px] font-semibold text-slate-600 dark:text-slate-300">
+                  Match Format
+                </span>
+                <span className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
+                  {gameMeta.formats.find((f) => f.id === selectedFormat)?.summary ?? gameMeta.tagline}
+                </span>
+              </div>
+
+              <div className="flex flex-wrap gap-1.5">
+                {gameMeta.formats.map((f) => (
+                  <button
+                    key={f.id}
+                    type="button"
+                    onClick={() => {
+                      soundService.playClick();
+                      setSelectedFormat(f.id);
+                    }}
+                    className={`min-h-[34px] px-3 rounded-lg border text-xs font-semibold cursor-pointer transition-all whitespace-nowrap ${
+                      selectedFormat === f.id
+                        ? 'bg-emerald-600 text-white border-emerald-600 shadow-2xs'
+                        : 'bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700'
+                    }`}
+                  >
+                    {f.label}
+                  </button>
+                ))}
+              </div>
             </div>
 
             <button
               type="button"
               disabled={creating}
               onClick={() => void handleCreateRoom()}
-              className={`min-h-[38px] px-4 rounded-xl inline-flex items-center justify-center gap-1.5 text-xs font-bold transition-all cursor-pointer active:scale-[0.98] disabled:opacity-50 whitespace-nowrap ${selectedTheme.accentButton}`}
+              className="w-full min-h-[42px] px-4 rounded-xl bg-gradient-to-b from-emerald-500 to-emerald-600 hover:from-emerald-400 hover:to-emerald-600 text-white shadow-[0_3px_0_#047857] inline-flex items-center justify-center gap-2 text-sm font-bold transition-all cursor-pointer active:scale-[0.985] disabled:opacity-50 whitespace-nowrap"
             >
-              <Sparkles size={14} />
-              <span>{creating ? 'Creating...' : 'Create Room'}</span>
+              <Sparkles size={15} />
+              <span>{creating ? 'Creating Room...' : 'Create Private Room'}</span>
             </button>
+          </motion.section>
+
+          {/* Join via Code Card */}
+          <motion.section
+            whileHover={prefersReduced ? undefined : { y: -1 }}
+            transition={{ duration: 0.14 }}
+            className="p-4 sm:p-5 rounded-2xl bg-white dark:bg-[#11192a] border border-slate-200 dark:border-slate-800 game-card space-y-3.5"
+          >
+            <div className="flex items-center gap-2.5">
+              <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-blue-500 to-indigo-600 text-white shadow-xs flex items-center justify-center shrink-0">
+                <KeyRound size={16} />
+              </div>
+              <div>
+                <h2 className="text-sm font-bold text-slate-900 dark:text-slate-100">
+                  Join with Room Code
+                </h2>
+                <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                  Enter a friend’s 6-character code to take a seat
+                </p>
+              </div>
+            </div>
+
+            <form onSubmit={(e) => void handleJoinRoom(e)} className="flex items-center gap-2">
+              <div className="relative flex-1 min-w-0">
+                <KeyRound
+                  size={14}
+                  className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none"
+                />
+                <input
+                  id="friend-room-code"
+                  type="text"
+                  maxLength={8}
+                  value={joinCode}
+                  onChange={(e) =>
+                    setJoinCode(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ''))
+                  }
+                  placeholder="ENTER CODE"
+                  aria-label="6-character room code"
+                  className="w-full min-h-[40px] pl-8 pr-3 rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-sm font-mono font-bold tracking-[0.2em] uppercase text-slate-900 dark:text-slate-100 placeholder:tracking-normal placeholder:font-sans placeholder:font-normal placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-emerald-500/45"
+                />
+              </div>
+              <Button type="submit" variant="primary" size="md" disabled={joining || joinCode.trim().length < 4}>
+                <KeyRound size={14} />
+                {joining ? 'Joining...' : 'Join'}
+              </Button>
+            </form>
+          </motion.section>
+        </div>
+
+        {/* Right Side Subsection: Dedicated My Friend List Panel */}
+        <aside className="lg:col-span-5 p-4 rounded-2xl bg-white dark:bg-[#11192a] border border-slate-200 dark:border-slate-800 game-card space-y-3.5 lg:sticky lg:top-4">
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2.5 min-w-0">
+              <div className="w-8 h-8 rounded-xl bg-emerald-500/12 border border-emerald-500/25 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0">
+                <Users size={16} />
+              </div>
+              <div className="min-w-0">
+                <h2 className="text-sm font-bold text-slate-900 dark:text-slate-100 truncate">
+                  My Friend List ({friends.length})
+                </h2>
+                <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
+                  Tap Invite to launch {gameMeta.name} together
+                </p>
+              </div>
+            </div>
           </div>
-        </motion.section>
 
-        {/* Join via Code Card */}
-        <motion.section
-          whileHover={prefersReduced ? undefined : { y: -1 }}
-          transition={{ duration: 0.14 }}
-          className="p-4 rounded-2xl bg-white dark:bg-[#11192a] border border-slate-200 dark:border-slate-800 game-card flex flex-col justify-between gap-3.5"
-        >
-          <div className="flex items-center gap-2.5">
-            <div className="w-8 h-8 rounded-xl bg-gradient-to-br from-blue-500 to-indigo-600 text-white shadow-xs flex items-center justify-center shrink-0">
-              <KeyRound size={16} />
-            </div>
-            <div>
-              <h2 className="text-sm font-bold text-slate-900 dark:text-slate-100">
-                Join with Room Code
-              </h2>
-              <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                Enter your friend’s 6-character code to take a seat
-              </p>
-            </div>
-          </div>
-
-          <form onSubmit={(e) => void handleJoinRoom(e)} className="flex items-center gap-2">
-            <input
-              id="friend-room-code"
-              type="text"
-              maxLength={8}
-              value={joinCode}
-              onChange={(e) => setJoinCode(e.target.value.toUpperCase())}
-              placeholder="BV7K2P"
-              aria-label="6-character room code"
-              className="flex-1 min-w-0 min-h-[38px] px-3 rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-sm font-mono font-bold tracking-[0.2em] text-center uppercase text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-500"
-            />
-            <Button type="submit" variant="primary" size="sm" disabled={joining}>
-              <KeyRound size={14} />
-              {joining ? 'Joining...' : 'Join'}
-            </Button>
-          </form>
-        </motion.section>
-      </div>
-
-      {/* Per-User Friend List Card */}
-      <section className="p-4 sm:p-5 rounded-2xl bg-white dark:bg-[#11192a] border border-slate-200 dark:border-slate-800 game-card space-y-4">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <div className="flex items-center gap-2.5">
-            <div className="w-9 h-9 rounded-xl bg-emerald-500/12 border border-emerald-500/25 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0">
-              <Users size={18} />
-            </div>
-            <div>
-              <h2 className="text-sm sm:text-base font-bold text-slate-900 dark:text-slate-100">
-                My Friend List ({friends.length})
-              </h2>
-              <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                Friends for <span className="font-semibold">@{profile.username}</span>
-              </p>
-            </div>
-          </div>
-
-          <form onSubmit={(e) => void handleAddFriend(e)} className="flex items-center gap-2 sm:w-96">
+          <form onSubmit={(e) => void handleAddFriend(e)} className="flex items-center gap-2">
             <div className="relative flex-1 min-w-0">
               <Search
-                size={14}
+                size={13}
                 className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none"
               />
               <input
@@ -664,169 +690,170 @@ export function FriendsHubScreen({
                 onChange={(e) => setFriendQuery(e.target.value)}
                 placeholder="Search @username or Invite Code"
                 aria-label="Search or add friend by username or code"
-                className="w-full min-h-[38px] pl-8 pr-3 rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-xs text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-500"
+                className="w-full min-h-[36px] pl-8 pr-2.5 rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-xs text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-500"
               />
             </div>
             <Button type="submit" variant="primary" size="sm" disabled={addingFriend || !friendQuery.trim()}>
-              <UserPlus size={14} />
-              {addingFriend ? 'Adding...' : 'Add'}
+              <UserPlus size={13} />
+              {addingFriend ? '...' : 'Add'}
             </Button>
           </form>
-        </div>
 
-        {/* Live Search Matches Dropdown */}
-        {friendQuery.trim().replace(/^@+/, '').length >= 2 && (
-          <div className="p-3 rounded-xl bg-blue-500/5 dark:bg-blue-950/25 border border-blue-500/25 space-y-2">
-            <div className="flex items-center justify-between text-[11px] font-bold text-blue-700 dark:text-blue-300">
-              <span>Search Results for “{friendQuery.trim()}”</span>
-              {searchingPlayers && <span className="text-slate-400">Searching...</span>}
-            </div>
+          {/* Live Search Matches Dropdown inside Side Panel */}
+          {friendQuery.trim().replace(/^@+/, '').length >= 2 && (
+            <div className="p-2.5 rounded-xl bg-blue-500/5 dark:bg-blue-950/25 border border-blue-500/25 space-y-2">
+              <div className="flex items-center justify-between text-[11px] font-bold text-blue-700 dark:text-blue-300">
+                <span className="truncate">Matches for “{friendQuery.trim()}”</span>
+                {searchingPlayers && <span className="text-slate-400 shrink-0">Searching...</span>}
+              </div>
 
-            {!searchingPlayers && searchResults.length === 0 ? (
-              <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                No matching players found. Check the exact @username or add via referral code.
-              </p>
-            ) : (
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
-                {searchResults.map((candidate) => {
-                  const isAlreadyFriend =
-                    Boolean(candidate.alreadyFriend) ||
-                    friends.some((f) => f.userId === candidate.userId);
-                  return (
-                    <div
-                      key={candidate.userId}
-                      className="p-2.5 rounded-xl bg-white dark:bg-[#10192b] border border-slate-200/80 dark:border-slate-800 flex items-center justify-between gap-2"
-                    >
-                      <div className="flex items-center gap-2.5 min-w-0">
-                        <div className="relative shrink-0">
-                          <Avatar avatarKey={candidate.avatarKey} size="sm" />
-                          <span
-                            title={candidate.isOnline ? 'Online now' : 'Offline'}
-                            className={`absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 rounded-full border-2 border-white dark:border-[#10192b] ${
-                              candidate.isOnline ? 'bg-emerald-500' : 'bg-slate-400'
-                            }`}
-                          />
-                        </div>
-                        <div className="min-w-0">
-                          <div className="flex items-center gap-1">
-                            <span className="text-xs font-bold text-slate-900 dark:text-slate-100 truncate">
-                              {candidate.displayName}
-                            </span>
-                            <CountryFlag countryCode={candidate.countryCode} size="xs" />
+              {!searchingPlayers && searchResults.length === 0 ? (
+                <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                  No matching players found. Check the exact @username or add via referral code.
+                </p>
+              ) : (
+                <div className="space-y-1.5 max-h-48 overflow-y-auto pr-0.5">
+                  {searchResults.map((candidate) => {
+                    const isAlreadyFriend =
+                      Boolean(candidate.alreadyFriend) ||
+                      friends.some((f) => f.userId === candidate.userId);
+                    return (
+                      <div
+                        key={candidate.userId}
+                        className="p-2 rounded-xl bg-white dark:bg-[#10192b] border border-slate-200/80 dark:border-slate-800 flex items-center justify-between gap-2"
+                      >
+                        <div className="flex items-center gap-2 min-w-0">
+                          <div className="relative shrink-0">
+                            <Avatar avatarKey={candidate.avatarKey} size="sm" />
+                            <span
+                              title={candidate.isOnline ? 'Online now' : 'Offline'}
+                              className={`absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 rounded-full border-2 border-white dark:border-[#10192b] ${
+                                candidate.isOnline ? 'bg-emerald-500' : 'bg-slate-400'
+                              }`}
+                            />
                           </div>
-                          <p className="text-[11px] font-mono text-slate-500 dark:text-slate-400 truncate">
-                            @{candidate.username}
-                          </p>
+                          <div className="min-w-0">
+                            <div className="flex items-center gap-1">
+                              <span className="text-xs font-bold text-slate-900 dark:text-slate-100 truncate">
+                                {candidate.displayName}
+                              </span>
+                              <CountryFlag countryCode={candidate.countryCode} size="xs" />
+                            </div>
+                            <p className="text-[10px] font-mono text-slate-500 dark:text-slate-400 truncate">
+                              @{candidate.username}
+                            </p>
+                          </div>
                         </div>
-                      </div>
 
-                      <div className="flex items-center gap-1.5 shrink-0">
-                        {!isAlreadyFriend && (
+                        <div className="flex items-center gap-1 shrink-0">
+                          {!isAlreadyFriend && (
+                            <button
+                              type="button"
+                              disabled={addingFriend}
+                              onClick={() => void handleQuickAddSearchResult(candidate)}
+                              className="min-h-[28px] px-2 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-200 text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer transition-colors whitespace-nowrap"
+                            >
+                              <UserPlus size={11} />
+                              <span>Add</span>
+                            </button>
+                          )}
                           <button
                             type="button"
-                            disabled={addingFriend}
-                            onClick={() => void handleQuickAddSearchResult(candidate)}
-                            className="min-h-[30px] px-2.5 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-200 text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer transition-colors"
+                            disabled={invitingFriendId === candidate.userId}
+                            onClick={() => void handleInviteFriendToRoom(candidate)}
+                            className="min-h-[28px] px-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer transition-colors disabled:opacity-50 whitespace-nowrap"
                           >
-                            <UserPlus size={11} />
-                            <span>Add</span>
+                            <Send size={11} />
+                            <span>
+                              {invitingFriendId === candidate.userId ? '...' : 'Invite'}
+                            </span>
                           </button>
-                        )}
-                        <button
-                          type="button"
-                          disabled={invitingFriendId === candidate.userId}
-                          onClick={() => void handleInviteFriendToRoom(candidate)}
-                          className="min-h-[30px] px-2.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer transition-colors disabled:opacity-50"
-                        >
-                          <Send size={11} />
-                          <span>
-                            {invitingFriendId === candidate.userId ? 'Sending...' : 'Invite'}
-                          </span>
-                        </button>
+                        </div>
                       </div>
-                    </div>
-                  );
-                })}
-              </div>
-            )}
-          </div>
-        )}
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          )}
 
-        {loadingFriends ? (
-          <p className="text-xs text-slate-500 dark:text-slate-400 py-4 text-center">
-            Loading friends...
-          </p>
-        ) : friends.length === 0 ? (
-          <div className="p-5 rounded-xl bg-slate-50 dark:bg-slate-900/60 border border-dashed border-slate-300 dark:border-slate-700 text-center space-y-1">
-            <p className="text-xs font-bold text-slate-800 dark:text-slate-200">
-              No friends added yet
+          {loadingFriends ? (
+            <p className="text-xs text-slate-500 dark:text-slate-400 py-4 text-center">
+              Loading friends...
             </p>
-            <p className="text-[11px] text-slate-500 dark:text-slate-400">
-              Search by <span className="font-mono">@username</span> above to add & send instant popup game invites.
-            </p>
-          </div>
-        ) : (
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
-            {friends.map((friend) => (
-              <div
-                key={friend.userId}
-                className="p-3 rounded-xl bg-slate-50 dark:bg-slate-900/75 border border-slate-200/80 dark:border-slate-800 flex items-center justify-between gap-2.5"
-              >
-                <div className="flex items-center gap-2.5 min-w-0">
-                  <div className="relative shrink-0">
-                    <Avatar avatarKey={friend.avatarKey} size="sm" />
-                    <span
-                      title={friend.isOnline ? 'Online now' : 'Offline'}
-                      className={`absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 rounded-full border-2 border-white dark:border-slate-900 ${
-                        friend.isOnline ? 'bg-emerald-500' : 'bg-slate-400'
-                      }`}
-                    />
-                  </div>
-                  <div className="min-w-0">
-                    <div className="flex items-center gap-1.5">
-                      <span className="text-xs font-bold text-slate-900 dark:text-slate-100 truncate">
-                        {friend.displayName}
-                      </span>
-                      <CountryFlag countryCode={friend.countryCode} size="xs" />
+          ) : friends.length === 0 ? (
+            <div className="p-4 rounded-xl bg-slate-50 dark:bg-slate-900/60 border border-dashed border-slate-300 dark:border-slate-700 text-center space-y-1">
+              <p className="text-xs font-bold text-slate-800 dark:text-slate-200">
+                No friends added yet
+              </p>
+              <p className="text-[11px] text-slate-500 dark:text-slate-400 leading-relaxed">
+                Search by <span className="font-mono">@username</span> above to add &amp; send instant popup invites.
+              </p>
+            </div>
+          ) : (
+            <div className="space-y-2 max-h-[360px] overflow-y-auto pr-0.5">
+              {friends.map((friend) => (
+                <div
+                  key={friend.userId}
+                  className="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-900/75 border border-slate-200/80 dark:border-slate-800 flex items-center justify-between gap-2"
+                >
+                  <div className="flex items-center gap-2 min-w-0">
+                    <div className="relative shrink-0">
+                      <Avatar avatarKey={friend.avatarKey} size="sm" />
+                      <span
+                        title={friend.isOnline ? 'Online now' : 'Offline'}
+                        className={`absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 rounded-full border-2 border-white dark:border-slate-900 ${
+                          friend.isOnline ? 'bg-emerald-500' : 'bg-slate-400'
+                        }`}
+                      />
                     </div>
-                    <p className="text-[11px] font-mono text-slate-500 dark:text-slate-400 truncate">
-                      @{friend.username}
-                      {friend.isOnline ? (
-                        <span className="ml-1.5 text-emerald-600 dark:text-emerald-400 font-sans font-semibold">
-                          • Online
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-1">
+                        <span className="text-xs font-bold text-slate-900 dark:text-slate-100 truncate">
+                          {friend.displayName}
                         </span>
-                      ) : null}
-                    </p>
+                        <CountryFlag countryCode={friend.countryCode} size="xs" />
+                      </div>
+                      <p className="text-[10px] font-mono text-slate-500 dark:text-slate-400 truncate">
+                        @{friend.username}
+                        {friend.isOnline ? (
+                          <span className="ml-1.5 text-emerald-600 dark:text-emerald-400 font-sans font-semibold">
+                            • Online
+                          </span>
+                        ) : null}
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <button
+                      type="button"
+                      disabled={invitingFriendId === friend.userId}
+                      onClick={() => void handleInviteFriendToRoom(friend)}
+                      title={`Invite to ${gameMeta.name}`}
+                      className="min-h-[30px] px-2.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer transition-colors disabled:opacity-50 whitespace-nowrap"
+                    >
+                      <Send size={11} />
+                      <span>
+                        {invitingFriendId === friend.userId ? 'Inviting...' : 'Invite'}
+                      </span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => void handleRemoveFriend(friend.userId)}
+                      title={`Remove ${friend.displayName}`}
+                      aria-label={`Remove ${friend.displayName}`}
+                      className="min-h-[30px] min-w-[30px] rounded-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-500 hover:text-rose-500 flex items-center justify-center cursor-pointer transition-colors"
+                    >
+                      <UserMinus size={12} />
+                    </button>
                   </div>
                 </div>
-
-                <div className="flex items-center gap-1.5 shrink-0">
-                  <button
-                    type="button"
-                    disabled={invitingFriendId === friend.userId}
-                    onClick={() => void handleInviteFriendToRoom(friend)}
-                    className="min-h-[32px] px-2.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer transition-colors disabled:opacity-50"
-                  >
-                    <Send size={11} />
-                    <span>
-                      {invitingFriendId === friend.userId ? 'Inviting...' : `Invite (${gameMeta.name})`}
-                    </span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => void handleRemoveFriend(friend.userId)}
-                    title={`Remove ${friend.displayName}`}
-                    aria-label={`Remove ${friend.displayName}`}
-                    className="min-h-[32px] min-w-[32px] rounded-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-500 hover:text-rose-500 flex items-center justify-center cursor-pointer transition-colors"
-                  >
-                    <UserMinus size={13} />
-                  </button>
-                </div>
-              </div>
-            ))}
-          </div>
-        )}
-      </section>
+              ))}
+            </div>
+          )}
+        </aside>
+      </div>
     </div>
   );
 }

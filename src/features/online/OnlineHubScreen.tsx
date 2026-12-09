@@ -191,6 +191,10 @@ export function OnlineHubScreen({
 
   const handleAddLeaderboardFriend = async (entry: LeaderboardEntry) => {
     soundService.playClick();
+    if (!isCloudUser) {
+      onOpenAuth();
+      return;
+    }
     setAddingFriendId(entry.userId);
     setFriendFeedback(null);
     const res = await backendAdapter.addFriend(entry.username);
@@ -652,47 +656,8 @@ export function OnlineHubScreen({
           </div>
         </>
         )
-      ) : !isCloudUser || (!loadingLeaderboard && !hasUnlockedLeaderboard) ? (
-        /* Leaderboard Locked Until 1st Online Match Completes */
-        <section className="p-6 sm:p-8 rounded-2xl bg-white dark:bg-[#11192a] border border-amber-500/30 game-card text-center space-y-4">
-          <div className="w-14 h-14 mx-auto rounded-2xl bg-gradient-to-br from-amber-400/20 to-orange-500/15 border border-amber-400/40 text-amber-600 dark:text-amber-300 flex items-center justify-center shadow-xs">
-            <Trophy size={26} />
-          </div>
-          <div className="max-w-md mx-auto space-y-1.5">
-            <h2 className="text-base sm:text-lg font-bold text-slate-900 dark:text-slate-100">
-              {isCloudUser
-                ? 'Play Your 1st Online Match to Unlock Leaderboard'
-                : 'Sign In & Play 1 Online Match'}
-            </h2>
-            <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
-              {isCloudUser
-                ? 'As soon as you finish your first online match, the Arena Leaderboard unlocks and your profile syncs automatically. Standings refresh every 12 hours.'
-                : 'Sign in with a BoardVerse account and finish one online match to unlock global standings and auto-sync your rank.'}
-            </p>
-          </div>
-          <div className="flex flex-wrap items-center justify-center gap-2.5">
-            {isCloudUser ? (
-              <Button
-                variant="primary"
-                size="md"
-                onClick={() => {
-                  soundService.playClick();
-                  setSectionTab('matchmaking');
-                }}
-              >
-                <Sparkles size={15} />
-                Play 1st Online Match
-              </Button>
-            ) : (
-              <Button variant="primary" size="md" onClick={onOpenAuth}>
-                <Sparkles size={15} />
-                Sign In / Create Account
-              </Button>
-            )}
-          </div>
-        </section>
       ) : (
-        /* Clean Podium + Standings Arena Leaderboard */
+        /* Clean Podium + Standings Arena Leaderboard (Publicly Viewable) */
         <section className="space-y-3.5">
           {/* Game Filter & Refresh Bar */}
           <div className="flex flex-wrap items-center justify-between gap-2 p-3 rounded-2xl bg-white dark:bg-[#11192a] border border-slate-200/90 dark:border-slate-800 game-card">
@@ -753,7 +718,16 @@ export function OnlineHubScreen({
               )}
             </div>
 
-            {leaderboard?.myRank ? (
+            {!isCloudUser ? (
+              <div className="px-3.5 py-2 rounded-2xl bg-blue-600/8 dark:bg-blue-500/10 border border-blue-500/25 flex items-center justify-between gap-2.5 text-[11px]">
+                <span className="font-medium text-slate-700 dark:text-slate-200">
+                  Sign in &amp; play 1 online match to earn your own rank.
+                </span>
+                <Button variant="primary" size="sm" onClick={onOpenAuth}>
+                  Sign In
+                </Button>
+              </div>
+            ) : leaderboard?.myRank ? (
               <div className="px-3.5 py-2.5 rounded-2xl bg-gradient-to-r from-blue-600/10 via-indigo-500/8 to-amber-500/10 border border-blue-500/25 flex items-center justify-between gap-2">
                 <div className="flex items-center gap-2 text-xs min-w-0">
                   <span className="px-2 py-0.5 rounded-lg bg-blue-600 text-white font-bold tabular-nums shrink-0">
@@ -770,11 +744,27 @@ export function OnlineHubScreen({
                     setFriendFeedback(null);
                     setInspectedPlayer(leaderboard.myRank);
                   }}
-                  className="text-xs font-bold text-blue-600 dark:text-blue-400 hover:underline inline-flex items-center gap-0.5 cursor-pointer shrink-0"
+                  className="text-xs font-bold text-blue-600 dark:text-blue-400 hover:underline inline-flex items-center gap-0.5 cursor-pointer shrink-0 whitespace-nowrap"
                 >
                   <span>My Card</span>
                   <ChevronRight size={14} />
                 </button>
+              </div>
+            ) : !hasUnlockedLeaderboard ? (
+              <div className="px-3.5 py-2 rounded-2xl bg-amber-500/10 border border-amber-500/30 flex items-center justify-between gap-2.5 text-[11px]">
+                <span className="font-medium text-slate-700 dark:text-slate-200">
+                  Play 1 online match to appear on the leaderboard.
+                </span>
+                <Button
+                  variant="primary"
+                  size="sm"
+                  onClick={() => {
+                    soundService.playClick();
+                    setSectionTab('matchmaking');
+                  }}
+                >
+                  Play Online
+                </Button>
               </div>
             ) : (
               <div className="px-3.5 py-2.5 rounded-2xl bg-slate-50 dark:bg-slate-900/70 border border-slate-200 dark:border-slate-800 text-[11px] text-slate-500 dark:text-slate-400 flex items-center">
@@ -1076,15 +1066,21 @@ export function OnlineHubScreen({
             <div className="flex flex-wrap items-center justify-end gap-2 pt-1">
               {inspectedPlayer.userId !== currentSessionUserId && inspectedPlayer.isCloudUser && (
                 <Button
-                  variant={friendIds.has(inspectedPlayer.userId) ? 'secondary' : 'primary'}
+                  variant={isCloudUser && friendIds.has(inspectedPlayer.userId) ? 'secondary' : 'primary'}
                   size="sm"
                   disabled={
-                    addingFriendId === inspectedPlayer.userId ||
-                    friendIds.has(inspectedPlayer.userId)
+                    isCloudUser &&
+                    (addingFriendId === inspectedPlayer.userId ||
+                      friendIds.has(inspectedPlayer.userId))
                   }
                   onClick={() => void handleAddLeaderboardFriend(inspectedPlayer)}
                 >
-                  {friendIds.has(inspectedPlayer.userId) ? (
+                  {!isCloudUser ? (
+                    <>
+                      <UserPlus size={14} />
+                      Sign In to Add Friend
+                    </>
+                  ) : friendIds.has(inspectedPlayer.userId) ? (
                     <>
                       <Check size={14} />
                       Already Friends

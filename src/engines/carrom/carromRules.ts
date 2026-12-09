@@ -280,14 +280,20 @@ export function applyCarromShot(
     }
   }
 
-  const oppRemaining = getRemainingCoinsCount(nextCoins, oppTeam);
+  // Also prevent leaving the opponent with 0 coins while Queen is still uncovered (which would make Queen un-coverable)
+  let oppRemaining = getRemainingCoinsCount(nextCoins, oppTeam);
+  if (oppRemaining === 0 && nextQueenState !== 'covered') {
+    const lastOpp = nextCoins.find((c) => c.kind === oppTeam && c.pocketed);
+    if (lastOpp) {
+      returnCoinToCenter(lastOpp);
+      oppRemaining = 1;
+    }
+  }
 
-  // Check winning condition (either own team cleared all coins cleanly, or opponent's last coin was pocketed cleanly)
+  // Check winning condition (either own team cleared all coins cleanly, or opponent's last coin was pocketed while Queen covered)
   let winnerTeam: CarromTeam | null = null;
   if (ownRemaining === 0 && nextQueenState !== 'pending_cover') {
     winnerTeam = ownTeam;
-  } else if (oppRemaining === 0 && nextQueenState !== 'pending_cover' && nextQueenState !== 'on_board') {
-    winnerTeam = oppTeam;
   } else if (oppRemaining === 0 && nextQueenState === 'covered') {
     winnerTeam = oppTeam;
   }

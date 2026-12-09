@@ -9,7 +9,6 @@ import {
   Flag,
   Link2,
   Play,
-  RotateCcw,
   Search,
   Send,
   UserPlus,
@@ -21,7 +20,7 @@ import { Button } from '../../design-system/components/Button';
 import { CountryFlag } from '../../design-system/components/CountryFlag';
 import { MatchChatBox } from '../../design-system/components/MatchChatBox';
 import { MatchPlayersBar } from '../../design-system/components/MatchPlayersBar';
-import { WinCelebration } from '../../design-system/components/WinCelebration';
+import { MatchResultOverlay } from '../../design-system/components/MatchResultOverlay';
 import type { CarromFrameCoin, CarromShotParams } from '../../engines/carrom/carromPhysics';
 import {
   findLegalBaselinePosition,
@@ -38,7 +37,6 @@ import { soundService } from '../../services/audio/soundService';
 import { backendAdapter } from '../../services/backend/backendAdapter';
 import { realtimeClient } from '../../services/backend/realtimeClient';
 import { hapticService } from '../../services/haptics/hapticService';
-import { ACHIEVEMENT_CATALOG } from '../../shared/constants/achievements';
 import { getGameById } from '../../shared/constants/games';
 import { buildShareUrl } from '../../shared/utils/appUrl';
 import type { FriendEntry, PlayerProfile } from '../../shared/types/domain';
@@ -98,9 +96,11 @@ export function OnlineGameArena({
   const [strikerOffset, setStrikerOffset] = useState(0);
   const [animCoins, setAnimCoins] = useState<CarromFrameCoin[] | null>(null);
   const [isAnimatingShot, setIsAnimatingShot] = useState(false);
+  const [resultDismissed, setResultDismissed] = useState(false);
   const lastPlaybackSeqRef = useRef<number>(initialRoom.seq);
   const lastNotifiedCheckSeqRef = useRef<number>(-1);
   const recordedMatchKeyRef = useRef<string | null>(null);
+  const soundPlayedKeyRef = useRef<string | null>(null);
 
   const sessionUser = backendAdapter.getSessionUser();
   const myUserId = sessionUser?.userId ?? profile.playerId;
@@ -295,11 +295,6 @@ export function OnlineGameArena({
         ? Math.max(1, Math.round((room.endedAt - room.startedAt) / 1000))
         : 1;
 
-    if (didWin) {
-      soundService.playVictory();
-      hapticService.success();
-    }
-
     const cleanedOpponentName = (opponentSeat?.displayName ?? 'Online Opponent')
       .replace(/\s+Bot$/i, '')
       .trim() || 'Online Opponent';
@@ -320,6 +315,43 @@ export function OnlineGameArena({
       }
     });
   }, [room, mySeat, onRecordMatch]);
+
+  useEffect(() => {
+    if (room.status !== 'finished') {
+      setResultDismissed(false);
+    }
+  }, [room.status]);
+
+  const carromFramesCount =
+    room.gameEnvelope?.gameId === 'carrom'
+      ? (room.gameEnvelope.lastShotFrames?.length ?? 0)
+      : 0;
+  const waitingForCarromPlayback =
+    room.gameEnvelope?.gameId === 'carrom' &&
+    (isAnimatingShot ||
+      (carromFramesCount > 0 && room.seq !== lastPlaybackSeqRef.current));
+
+  useEffect(() => {
+    if (room.status !== 'finished' || waitingForCarromPlayback) return;
+    const matchKey = `${room.roomId}:${room.startedAt ?? room.createdAt}`;
+    if (soundPlayedKeyRef.current === matchKey) return;
+    soundPlayedKeyRef.current = matchKey;
+
+    const mySeatIndex = mySeat?.seatIndex ?? 0;
+    const didWin = room.winnerSeatIndices.includes(mySeatIndex);
+    if (didWin) {
+      soundService.playVictory();
+      hapticService.success();
+    }
+  }, [
+    room.status,
+    room.roomId,
+    room.startedAt,
+    room.createdAt,
+    room.winnerSeatIndices,
+    mySeat?.seatIndex,
+    waitingForCarromPlayback,
+  ]);
 
   const dispatchAction = useCallback(
     async (action: OnlineGameAction) => {
@@ -996,76 +1028,59 @@ export function OnlineGameArena({
         })()}
       </main>
 
-      {/* Match Completion & Rematch Overlay */}
-      {isFinished && (
-        <div className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="w-full max-w-md rounded-3xl bg-white dark:bg-[#11192a] border border-slate-200 dark:border-slate-800 shadow-2xl game-card p-6 text-center space-y-4">
-            {(() => {
-              const isDraw = room.winnerSeatIndices.length === 0;
-              const didWin = room.winnerSeatIndices.includes(mySeatIdx);
-              const winnerSeat =
-                room.winnerSeatIndices.length > 0
-                  ? room.seats[room.winnerSeatIndices[0]]
-                  : null;
-              return (
-                <>
-                  <WinCelebration
-                    isVictory={!isDraw && didWin}
-                    subtitleBadge={!isDraw && didWin ? 'Arena Champion' : undefined}
-                  />
-                  <h2 className="text-xl font-bold">
-                    {isDraw
-                      ? 'Match Drawn'
-                      : didWin
-                        ? 'Victory!'
-                        : `${(winnerSeat?.displayName ?? 'Opponent').replace(/\s+Bot$/i, '')} Wins`}
-                  </h2>
-                  <p className="text-xs text-slate-600 dark:text-slate-400">
-                    {room.mode === 'online_quick' || !room.isBotMatch
-                      ? 'Verified online match recorded to your profile.'
-                      : 'Match result recorded to your standing.'}
-                  </p>
-                </>
-              );
-            })()}
-
-            {newlyUnlockedIds.length > 0 && (
-              <div className="p-3 rounded-xl bg-amber-500/10 border border-amber-500/30 text-xs text-amber-800 dark:text-amber-200 space-y-1">
-                <p className="font-bold">Achievements Unlocked!</p>
-                {newlyUnlockedIds.map((id) => {
-                  const def = ACHIEVEMENT_CATALOG.find((a) => a.id === id);
-                  return <p key={id}>· {def?.title ?? id}</p>;
-                })}
-              </div>
-            )}
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-1">
-              <Button
-                variant="primary"
-                fullWidth
-                disabled={room.rematchVotes.includes(myUserId)}
-                onClick={() => {
-                  soundService.playClick();
-                  void backendAdapter.requestRematch(room.roomId).then((res) => {
-                    if (res.ok && res.data) {
-                      setRoom(res.data);
-                      setNewlyUnlockedIds([]);
-                    }
-                  });
-                }}
-              >
-                <RotateCcw size={15} />
-                {room.rematchVotes.includes(myUserId)
-                  ? `Waiting Rematch (${room.rematchVotes.length}/${room.seats.filter((s) => !s.isBot).length})`
-                  : 'Play Rematch'}
-              </Button>
-              <Button variant="secondary" fullWidth onClick={() => void handleLeave()}>
-                Exit Room
-              </Button>
-            </div>
-          </div>
-        </div>
-      )}
+      {/* Match Completion & Rematch Overlay (Dismissible to inspect final board) */}
+      {isFinished && !waitingForCarromPlayback && (() => {
+        const isDraw = room.winnerSeatIndices.length === 0;
+        const didWin = room.winnerSeatIndices.includes(mySeatIdx);
+        const winnerSeat =
+          room.winnerSeatIndices.length > 0
+            ? room.seats[room.winnerSeatIndices[0]]
+            : null;
+        const humanCount = room.seats.filter((s) => !s.isBot).length;
+        const votedRematch = room.rematchVotes.includes(myUserId);
+        const rematchLabel = votedRematch
+          ? `Waiting Rematch (${room.rematchVotes.length}/${humanCount})`
+          : 'Play Rematch';
+        return (
+          <MatchResultOverlay
+            titleId="online-match-result-title"
+            isVictory={!isDraw && didWin}
+            subtitleBadge={!isDraw && didWin ? 'Arena Champion' : undefined}
+            heading={
+              isDraw
+                ? 'Match Drawn'
+                : didWin
+                  ? 'Victory!'
+                  : `${(winnerSeat?.displayName ?? 'Opponent').replace(/\s+Bot$/i, '')} Wins`
+            }
+            detail={
+              room.mode === 'online_quick' || !room.isBotMatch
+                ? 'Verified online match recorded to your profile.'
+                : 'Match result recorded to your standing.'
+            }
+            newlyUnlockedIds={newlyUnlockedIds}
+            dismissed={resultDismissed}
+            onDismiss={() => setResultDismissed(true)}
+            onRestore={() => setResultDismissed(false)}
+            exitLabel="Exit Room"
+            onExit={() => void handleLeave()}
+            rematchLabel={rematchLabel}
+            rematchDisabled={votedRematch}
+            onRematch={() => {
+              soundService.playClick();
+              void backendAdapter.requestRematch(room.roomId).then((res) => {
+                if (res.ok && res.data) {
+                  setRoom(res.data);
+                  setNewlyUnlockedIds([]);
+                  if (res.data.status !== 'finished') {
+                    setResultDismissed(false);
+                  }
+                }
+              });
+            }}
+          />
+        );
+      })()}
 
       {/* Floating Reaction Pop-Up + Always-Reachable 5 Quick Reactions & Chat */}
       {!isFinished && floatingReaction && (

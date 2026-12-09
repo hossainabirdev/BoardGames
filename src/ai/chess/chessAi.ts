@@ -175,15 +175,24 @@ function orderMoves(moves: Move[]): Move[] {
   return [...moves].sort((a, b) => scoreMoveOrder(b) - scoreMoveOrder(a));
 }
 
+interface ChessSearchContext {
+  deadlineMs: number;
+  aborted: boolean;
+}
+
 function quiescence(
   chess: Chess,
   alpha: number,
   beta: number,
   qDepth: number,
-  deadlineMs: number,
+  ctx: ChessSearchContext,
 ): number {
+  if (ctx.aborted || Date.now() > ctx.deadlineMs) {
+    ctx.aborted = true;
+    return 0;
+  }
   const standPat = evaluateBoardPerspective(chess);
-  if (qDepth <= 0 || Date.now() > deadlineMs || chess.isGameOver()) {
+  if (qDepth <= 0 || chess.isGameOver()) {
     return standPat;
   }
   if (standPat >= beta) return beta;
@@ -195,8 +204,9 @@ function quiescence(
 
   for (const move of captures) {
     chess.move(move);
-    const score = -quiescence(chess, -beta, -a, qDepth - 1, deadlineMs);
+    const score = -quiescence(chess, -beta, -a, qDepth - 1, ctx);
     chess.undo();
+    if (ctx.aborted) return 0;
     if (score >= beta) return beta;
     if (score > a) a = score;
   }
@@ -209,17 +219,21 @@ function negamax(
   alpha: number,
   beta: number,
   qDepth: number,
-  deadlineMs: number,
+  ctx: ChessSearchContext,
 ): number {
+  if (ctx.aborted || Date.now() > ctx.deadlineMs) {
+    ctx.aborted = true;
+    return 0;
+  }
   if (chess.isCheckmate()) {
     return -900000 - depth * 100;
   }
   if (chess.isDraw()) {
     return 0;
   }
-  if (depth <= 0 || Date.now() > deadlineMs) {
+  if (depth <= 0) {
     return qDepth > 0
-      ? quiescence(chess, alpha, beta, qDepth, deadlineMs)
+      ? quiescence(chess, alpha, beta, qDepth, ctx)
       : evaluateBoardPerspective(chess);
   }
 
@@ -229,8 +243,9 @@ function negamax(
 
   for (const move of moves) {
     chess.move(move);
-    const score = -negamax(chess, depth - 1, -beta, -a, qDepth, deadlineMs);
+    const score = -negamax(chess, depth - 1, -beta, -a, qDepth, ctx);
     chess.undo();
+    if (ctx.aborted) return 0;
     if (score > best) best = score;
     if (score > a) a = score;
     if (a >= beta) break;
@@ -253,27 +268,27 @@ export function chooseChessMove(
     return legalMoves[0];
   }
 
+  // Immediate mate-in-1 detection for Medium/Hard/Expert (and avoid blatant blind miss on Easy most of the time)
+  const immediateMate = legalMoves.find((m) => m.san.includes('#'));
+  if (immediateMate && (difficulty !== 'easy' || rng() < 0.7)) {
+    return immediateMate;
+  }
+
   if (difficulty === 'easy') {
     const scored = legalMoves.map((move) => {
       chess.move(move);
-      const val = -evaluateBoardPerspective(chess) + (rng() - 0.5) * 320;
+      const val = -evaluateBoardPerspective(chess) + (rng() - 0.5) * 140;
       chess.undo();
       return { move, val };
     });
     scored.sort((a, b) => b.val - a.val);
-    const poolSize = Math.min(5, scored.length);
+    const poolSize = Math.min(3, scored.length);
     return scored[Math.floor(rng() * poolSize)].move;
-  }
-
-  // Immediate mate-in-1 detection for Medium/Hard/Expert
-  const immediateMate = legalMoves.find((m) => m.san.includes('#'));
-  if (immediateMate) {
-    return immediateMate;
   }
 
   const maxDepth =
     difficulty === 'medium' ? 2 : difficulty === 'hard' ? 3 : 4;
-  const qDepth = difficulty === 'expert' ? 3 : difficulty === 'hard' ? 2 : 0;
+  const qDepth = difficulty === 'expert' ? 3 : 2;
   const deadlineMs = Date.now() + (difficulty === 'expert' ? 420 : 280);
 
   let overallBestMove = legalMoves[0];
@@ -284,11 +299,14 @@ export function chooseChessMove(
     let depthBestScore = -Infinity;
     let alpha = -Infinity;
     const beta = Infinity;
-    let aborted = false;
+    const ctx: ChessSearchContext = {
+      deadlineMs: depth === 1 ? Date.now() + 2000 : deadlineMs,
+      aborted: false,
+    };
 
     for (const move of legalMoves) {
       if (depth > 1 && Date.now() > deadlineMs) {
-        aborted = true;
+        ctx.aborted = true;
         break;
       }
       chess.move(move);
@@ -298,10 +316,13 @@ export function chooseChessMove(
         -beta,
         -alpha,
         qDepth,
-        deadlineMs,
+        ctx,
       );
       chess.undo();
 
+      if (ctx.aborted) {
+        break;
+      }
       if (score > depthBestScore) {
         depthBestScore = score;
         depthBestMove = move;
@@ -311,7 +332,7 @@ export function chooseChessMove(
       }
     }
 
-    if (!aborted) {
+    if (!ctx.aborted) {
       overallBestMove = depthBestMove;
     } else {
       break;

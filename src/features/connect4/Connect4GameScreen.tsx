@@ -5,7 +5,7 @@ import { Button } from '../../design-system/components/Button';
 import { GamePauseModal } from '../../design-system/components/GamePauseModal';
 import { MatchChatBox } from '../../design-system/components/MatchChatBox';
 import { MatchPlayersBar } from '../../design-system/components/MatchPlayersBar';
-import { WinCelebration } from '../../design-system/components/WinCelebration';
+import { MatchResultOverlay } from '../../design-system/components/MatchResultOverlay';
 import {
   createInitialConnect4State,
   dropConnect4Disc,
@@ -19,7 +19,6 @@ import type {
 } from '../../offline/repositories/localRepository';
 import { soundService } from '../../services/audio/soundService';
 import { hapticService } from '../../services/haptics/hapticService';
-import { ACHIEVEMENT_CATALOG } from '../../shared/constants/achievements';
 import { pickRandomBotIdentity } from '../../shared/constants/bots';
 import type { AiDifficulty, BotIdentity, PlayerProfile } from '../../shared/types/domain';
 import { Connect4Board } from './Connect4Board';
@@ -71,6 +70,7 @@ export function Connect4GameScreen({
   );
   const [aiThinking, setAiThinking] = useState(false);
   const [isPaused, setIsPaused] = useState(false);
+  const [resultDismissed, setResultDismissed] = useState(false);
   const [newlyUnlockedIds, setNewlyUnlockedIds] = useState<string[]>([]);
   const recordedRef = useRef(false);
 
@@ -180,6 +180,7 @@ export function Connect4GameScreen({
     soundService.playClick();
     recordedRef.current = false;
     setIsPaused(false);
+    setResultDismissed(false);
     setNewlyUnlockedIds([]);
     setGameState(
       createInitialConnect4State(buildPlayersSetup(config, profile.displayName)),
@@ -304,72 +305,37 @@ export function Connect4GameScreen({
 
       {/* Match Result Overlay */}
       {gameState.phase === 'finished' && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="connect4-result-title"
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/70 backdrop-blur-sm p-4"
-        >
-          <div className="max-w-sm w-full rounded-2xl bg-white dark:bg-[#11192a] border border-slate-200 dark:border-slate-800 p-6 text-center shadow-2xl space-y-5">
-            <WinCelebration
-              isVictory={
-                gameState.winner === 1 ||
-                (config.mode === 'pass_and_play' && gameState.winner !== 'draw')
-              }
-              subtitleBadge={gameState.winner === 1 ? 'Four In A Row' : undefined}
-            />
-
-            <div>
-              <h2 id="connect4-result-title" className="text-2xl font-bold">
-                {gameState.winner === 'draw'
-                  ? 'Match Draw!'
-                  : `${gameState.players[gameState.winner! - 1].name.replace(/\s+Bot$/i, '')} Wins!`}
-              </h2>
-              <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">
-                {gameState.winner === 'draw'
-                  ? 'All 42 slots filled with no 4-in-a-row.'
-                  : 'Connected four discs in a row.'}
-              </p>
-            </div>
-
-            <div className="grid grid-cols-2 gap-3 text-left p-3 rounded-xl bg-slate-100 dark:bg-slate-900/70 text-xs tabular-nums">
-              <div>
-                <p className="text-slate-500">Total Discs</p>
-                <p className="font-bold text-sm">{gameState.moveHistory.length}</p>
-              </div>
-              <div>
-                <p className="text-slate-500">Mode</p>
-                <p className="font-bold text-sm capitalize">
-                  {config.mode === 'offline_ai' ? config.aiDifficulty : '2P Local'}
-                </p>
-              </div>
-            </div>
-
-            {newlyUnlockedIds.length > 0 && (
-              <div className="p-3 rounded-xl bg-amber-500/10 border border-amber-500/30 text-xs text-amber-700 dark:text-amber-300 text-left">
-                <p className="font-semibold">
-                  Achievement{newlyUnlockedIds.length > 1 ? 's' : ''} Unlocked:
-                </p>
-                <ul className="mt-1 list-disc list-inside">
-                  {newlyUnlockedIds.map((id) => (
-                    <li key={id}>
-                      {ACHIEVEMENT_CATALOG.find((a) => a.id === id)?.title ?? id}
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            )}
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-              <Button variant="secondary" fullWidth onClick={onExit}>
-                Lobby
-              </Button>
-              <Button variant="primary" fullWidth onClick={handleRematch}>
-                Rematch
-              </Button>
-            </div>
-          </div>
-        </div>
+        <MatchResultOverlay
+          titleId="connect4-result-title"
+          isVictory={
+            gameState.winner === 1 ||
+            (config.mode === 'pass_and_play' && gameState.winner !== 'draw')
+          }
+          subtitleBadge={gameState.winner === 1 ? 'Four In A Row' : undefined}
+          heading={
+            gameState.winner === 'draw'
+              ? 'Match Draw!'
+              : `${gameState.players[gameState.winner! - 1].name.replace(/\s+Bot$/i, '')} Wins!`
+          }
+          detail={
+            gameState.winner === 'draw'
+              ? 'All 42 slots filled with no 4-in-a-row.'
+              : 'Connected four discs in a row.'
+          }
+          stats={[
+            { label: 'Total Discs', value: gameState.moveHistory.length },
+            {
+              label: 'Mode',
+              value: config.mode === 'offline_ai' ? config.aiDifficulty : '2P Local',
+            },
+          ]}
+          newlyUnlockedIds={newlyUnlockedIds}
+          dismissed={resultDismissed}
+          onDismiss={() => setResultDismissed(true)}
+          onRestore={() => setResultDismissed(false)}
+          onExit={onExit}
+          onRematch={handleRematch}
+        />
       )}
 
       <GamePauseModal

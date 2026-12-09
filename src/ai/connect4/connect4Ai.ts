@@ -309,38 +309,20 @@ export function chooseConnect4Column(
     return immediateBlock;
   }
 
-  if (difficulty === 'medium') {
-    const ctx: SearchContext = {
-      aiDisc,
-      oppDisc,
-      deadlineMs: Date.now() + 60,
-      aborted: false,
-      tt: new Map(),
-    };
-    return alphabeta(board, 2, 0, -Infinity, Infinity, true, ctx).col;
-  }
+  const maxDepth =
+    difficulty === 'medium' ? 2 : difficulty === 'hard' ? 5 : 8;
+  const budgetMs =
+    difficulty === 'medium' ? 60 : difficulty === 'hard' ? 140 : 220;
+  const deadlineMs = Date.now() + budgetMs;
 
-  if (difficulty === 'hard') {
-    const ctx: SearchContext = {
-      aiDisc,
-      oppDisc,
-      deadlineMs: Date.now() + 130,
-      aborted: false,
-      tt: new Map(),
-    };
-    return alphabeta(board, 5, 0, -Infinity, Infinity, true, ctx).col;
-  }
-
-  // Expert: iterative deepening up to depth 8 within 220ms
-  const deadlineMs = Date.now() + 220;
   let bestCol = orderedLegalCols(board)[0];
   const tt = new Map<string, TTEntry>();
 
-  for (let d = 2; d <= 8; d += 1) {
+  for (let d = 1; d <= maxDepth; d += 1) {
     const ctx: SearchContext = {
       aiDisc,
       oppDisc,
-      deadlineMs,
+      deadlineMs: d === 1 ? Date.now() + 1000 : deadlineMs,
       aborted: false,
       tt,
     };

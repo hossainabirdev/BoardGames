@@ -41,7 +41,7 @@ interface AimDragState {
 }
 
 const MAX_PULL_DISTANCE = 175;
-const MIN_PULL_DISTANCE = 20;
+const MIN_PULL_DISTANCE = 28;
 
 function clientToBoardCoords(
   canvas: HTMLCanvasElement,
@@ -533,9 +533,9 @@ function drawBoard(
     // Inner cancel zone ring
     ctx.fillStyle = aim.isValidShot
       ? 'rgba(15, 23, 42, 0.10)'
-      : 'rgba(244, 63, 94, 0.18)';
+      : 'rgba(244, 63, 94, 0.22)';
     ctx.beginPath();
-    ctx.arc(sx, sy, STRIKER_RADIUS + 14, 0, Math.PI * 2);
+    ctx.arc(sx, sy, MIN_PULL_DISTANCE + 4, 0, Math.PI * 2);
     ctx.fill();
 
     // Graded directional power wedge along pull direction
@@ -587,59 +587,129 @@ function drawBoard(
     ctx.stroke();
     ctx.lineCap = 'butt';
 
-    // Precision Forward Aim Ray & Contact Ring (no post-impact arrows/extra rays)
+    // High-Contrast Forward Aim Ray, Contact Circle & Target Indicator
     if (aim.isValidShot) {
       if (showAimGuide) {
         const preview = raycastPreview(sx, sy, aim.angleRad, coins);
+        const beamColor = preview.targetEntersPocket
+          ? '#22c55e'
+          : preview.hitCoin
+            ? '#38bdf8'
+            : '#22d3ee';
+        const targetAccent = preview.targetEntersPocket ? '#22c55e' : '#f97316';
 
-        // Dark backdrop stroke + bright dashed beam so aim is crisp over wood surface
-        ctx.strokeStyle = 'rgba(15, 23, 42, 0.55)';
-        ctx.lineWidth = 6;
+        // Heavy dark casing + crisp cyan/emerald beam so the aiming line pops clearly on warm wood & light coins
+        ctx.save();
         ctx.lineCap = 'round';
+        ctx.strokeStyle = 'rgba(9, 13, 22, 0.90)';
+        ctx.lineWidth = 7.5;
         ctx.setLineDash([12, 8]);
         ctx.beginPath();
         ctx.moveTo(sx, sy);
         ctx.lineTo(preview.endX, preview.endY);
         ctx.stroke();
 
-        ctx.strokeStyle = preview.hitCoin ? '#fde047' : '#ffffff';
-        ctx.lineWidth = 3.2;
+        ctx.strokeStyle = beamColor;
+        ctx.lineWidth = 3.8;
         ctx.beginPath();
         ctx.moveTo(sx, sy);
         ctx.lineTo(preview.endX, preview.endY);
         ctx.stroke();
-        ctx.setLineDash([]);
-        ctx.lineCap = 'butt';
 
-        // Ghost striker contact circle
-        ctx.fillStyle = preview.hitCoin
-          ? 'rgba(250, 204, 21, 0.22)'
-          : 'rgba(255, 255, 255, 0.14)';
-        ctx.strokeStyle = preview.hitCoin ? '#fbbf24' : 'rgba(255, 255, 255, 0.88)';
-        ctx.lineWidth = 2.6;
+        // Crisp target coin path indicator when lining up a coin
+        if (preview.hitCoin && preview.targetPathEnd) {
+          const dxObj = preview.targetPathEnd.x - preview.hitCoin.x;
+          const dyObj = preview.targetPathEnd.y - preview.hitCoin.y;
+          const objDist = Math.hypot(dxObj, dyObj);
+          const clampedLen = preview.targetEntersPocket ? objDist : Math.min(130, objDist);
+          const uxObj = objDist > 0.001 ? dxObj / objDist : 0;
+          const uyObj = objDist > 0.001 ? dyObj / objDist : 0;
+          const tipX = preview.hitCoin.x + uxObj * clampedLen;
+          const tipY = preview.hitCoin.y + uyObj * clampedLen;
+
+          ctx.strokeStyle = 'rgba(9, 13, 22, 0.88)';
+          ctx.lineWidth = 6.5;
+          ctx.setLineDash([8, 6]);
+          ctx.beginPath();
+          ctx.moveTo(preview.hitCoin.x, preview.hitCoin.y);
+          ctx.lineTo(tipX, tipY);
+          ctx.stroke();
+
+          ctx.strokeStyle = targetAccent;
+          ctx.lineWidth = 3.2;
+          ctx.beginPath();
+          ctx.moveTo(preview.hitCoin.x, preview.hitCoin.y);
+          ctx.lineTo(tipX, tipY);
+          ctx.stroke();
+
+          if (preview.targetEntersPocket) {
+            ctx.setLineDash([]);
+            ctx.strokeStyle = 'rgba(9, 13, 22, 0.9)';
+            ctx.lineWidth = 5;
+            ctx.beginPath();
+            ctx.arc(preview.targetEntersPocket.x, preview.targetEntersPocket.y, POCKET_RADIUS + 3, 0, Math.PI * 2);
+            ctx.stroke();
+
+            ctx.strokeStyle = '#22c55e';
+            ctx.lineWidth = 2.6;
+            ctx.beginPath();
+            ctx.arc(preview.targetEntersPocket.x, preview.targetEntersPocket.y, POCKET_RADIUS + 3, 0, Math.PI * 2);
+            ctx.stroke();
+          }
+        }
+        ctx.setLineDash([]);
+
+        // Ghost striker contact circle with high-contrast dark casing + vivid inner ring
+        ctx.fillStyle = preview.targetEntersPocket
+          ? 'rgba(34, 197, 94, 0.22)'
+          : preview.hitCoin
+            ? 'rgba(56, 189, 248, 0.20)'
+            : 'rgba(34, 211, 238, 0.14)';
         ctx.beginPath();
         ctx.arc(preview.endX, preview.endY, STRIKER_RADIUS, 0, Math.PI * 2);
         ctx.fill();
+
+        ctx.strokeStyle = 'rgba(9, 13, 22, 0.90)';
+        ctx.lineWidth = 5;
+        ctx.stroke();
+        ctx.strokeStyle = beamColor;
+        ctx.lineWidth = 2.6;
         ctx.stroke();
 
-        // Subtle contact ring on targeted coin only (no post-hit trajectory indicator)
+        // High-contrast target halo around impacted coin
         if (preview.hitCoin) {
-          ctx.strokeStyle = '#fbbf24';
-          ctx.lineWidth = 2.8;
+          ctx.strokeStyle = 'rgba(9, 13, 22, 0.90)';
+          ctx.lineWidth = 6;
           ctx.beginPath();
-          ctx.arc(preview.hitCoin.x, preview.hitCoin.y, COIN_RADIUS + 4, 0, Math.PI * 2);
+          ctx.arc(preview.hitCoin.x, preview.hitCoin.y, COIN_RADIUS + 5, 0, Math.PI * 2);
+          ctx.stroke();
+
+          ctx.strokeStyle = targetAccent;
+          ctx.lineWidth = 3.2;
+          ctx.beginPath();
+          ctx.arc(preview.hitCoin.x, preview.hitCoin.y, COIN_RADIUS + 5, 0, Math.PI * 2);
           ctx.stroke();
         }
+        ctx.restore();
       } else {
-        ctx.strokeStyle = 'rgba(255, 255, 255, 0.85)';
-        ctx.lineWidth = 3.5;
+        const shortEndX = sx + Math.cos(aim.angleRad) * 92;
+        const shortEndY = sy + Math.sin(aim.angleRad) * 92;
+        ctx.save();
+        ctx.lineCap = 'round';
+        ctx.strokeStyle = 'rgba(9, 13, 22, 0.88)';
+        ctx.lineWidth = 6.5;
         ctx.beginPath();
         ctx.moveTo(sx, sy);
-        ctx.lineTo(
-          sx + Math.cos(aim.angleRad) * 84,
-          sy + Math.sin(aim.angleRad) * 84,
-        );
+        ctx.lineTo(shortEndX, shortEndY);
         ctx.stroke();
+
+        ctx.strokeStyle = '#22d3ee';
+        ctx.lineWidth = 3.2;
+        ctx.beginPath();
+        ctx.moveTo(sx, sy);
+        ctx.lineTo(shortEndX, shortEndY);
+        ctx.stroke();
+        ctx.restore();
       }
     }
 

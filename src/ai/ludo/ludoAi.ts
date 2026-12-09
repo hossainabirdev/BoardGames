@@ -49,6 +49,11 @@ function evaluateMoveMedium(
   const homeStart = getHomeColumnStart(state.format);
   const { outcome } = applyLudoMove(state, pieceIndex);
   const player = state.players[state.currentTurnIndex];
+
+  if (outcome.winnerSeatIndex === player.seatIndex) {
+    return 100_000;
+  }
+
   let score = 0;
 
   if (outcome.reachedGoal) score += 110;
@@ -78,6 +83,11 @@ function evaluateMoveHard(
   const homeStart = getHomeColumnStart(state.format);
   const player = state.players[state.currentTurnIndex];
   const { outcome } = applyLudoMove(state, pieceIndex);
+
+  if (outcome.winnerSeatIndex === player.seatIndex) {
+    return 100_000;
+  }
+
   let score = evaluateMoveMedium(state, pieceIndex);
 
   const fromTrackIdx = getOuterTrackIndex(
@@ -193,7 +203,7 @@ export function chooseLudoMove(
   }
 
   if (difficulty === 'easy') {
-    if (rng() < 0.65) {
+    if (rng() < 0.4) {
       return legal[Math.floor(rng() * legal.length)];
     }
     let bestPiece = legal[0];
@@ -201,9 +211,10 @@ export function chooseLudoMove(
     for (const pieceIdx of legal) {
       const { outcome } = applyLudoMove(state, pieceIdx);
       const s =
-        (outcome.capturedPieces.length > 0 ? 25 : 0) +
-        (outcome.enteredFromBase ? 15 : 0) +
-        rng() * 28;
+        (outcome.reachedGoal ? 40 : 0) +
+        (outcome.capturedPieces.length > 0 ? 30 : 0) +
+        (outcome.enteredFromBase ? 20 : 0) +
+        rng() * 32;
       if (s > bestScore) {
         bestScore = s;
         bestPiece = pieceIdx;

@@ -927,6 +927,11 @@ export default function App() {
           setSelectedGameForMode(null);
           setAuthModalOpen(true);
         }}
+        onOpenFriendsHub={(targetGameId) => {
+          setSelectedGameForMode(null);
+          setPreselectedOnlineGame(targetGameId);
+          setActiveNav('friends');
+        }}
         onStartLudo={(cfg) => {
           setSelectedGameForMode(null);
           setPendingLaunch({

@@ -237,27 +237,35 @@ function evaluateSimulationOutcome(
   let score = 0;
 
   if (strikerFoul) {
-    score -= 320;
+    score -= 380;
   }
 
   const mustCoverQueen =
     state.queenState === 'pending_cover' && state.queenHolderTeam === ownTeam;
 
+  let effectiveQueenCovered = state.queenState === 'covered';
+
   if (mustCoverQueen) {
     if (!strikerFoul && pocketedOwn > 0) {
       score += 360;
+      effectiveQueenCovered = true;
     } else {
-      score -= 220;
+      score -= 240;
     }
   } else if (pocketedQueen && !strikerFoul) {
     if (pocketedOwn > 0) {
       score += 300;
+      effectiveQueenCovered = true;
     } else {
       score += 135;
     }
   }
 
   const remainingOwnBefore = getRemainingCoinsCount(state.coins, ownTeam);
+  const remainingOwnAfter = getRemainingCoinsCount(sim.finalCoins, ownTeam);
+  const remainingOppBefore = getRemainingCoinsCount(state.coins, oppTeam);
+  const remainingOppAfter = getRemainingCoinsCount(sim.finalCoins, oppTeam);
+
   if (
     remainingOwnBefore === 1 &&
     pocketedOwn === 1 &&
@@ -265,11 +273,23 @@ function evaluateSimulationOutcome(
     !pocketedQueen
   ) {
     // Clearing final coin before Queen bounces coin back — avoid
-    score -= 110;
+    score -= 130;
   }
 
-  score += pocketedOwn * 130;
-  score -= pocketedOpp * 85;
+  // Winning shot priority
+  if (!strikerFoul && remainingOwnAfter === 0 && (effectiveQueenCovered || state.queenState === 'covered')) {
+    score += 2000;
+  }
+
+  // Never hand an instant win to the opponent by sinking their final coin
+  if (remainingOppBefore >= 1 && remainingOppAfter === 0 && (effectiveQueenCovered || state.queenState === 'covered')) {
+    score -= 1600;
+  } else if (pocketedOpp > 0 && remainingOppAfter <= 1) {
+    score -= 180;
+  }
+
+  score += pocketedOwn * 135;
+  score -= pocketedOpp * 90;
   score += Math.min(sim.collisionCount, 6) * 2.5;
 
   // Reward advancing own coins closer to pockets slightly
@@ -328,16 +348,26 @@ export function chooseCarromShot(
   }
 
   if (difficulty === 'easy') {
-    const poolSize = Math.min(5, candidates.length);
-    const chosen = candidates[Math.floor(rng() * poolSize)];
-    const angleNoise = (rng() - 0.5) * 0.26;
-    const powerNoise = (rng() - 0.5) * 0.28;
-    return {
-      strikerX: chosen.shot.strikerX,
-      strikerY: chosen.shot.strikerY,
-      angleRad: chosen.shot.angleRad + angleNoise,
-      power: clampPower(chosen.shot.power + powerNoise),
-    };
+    const poolSize = Math.min(4, candidates.length);
+    for (let attempt = 0; attempt < 3; attempt++) {
+      const chosen = candidates[Math.floor(rng() * poolSize)];
+      const shot: CarromShotParams = {
+        strikerX: chosen.shot.strikerX,
+        strikerY: chosen.shot.strikerY,
+        angleRad: chosen.shot.angleRad + (rng() - 0.5) * 0.14,
+        power: clampPower(chosen.shot.power + (rng() - 0.5) * 0.18),
+      };
+      const checkSim = simulateCarromShot(state.coins, shot, false);
+      const isFoul = checkSim.pocketedThisShot.some((p) => p.kind === 'striker');
+      const oppTeam: CarromTeam = ownTeam === 'white' ? 'black' : 'white';
+      const sinksOppLast =
+        getRemainingCoinsCount(checkSim.finalCoins, oppTeam) === 0 &&
+        state.queenState === 'covered';
+      if (!isFoul && !sinksOppLast) {
+        return shot;
+      }
+    }
+    return candidates[0].shot;
   }
 
   const rolloutLimit =
@@ -369,15 +399,15 @@ export function chooseCarromShot(
   if (difficulty === 'medium') {
     return {
       ...bestShot,
-      angleRad: bestShot.angleRad + (rng() - 0.5) * 0.08,
-      power: clampPower(bestShot.power + (rng() - 0.5) * 0.12),
+      angleRad: bestShot.angleRad + (rng() - 0.5) * 0.06,
+      power: clampPower(bestShot.power + (rng() - 0.5) * 0.1),
     };
   }
 
   if (difficulty === 'hard') {
     return {
       ...bestShot,
-      angleRad: bestShot.angleRad + (rng() - 0.5) * 0.022,
+      angleRad: bestShot.angleRad + (rng() - 0.5) * 0.02,
       power: clampPower(bestShot.power + (rng() - 0.5) * 0.04),
     };
   }
