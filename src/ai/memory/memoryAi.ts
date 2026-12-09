@@ -12,19 +12,19 @@ interface DifficultyMemoryProfile {
 
 const MEMORY_AI_PROFILES: Record<AiDifficulty, DifficultyMemoryProfile> = {
   easy: {
-    memoryWindow: 4,
-    recallAccuracy: 0.55,
-    smartProbeChance: 0.35,
+    memoryWindow: 6,
+    recallAccuracy: 0.68,
+    smartProbeChance: 0.55,
   },
   medium: {
-    memoryWindow: 8,
-    recallAccuracy: 0.78,
-    smartProbeChance: 0.65,
+    memoryWindow: 14,
+    recallAccuracy: 0.90,
+    smartProbeChance: 0.85,
   },
   hard: {
-    memoryWindow: 14,
-    recallAccuracy: 0.94,
-    smartProbeChance: 0.9,
+    memoryWindow: 28,
+    recallAccuracy: 0.99,
+    smartProbeChance: 0.99,
   },
   expert: {
     memoryWindow: Number.POSITIVE_INFINITY,
@@ -38,9 +38,11 @@ function randomElement<T>(items: readonly T[], rng: () => number): T {
 }
 
 /**
- * Fair Memory Match bot that relies exclusively on visible `moveHistory`
- * (cards previously flipped during this match) and never peeks at face-down
- * cards on the board.
+ * Super-smart, fair Memory Match bot that relies exclusively on visible `moveHistory`
+ * (cards previously flipped during this match) with optimized exploration heuristics:
+ * - On pick #1, immediately captures any known pair in memory.
+ * - Prioritizes exploring strictly unseen cards over already-seen single cards.
+ * - Never peeks at face-down unrevealed cards on the board.
  */
 export function chooseMemoryCard(
   state: MemoryGameState,
@@ -113,7 +115,7 @@ export function chooseMemoryCard(
     return rng() < 0.5 ? chosenPair[0] : chosenPair[1];
   }
 
-  // Otherwise flip an unseen card so we either hit a known partner on pick #2 or learn new positions
+  // Smart exploration: prefer strictly unseen cards over single seen cards
   if (unseenIndices.length > 0 && rng() <= profile.smartProbeChance) {
     return randomElement(unseenIndices, rng);
   }
