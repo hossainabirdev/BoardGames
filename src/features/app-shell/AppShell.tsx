@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { Cloud, Crown } from 'lucide-react';
+import { Cloud, Crown, Moon, Sun } from 'lucide-react';
 import { Avatar } from '../../design-system/components/Avatar';
 import { CountryFlag } from '../../design-system/components/CountryFlag';
 import {
@@ -13,7 +13,7 @@ import {
 } from '../../design-system/components/GameCraftIcons';
 import { adService } from '../../services/ads/adService';
 import { PWAInstallButton } from '../../pwa/PWAInstallButton';
-import type { NavDestination, PlayerProfile, WalletSnapshot } from '../../shared/types/domain';
+import type { NavDestination, PlayerProfile, ThemeMode, WalletSnapshot } from '../../shared/types/domain';
 
 interface NavItem {
   id: NavDestination;
@@ -136,6 +136,8 @@ interface AppShellProps {
   onNavigate: (dest: NavDestination) => void;
   profile: PlayerProfile;
   wallet: WalletSnapshot | null;
+  themeMode?: ThemeMode;
+  onToggleTheme?: () => void;
   onOpenAuth: () => void;
   children: ReactNode;
 }
@@ -145,6 +147,8 @@ export function AppShell({
   onNavigate,
   profile,
   wallet,
+  themeMode,
+  onToggleTheme,
   onOpenAuth,
   children,
 }: AppShellProps) {
@@ -157,8 +161,8 @@ export function AppShell({
   return (
     <div className="min-h-screen flex text-slate-900 dark:text-slate-100">
       {/* Desktop Left Sidebar — Single Clear Home for Navigation + Docked Profile & Settings */}
-      <aside className="hidden lg:flex lg:w-64 lg:flex-col lg:fixed lg:inset-y-0 border-r border-slate-200/90 dark:border-slate-800/90 bg-white/95 dark:bg-[#0d1424]/95 backdrop-blur-md">
-        <div className="h-16 flex items-center gap-3 px-5 border-b border-slate-200/80 dark:border-slate-800/80">
+      <aside className="hidden lg:flex lg:w-64 lg:flex-col lg:fixed lg:inset-y-0 border-r border-slate-200/90 dark:border-cyan-400/15 bg-white/95 dark:bg-[#080d1c]/95 backdrop-blur-md">
+        <div className="h-16 flex items-center gap-3 px-5 border-b border-slate-200/80 dark:border-cyan-400/15">
           <button
             type="button"
             onClick={() => onNavigate('home')}
@@ -199,8 +203,8 @@ export function AppShell({
                       onClick={() => onNavigate(item.id)}
                       className={`w-full min-h-[46px] flex items-center gap-3 px-2.5 py-2 rounded-xl text-sm font-semibold transition-all cursor-pointer whitespace-nowrap ${
                         isActive
-                          ? 'bg-gradient-to-r from-blue-600 to-indigo-600 text-white shadow-sm shadow-blue-600/25 border border-blue-700 border-b-[3px] border-b-blue-800'
-                          : 'text-slate-700 hover:bg-slate-100/90 dark:text-slate-300 dark:hover:bg-slate-800/70'
+                          ? 'bg-gradient-to-r from-blue-600 to-indigo-600 dark:from-cyan-500 dark:via-blue-600 dark:to-indigo-600 text-white shadow-sm shadow-blue-600/25 dark:shadow-[0_0_22px_-4px_rgba(34,211,238,0.45)] border border-blue-700 border-b-[3px] border-b-blue-800 dark:border-cyan-300/50 dark:border-b-blue-900'
+                          : 'text-slate-700 hover:bg-slate-100/90 dark:text-slate-300 dark:hover:bg-cyan-500/10 dark:hover:text-cyan-100'
                       }`}
                     >
                       <span className="w-7 h-7 flex items-center justify-center shrink-0">
@@ -216,7 +220,7 @@ export function AppShell({
         </nav>
 
         {/* Single Docked Profile + Settings Footer (No Duplicates Elsewhere on Desktop) */}
-        <div className="p-3.5 border-t border-slate-200/80 dark:border-slate-800/80 bg-slate-50/80 dark:bg-[#0b1120]">
+        <div className="p-3.5 border-t border-slate-200/80 dark:border-cyan-400/15 bg-slate-50/80 dark:bg-[#060a16]">
           <div className="flex items-center gap-2">
             <button
               type="button"
@@ -224,8 +228,8 @@ export function AppShell({
               aria-label="Open Profile & Avatar Studio"
               className={`flex-1 min-w-0 flex items-center gap-2.5 p-2 rounded-xl transition-all text-left cursor-pointer ${
                 activeNav === 'profile'
-                  ? 'bg-blue-600/12 ring-1 ring-blue-500/45'
-                  : 'hover:bg-white dark:hover:bg-slate-800/70'
+                  ? 'bg-blue-600/12 dark:bg-cyan-500/15 ring-1 ring-blue-500/45 dark:ring-cyan-400/50'
+                  : 'hover:bg-white dark:hover:bg-cyan-500/10'
               }`}
             >
               <Avatar avatarKey={profile.avatarKey} size="sm" />
@@ -246,8 +250,8 @@ export function AppShell({
               title="Settings"
               className={`min-h-[42px] min-w-[42px] rounded-xl flex items-center justify-center border border-b-[3px] transition-all cursor-pointer shrink-0 active:translate-y-[1px] active:border-b ${
                 activeNav === 'settings'
-                  ? 'bg-blue-600 border-blue-700 border-b-blue-800'
-                  : 'bg-white dark:bg-slate-900 border-slate-200 border-b-slate-300 dark:border-slate-800 dark:border-b-slate-950 hover:bg-slate-50 dark:hover:bg-slate-800'
+                  ? 'bg-blue-600 dark:bg-cyan-600 border-blue-700 border-b-blue-800 dark:border-cyan-400/60 dark:border-b-blue-900 dark:shadow-[0_0_16px_-4px_rgba(34,211,238,0.5)]'
+                  : 'bg-white dark:bg-[#101a30] border-slate-200 border-b-slate-300 dark:border-cyan-400/20 dark:border-b-slate-950 hover:bg-slate-50 dark:hover:bg-[#14223d]'
               }`}
             >
               <CraftSettingsEmblem size={22} />
@@ -259,7 +263,7 @@ export function AppShell({
       {/* Main Content Area */}
       <div className="flex-1 flex flex-col min-w-0 lg:pl-64">
         {/* Desktop Top Bar — Clean 3-Zone Header (Title | Status | Coin Vault + Sync) */}
-        <header className="hidden lg:flex h-16 items-center justify-between gap-6 px-8 border-b border-slate-200/80 dark:border-slate-800/80 bg-white/85 dark:bg-[#0d1424]/85 backdrop-blur-md sticky top-0 z-30">
+        <header className="hidden lg:flex h-16 items-center justify-between gap-6 px-8 border-b border-slate-200/80 dark:border-cyan-400/15 bg-white/85 dark:bg-[#080d1c]/90 backdrop-blur-md sticky top-0 z-30">
           <div className="min-w-0 flex items-center gap-3">
             <span className="shrink-0">{renderNavCraftIcon(activeNav, profile, 28)}</span>
             <div className="min-w-0">
@@ -285,11 +289,22 @@ export function AppShell({
 
           <div className="flex items-center gap-2.5 shrink-0">
             <PWAInstallButton />
+            {onToggleTheme && (
+              <button
+                type="button"
+                onClick={onToggleTheme}
+                aria-label={themeMode === 'dark' ? 'Switch to Light Mode' : 'Switch to Neon Dark Mode'}
+                title={themeMode === 'dark' ? 'Switch to Light Mode' : 'Switch to Neon Dark Mode'}
+                className="min-h-[38px] min-w-[38px] inline-flex items-center justify-center rounded-xl bg-white hover:bg-slate-50 dark:bg-[#101a30] dark:hover:bg-[#14223d] border border-slate-200 border-b-[3px] border-b-slate-300 dark:border-cyan-400/25 dark:border-b-slate-950 text-slate-700 dark:text-cyan-300 dark:shadow-[0_0_16px_-6px_rgba(34,211,238,0.45)] cursor-pointer active:translate-y-[1px] active:border-b transition-all"
+              >
+                {themeMode === 'dark' ? <Sun size={16} /> : <Moon size={16} />}
+              </button>
+            )}
             <button
               type="button"
               onClick={() => onNavigate('wallet')}
               aria-label="Open coin wallet"
-              className="min-h-[38px] inline-flex items-center gap-1.5 px-3 rounded-xl bg-amber-50 hover:bg-amber-100 dark:bg-amber-950/40 dark:hover:bg-amber-900/50 border border-amber-300/80 border-b-[3px] border-b-amber-400/90 dark:border-amber-700/60 text-amber-900 dark:text-amber-300 text-xs font-extrabold tabular-nums whitespace-nowrap shrink-0 cursor-pointer active:translate-y-[1px] active:border-b transition-all"
+              className="min-h-[38px] inline-flex items-center gap-1.5 px-3 rounded-xl bg-amber-50 hover:bg-amber-100 dark:bg-amber-950/45 dark:hover:bg-amber-900/55 border border-amber-300/80 border-b-[3px] border-b-amber-400/90 dark:border-amber-400/40 dark:border-b-amber-900/90 dark:shadow-[0_0_16px_-4px_rgba(251,191,36,0.3)] text-amber-900 dark:text-amber-300 text-xs font-extrabold tabular-nums whitespace-nowrap shrink-0 cursor-pointer active:translate-y-[1px] active:border-b transition-all"
             >
               <CraftCoinEmblem size={18} />
               <span>{coinBalance !== null && coinBalance !== undefined ? coinBalance : '—'}</span>
@@ -298,7 +313,7 @@ export function AppShell({
             <button
               type="button"
               onClick={onOpenAuth}
-              className="min-h-[38px] inline-flex items-center gap-2 px-3.5 rounded-xl bg-white hover:bg-slate-50 dark:bg-slate-800 dark:hover:bg-slate-700 border border-slate-200 border-b-[3px] border-b-slate-300 dark:border-slate-700 dark:border-b-slate-900 text-xs font-semibold text-slate-800 dark:text-slate-100 whitespace-nowrap shrink-0 cursor-pointer active:translate-y-[1px] active:border-b transition-all"
+              className="min-h-[38px] inline-flex items-center gap-2 px-3.5 rounded-xl bg-white hover:bg-slate-50 dark:bg-[#101a30] dark:hover:bg-[#14223d] border border-slate-200 border-b-[3px] border-b-slate-300 dark:border-cyan-400/20 dark:border-b-slate-950 text-xs font-semibold text-slate-800 dark:text-slate-100 whitespace-nowrap shrink-0 cursor-pointer active:translate-y-[1px] active:border-b transition-all"
             >
               <CountryFlag countryCode={profile.countryCode} size="xs" />
               <span>{isCloudUser ? 'Cloud Synced' : 'Sign In / Sync'}</span>
@@ -307,29 +322,40 @@ export function AppShell({
         </header>
 
         {/* Mobile Sticky Top App Bar (54px — Single Profile + Single Settings + Coin Vault) */}
-        <header className="lg:hidden sticky top-0 z-30 h-[54px] pt-safe flex items-center justify-between gap-2 px-3 border-b border-slate-200/80 dark:border-slate-800/80 bg-white/95 dark:bg-[#0d1424]/95 backdrop-blur-md">
+        <header className="lg:hidden sticky top-0 z-30 h-[54px] pt-safe flex items-center justify-between gap-1.5 px-2.5 border-b border-slate-200/80 dark:border-cyan-400/15 bg-white/95 dark:bg-[#080d1c]/92 backdrop-blur-md">
           <button
             type="button"
             onClick={() => onNavigate('home')}
-            className="flex items-center gap-2 text-sm font-bold font-display whitespace-nowrap shrink-0 cursor-pointer"
+            className="flex items-center gap-1.5 text-[13px] font-bold font-display whitespace-nowrap shrink-0 cursor-pointer min-w-0"
           >
-            <CraftCrownCrest size={28} />
-            <span>BoardVerse</span>
+            <CraftCrownCrest size={26} className="shrink-0" />
+            <span className="truncate">BoardVerse</span>
           </button>
 
-          <div className="flex items-center gap-1.5 shrink-0">
+          <div className="flex items-center gap-1 shrink-0">
             <PWAInstallButton compact />
+            {onToggleTheme && (
+              <button
+                type="button"
+                onClick={onToggleTheme}
+                aria-label={themeMode === 'dark' ? 'Switch to Light Mode' : 'Switch to Neon Dark Mode'}
+                title={themeMode === 'dark' ? 'Switch to Light Mode' : 'Switch to Neon Dark Mode'}
+                className="min-h-[32px] min-w-[32px] inline-flex items-center justify-center rounded-xl bg-white dark:bg-[#101a30] border border-slate-200 border-b-2 border-b-slate-300 dark:border-cyan-400/25 dark:border-b-slate-950 text-slate-700 dark:text-cyan-300 cursor-pointer"
+              >
+                {themeMode === 'dark' ? <Sun size={14} /> : <Moon size={14} />}
+              </button>
+            )}
             <button
               type="button"
               onClick={onOpenAuth}
               aria-label={isCloudUser ? 'Cloud Account Synced' : 'Sign In or Sync Account'}
-              className={`min-h-[34px] inline-flex items-center gap-1 px-2 rounded-xl border border-b-2 text-[11px] font-semibold whitespace-nowrap shrink-0 cursor-pointer ${
+              className={`min-h-[32px] inline-flex items-center gap-1 px-1.5 rounded-xl border border-b-2 text-[11px] font-semibold whitespace-nowrap shrink-0 cursor-pointer ${
                 isCloudUser
-                  ? 'bg-emerald-50 dark:bg-emerald-950/40 border-emerald-300/80 border-b-emerald-400/80 dark:border-emerald-800 text-emerald-700 dark:text-emerald-300'
-                  : 'bg-white dark:bg-slate-800 border-slate-200 border-b-slate-300 dark:border-slate-700 dark:border-b-slate-900 text-slate-700 dark:text-slate-200'
+                  ? 'bg-emerald-50 dark:bg-emerald-950/40 border-emerald-300/80 border-b-emerald-400/80 dark:border-emerald-500/40 text-emerald-700 dark:text-emerald-300'
+                  : 'bg-white dark:bg-[#101a30] border-slate-200 border-b-slate-300 dark:border-cyan-400/20 dark:border-b-slate-950 text-slate-700 dark:text-slate-200'
               }`}
             >
-              <Cloud size={13} />
+              <Cloud size={12} />
               <span>{isCloudUser ? 'Synced' : 'Sign In'}</span>
             </button>
 
@@ -337,9 +363,9 @@ export function AppShell({
               type="button"
               onClick={() => onNavigate('wallet')}
               aria-label="Open coin wallet"
-              className="min-h-[34px] inline-flex items-center gap-1 px-2 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-300/80 border-b-2 border-b-amber-400/90 dark:border-amber-700/60 text-amber-900 dark:text-amber-300 text-xs font-extrabold tabular-nums whitespace-nowrap shrink-0 cursor-pointer"
+              className="min-h-[32px] inline-flex items-center gap-1 px-1.5 rounded-xl bg-amber-50 dark:bg-amber-950/45 border border-amber-300/80 border-b-2 border-b-amber-400/90 dark:border-amber-400/40 dark:shadow-[0_0_12px_-3px_rgba(251,191,36,0.3)] text-amber-900 dark:text-amber-300 text-xs font-extrabold tabular-nums whitespace-nowrap shrink-0 cursor-pointer"
             >
-              <CraftCoinEmblem size={15} />
+              <CraftCoinEmblem size={14} />
               <span>{coinBalance !== null && coinBalance !== undefined ? coinBalance : '—'}</span>
             </button>
 
@@ -347,8 +373,8 @@ export function AppShell({
               type="button"
               onClick={() => onNavigate('profile')}
               aria-label="Open Profile"
-              className={`min-h-[36px] min-w-[36px] flex items-center justify-center rounded-full transition-all cursor-pointer shrink-0 ${
-                activeNav === 'profile' ? 'ring-2 ring-blue-500' : ''
+              className={`min-h-[32px] min-w-[32px] flex items-center justify-center rounded-full transition-all cursor-pointer shrink-0 ${
+                activeNav === 'profile' ? 'ring-2 ring-blue-500 dark:ring-cyan-400' : ''
               }`}
             >
               <Avatar avatarKey={profile.avatarKey} size="sm" />
@@ -358,13 +384,13 @@ export function AppShell({
               type="button"
               onClick={() => onNavigate('settings')}
               aria-label="Open Settings"
-              className={`min-h-[36px] min-w-[36px] flex items-center justify-center rounded-xl border border-b-2 transition-colors cursor-pointer shrink-0 ${
+              className={`min-h-[32px] min-w-[32px] flex items-center justify-center rounded-xl border border-b-2 transition-colors cursor-pointer shrink-0 ${
                 activeNav === 'settings'
-                  ? 'bg-blue-600 border-blue-700'
-                  : 'bg-white dark:bg-slate-800/80 border-slate-200 border-b-slate-300 dark:border-slate-700 dark:border-b-slate-900'
+                  ? 'bg-blue-600 dark:bg-cyan-600 border-blue-700 dark:border-cyan-400/60'
+                  : 'bg-white dark:bg-[#101a30] border-slate-200 border-b-slate-300 dark:border-cyan-400/20 dark:border-b-slate-950'
               }`}
             >
-              <CraftSettingsEmblem size={19} />
+              <CraftSettingsEmblem size={18} />
             </button>
           </div>
         </header>
@@ -376,9 +402,9 @@ export function AppShell({
           {!isAdFree && (
             <footer
               aria-label="Advertisement slot and platform footer"
-              className="mt-10 pt-4 border-t border-slate-200/80 dark:border-slate-800/80"
+              className="mt-10 pt-4 border-t border-slate-200/80 dark:border-cyan-400/15"
             >
-              <div className="flex flex-col sm:flex-row items-center justify-between gap-3 px-4 py-3 rounded-xl bg-white/85 dark:bg-[#11192a]/85 border border-slate-200/80 dark:border-slate-800/80 text-xs text-slate-500 dark:text-slate-400">
+              <div className="flex flex-col sm:flex-row items-center justify-between gap-3 px-4 py-3 rounded-xl bg-white/85 dark:bg-[#0c1324]/90 border border-slate-200/80 dark:border-cyan-400/15 text-xs text-slate-500 dark:text-slate-400">
                 <div className="flex items-center gap-2">
                   <span className="font-mono font-semibold text-slate-600 dark:text-slate-300">
                     AD SLOT
@@ -393,7 +419,7 @@ export function AppShell({
                 <button
                   type="button"
                   onClick={() => onNavigate('wallet')}
-                  className="text-blue-600 dark:text-blue-400 font-semibold hover:underline cursor-pointer"
+                  className="text-blue-600 dark:text-cyan-400 font-semibold hover:underline cursor-pointer"
                 >
                   Remove Ads
                 </button>
@@ -406,7 +432,7 @@ export function AppShell({
       {/* Mobile Fixed Bottom Navigation Bar (62px) */}
       <nav
         aria-label="Mobile navigation"
-        className="lg:hidden fixed bottom-0 left-0 right-0 z-40 h-[62px] pb-safe bg-white/95 dark:bg-[#0d1424]/95 backdrop-blur-md border-t border-slate-200 dark:border-slate-800 grid grid-cols-5 items-center shadow-lg"
+        className="lg:hidden fixed bottom-0 left-0 right-0 z-40 h-[62px] pb-safe bg-white/95 dark:bg-[#080d1c]/95 backdrop-blur-md border-t border-slate-200 dark:border-cyan-400/15 grid grid-cols-5 items-center shadow-lg"
       >
         {MOBILE_BOTTOM_TABS.map((tabId) => {
           const item = PRIMARY_NAV_ITEMS.find((n) => n.id === tabId)!;
@@ -422,7 +448,9 @@ export function AppShell({
             >
               <span
                 className={`w-10 h-7 rounded-xl flex items-center justify-center transition-colors ${
-                  isActive ? 'bg-blue-600/12 ring-1 ring-blue-500/30' : ''
+                  isActive
+                    ? 'bg-blue-600/12 dark:bg-cyan-500/15 ring-1 ring-blue-500/30 dark:ring-cyan-400/45 dark:shadow-[0_0_12px_-3px_rgba(34,211,238,0.4)]'
+                    : ''
                 }`}
               >
                 {renderNavCraftIcon(tabId, profile, 22)}
@@ -430,7 +458,7 @@ export function AppShell({
               <span
                 className={`text-[10px] font-bold leading-none tracking-tight ${
                   isActive
-                    ? 'text-blue-600 dark:text-blue-400'
+                    ? 'text-blue-600 dark:text-cyan-300'
                     : 'text-slate-600 dark:text-slate-400'
                 }`}
               >

@@ -27,6 +27,7 @@ import type {
   PrivateRoomSummary,
 } from '../../../workers/shared-contracts';
 import { socialAuthProvider } from '../auth/socialAuthProvider';
+import { toastService } from '../notifications/toastService';
 
 export interface PaymentGatewayConfig {
   livePaymentConfigured: boolean;
@@ -319,11 +320,24 @@ class HttpBackendAdapter implements IBackendAdapter {
         headers.set('Authorization', `Bearer ${this.sessionToken}`);
       }
 
-      return fetch(url, {
-        ...options,
-        headers,
-        credentials: 'same-origin',
-      });
+      const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+      const timer =
+        controller && typeof window !== 'undefined'
+          ? window.setTimeout(() => controller.abort(), 12_000)
+          : null;
+
+      try {
+        return await fetch(url, {
+          ...options,
+          headers,
+          credentials: 'same-origin',
+          signal: options.signal ?? controller?.signal,
+        });
+      } finally {
+        if (timer !== null) {
+          window.clearTimeout(timer);
+        }
+      }
     };
 
     for (let attempt = 0; attempt < 4; attempt += 1) {
@@ -333,11 +347,22 @@ class HttpBackendAdapter implements IBackendAdapter {
         const isTransient = res.status === 502 || res.status === 503 || res.status === 504 || res.status >= 500;
 
         if (!contentType.includes('application/json')) {
-          if (attempt < 3) {
+          if (attempt < 3 && (isTransient || res.ok)) {
             await new Promise((r) => setTimeout(r, (attempt + 1) * 400));
             continue;
           }
-          this.reachabilityConfirmed = false;
+          if (res.status === 429) {
+            const msg = 'Too many requests — please wait a few seconds and try again.';
+            toastService.warning(msg);
+            return {
+              ok: false,
+              error: {
+                code: 'RATE_LIMITED',
+                message: msg,
+              },
+            };
+          }
+          this.reachabilityConfirmed = res.status > 0 && res.status < 500;
           return {
             ok: false,
             error: {
@@ -352,10 +377,15 @@ class HttpBackendAdapter implements IBackendAdapter {
           await new Promise((r) => setTimeout(r, (attempt + 1) * 400));
           continue;
         }
+        if ((res.status === 429 || body.error?.code === 'RATE_LIMITED') && body.error?.message) {
+          toastService.warning(body.error.message);
+        }
         this.reachabilityConfirmed = true;
         return body;
-      } catch {
-        if (attempt < 3) {
+      } catch (err) {
+        const isTimeout =
+          err instanceof Error && err.name === 'AbortError';
+        if (attempt < 2 && !isTimeout) {
           await new Promise((r) => setTimeout(r, (attempt + 1) * 400));
           continue;
         }
@@ -363,8 +393,10 @@ class HttpBackendAdapter implements IBackendAdapter {
         return {
           ok: false,
           error: {
-            code: 'NETWORK_UNREACHABLE',
-            message: 'Unable to reach BoardVerse multiplayer server. Offline AI & Pass-and-Play remain ready.',
+            code: isTimeout ? 'REQUEST_TIMEOUT' : 'NETWORK_UNREACHABLE',
+            message: isTimeout
+              ? 'Server request timed out. Check your connection and try again.'
+              : 'Unable to reach BoardVerse multiplayer server. Offline AI & Pass-and-Play remain ready.',
           },
         };
       }

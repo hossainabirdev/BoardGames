@@ -46,8 +46,8 @@ function SingleNameplate({
         isRight ? 'flex-row-reverse text-right' : 'flex-row text-left'
       } ${
         isActive
-          ? 'bg-white dark:bg-[#131e33] border-blue-500 border-b-blue-600 shadow-sm shadow-blue-500/15'
-          : 'bg-white/90 dark:bg-[#101829] border-slate-200/95 border-b-slate-300 dark:border-slate-800 dark:border-b-slate-900'
+          ? 'bg-white dark:bg-[#101c34] border-blue-500 border-b-blue-600 dark:border-cyan-400/85 dark:border-b-cyan-500 shadow-sm shadow-blue-500/15 dark:shadow-[0_0_20px_-4px_rgba(34,211,238,0.45)]'
+          : 'bg-white/90 dark:bg-[#0b1324] border-slate-200/95 border-b-slate-300 dark:border-slate-800/90 dark:border-b-slate-950'
       }`}
     >
       <div className="relative shrink-0">
@@ -90,7 +90,7 @@ function SingleNameplate({
           <span
             className={`text-[10.5px] sm:text-[11px] font-medium truncate tabular-nums ${
               isActive
-                ? 'text-blue-600 dark:text-blue-400 font-semibold'
+                ? 'text-blue-600 dark:text-cyan-300 font-semibold'
                 : 'text-slate-500 dark:text-slate-400'
             }`}
           >
@@ -143,8 +143,8 @@ export function MatchPlayersBar({
               key={p.id}
               className={`min-w-0 px-2 py-1.5 rounded-xl border flex items-center gap-1.5 transition-colors ${
                 p.isActiveTurn
-                  ? 'bg-white dark:bg-[#131e33] border-blue-500 shadow-xs ring-1 ring-blue-500/35'
-                  : 'bg-white/85 dark:bg-[#101829] border-slate-200 dark:border-slate-800'
+                  ? 'bg-white dark:bg-[#101c34] border-blue-500 dark:border-cyan-400/80 shadow-xs ring-1 ring-blue-500/35 dark:ring-cyan-400/40 dark:shadow-[0_0_16px_-4px_rgba(34,211,238,0.4)]'
+                  : 'bg-white/85 dark:bg-[#0b1324] border-slate-200 dark:border-slate-800'
               }`}
             >
               <span

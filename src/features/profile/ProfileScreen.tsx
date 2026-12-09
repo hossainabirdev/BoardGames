@@ -36,7 +36,16 @@ import {
 import { soundService } from '../../services/audio/soundService';
 import { ACHIEVEMENT_CATALOG } from '../../shared/constants/achievements';
 import { COIN_ECONOMY, COUNTRY_OPTIONS } from '../../shared/constants/economy';
-import { GAME_CATALOG } from '../../shared/constants/games';
+import {
+  BADGE_MIXED_CROWN_CLASH,
+  BADGE_MIXED_GALLERY,
+  BADGE_MIXED_GRANDMASTER_VAULT,
+  BADGE_MIXED_NEON_ARENA,
+  GAME_CATALOG,
+  PROFILE_CAREER_BANNER,
+  PROFILE_IDENTITY_BANNER,
+  TROPHY_MIXED_BANNER,
+} from '../../shared/constants/games';
 import { GAME_VISUAL_THEMES } from '../../shared/constants/gameTheme';
 import type {
   AvatarKey,
@@ -213,9 +222,26 @@ export function ProfileScreen({
 
   return (
     <div className="space-y-4">
-      {/* Compact Player Identity Card */}
-      <section className="p-3.5 sm:p-4 rounded-2xl bg-white dark:bg-[#11192a] border border-slate-200 dark:border-slate-800 game-card">
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
+      {/* Compact Player Identity Card with Royal Profile Crest Artwork */}
+      <section className="relative overflow-hidden p-3.5 sm:p-4 rounded-2xl bg-white dark:bg-[#0b1325] border border-slate-200/90 dark:border-cyan-400/20 game-card">
+        {!failedThumb['profile_identity'] && (
+          <img
+            src={PROFILE_IDENTITY_BANNER}
+            alt=""
+            aria-hidden="true"
+            referrerPolicy="no-referrer"
+            onError={() =>
+              setFailedThumb((prev) => ({ ...prev, profile_identity: true }))
+            }
+            className="pointer-events-none select-none art-reveal-right absolute inset-0 w-full h-full object-cover object-right opacity-[0.52] dark:opacity-[0.86]"
+          />
+        )}
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 bg-gradient-to-r from-white/94 via-white/62 to-transparent dark:from-[#070d1c]/94 dark:via-[#0a1328]/56 dark:to-transparent"
+        />
+
+        <div className="relative z-10 flex flex-col md:flex-row md:items-center justify-between gap-3">
           <div className="flex items-center gap-3 min-w-0">
             <Avatar avatarKey={profile.avatarKey} size="md" />
             <div className="min-w-0">
@@ -225,8 +251,8 @@ export function ProfileScreen({
                   {profile.displayName}
                 </h1>
               </div>
-              <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[11px] text-slate-500 dark:text-slate-400">
-                <span className="font-mono font-semibold text-slate-700 dark:text-slate-300">
+              <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[11px] text-slate-600 dark:text-slate-300">
+                <span className="font-mono font-semibold text-slate-800 dark:text-slate-200">
                   @{profile.username}
                 </span>
                 <span aria-hidden="true">·</span>
@@ -282,14 +308,14 @@ export function ProfileScreen({
         </div>
 
         {saveSuccess && (
-          <p className="mt-2.5 text-xs font-semibold text-emerald-600 dark:text-emerald-400 flex items-center gap-1.5">
+          <p className="relative z-10 mt-2.5 text-xs font-semibold text-emerald-600 dark:text-emerald-400 flex items-center gap-1.5">
             <Check size={14} />
             Profile updated cleanly.
           </p>
         )}
 
         {avatarStudioOpen && (
-          <div className="mt-3.5 pt-3.5 border-t border-slate-200 dark:border-slate-800 space-y-2.5">
+          <div className="relative z-10 mt-3.5 pt-3.5 border-t border-slate-200/80 dark:border-slate-800/80 bg-white/80 dark:bg-[#070d1c]/80 backdrop-blur-xs rounded-xl p-3 space-y-2.5">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <p className="text-xs font-bold text-slate-900 dark:text-slate-100">
                 Select Avatar ({AVATAR_OPTIONS.length} Styles · Free Equip)
@@ -353,7 +379,7 @@ export function ProfileScreen({
         {editing && (
           <form
             onSubmit={(e) => void handleSaveProfile(e)}
-            className="mt-3.5 pt-3.5 border-t border-slate-200 dark:border-slate-800 space-y-3"
+            className="relative z-10 mt-3.5 pt-3.5 border-t border-slate-200/80 dark:border-slate-800/80 bg-white/85 dark:bg-[#070d1c]/85 backdrop-blur-xs rounded-xl p-3 space-y-3"
           >
             <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
               <div>
@@ -472,53 +498,76 @@ export function ProfileScreen({
           />
         </div>
 
-        {/* 5 Compact KPI Tiles */}
+        {/* 5 Compact KPI Tiles with Distinct Directional Artwork Reveals */}
         <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5">
           {[
             {
               label: 'Matches',
               value: totalMatches,
               icon: Gamepad2,
-              iconClass: 'bg-blue-500/12 text-blue-600 dark:text-blue-400',
+              iconClass: 'bg-blue-500/15 text-blue-600 dark:text-blue-400',
+              art: BADGE_MIXED_NEON_ARENA,
             },
             {
               label: 'Wins',
               value: totalWins,
               icon: Trophy,
-              iconClass: 'bg-emerald-500/12 text-emerald-600 dark:text-emerald-400',
+              iconClass: 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400',
+              art: TROPHY_MIXED_BANNER,
             },
             {
               label: 'Losses',
               value: totalLosses,
               icon: Swords,
-              iconClass: 'bg-rose-500/12 text-rose-600 dark:text-rose-400',
+              iconClass: 'bg-rose-500/15 text-rose-600 dark:text-rose-400',
+              art: BADGE_MIXED_CROWN_CLASH,
             },
             {
               label: 'Streak',
               value: `${bestOverallStreak} (${totalDraws}D)`,
               icon: Flame,
-              iconClass: 'bg-amber-500/12 text-amber-600 dark:text-amber-400',
+              iconClass: 'bg-amber-500/15 text-amber-600 dark:text-amber-400',
+              art: PROFILE_CAREER_BANNER,
             },
             {
               label: 'Win Rate',
               value: `${winRate}%`,
               icon: Percent,
-              iconClass: 'bg-indigo-500/12 text-indigo-600 dark:text-indigo-400',
+              iconClass: 'bg-indigo-500/15 text-indigo-600 dark:text-indigo-400',
+              art: BADGE_MIXED_GRANDMASTER_VAULT,
             },
           ].map((stat) => {
             const Icon = stat.icon;
+            const kpiKey = `kpi_${stat.label}`;
             return (
               <div
                 key={stat.label}
-                className="px-3 py-2.5 rounded-xl bg-white dark:bg-[#11192a] border border-slate-200/80 dark:border-slate-800/80 shadow-xs flex items-center gap-2.5"
+                className="relative overflow-hidden px-3 py-2.5 rounded-xl bg-white dark:bg-[#0b1325] border border-slate-200/90 dark:border-cyan-400/20 shadow-xs flex items-center gap-2.5"
               >
+                {!failedThumb[kpiKey] && (
+                  <img
+                    src={stat.art}
+                    alt=""
+                    aria-hidden="true"
+                    loading="lazy"
+                    referrerPolicy="no-referrer"
+                    onError={() =>
+                      setFailedThumb((prev) => ({ ...prev, [kpiKey]: true }))
+                    }
+                    className="pointer-events-none select-none art-reveal-right absolute inset-0 w-full h-full object-cover object-right opacity-[0.38] dark:opacity-[0.62]"
+                  />
+                )}
+                <div
+                  aria-hidden="true"
+                  className="pointer-events-none absolute inset-0 bg-gradient-to-r from-white/94 via-white/70 to-white/25 dark:from-[#070d1c]/92 dark:via-[#0a1328]/64 dark:to-transparent"
+                />
                 <span
-                  className={`w-8 h-8 rounded-lg flex items-center justify-center shrink-0 ${stat.iconClass}`}
+                  className={`relative z-10 w-8 h-8 rounded-lg flex items-center justify-center shrink-0 backdrop-blur-xs ${stat.iconClass}`}
                 >
                   <Icon size={15} />
                 </span>
-                <div className="min-w-0">
-                  <p className="text-[10px] font-medium text-slate-500 dark:text-slate-400 truncate">
+                <div className="relative z-10 min-w-0">
+                  <p className="text-[10px] font-medium text-slate-600 dark:text-slate-300 truncate">
                     {stat.label}
                   </p>
                   <p className="text-sm font-extrabold tabular-nums truncate">
@@ -532,7 +581,7 @@ export function ProfileScreen({
 
         {/* Sleek Per-Game Breakdown Grid */}
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-          {GAME_CATALOG.map((game) => {
+          {GAME_CATALOG.map((game, idx) => {
             const theme = GAME_VISUAL_THEMES[game.id];
             const rows = filteredStats.filter((s) => s.gameId === game.id);
             const played = rows.reduce((sum, r) => sum + r.matchesPlayed, 0);
@@ -540,11 +589,12 @@ export function ProfileScreen({
             const bestStreak = rows.reduce((max, r) => Math.max(max, r.bestStreak), 0);
             const currentStreak = rows.reduce((max, r) => Math.max(max, r.currentStreak), 0);
             const gameWinRate = played > 0 ? Math.round((wins / played) * 100) : 0;
+            const bodyArt = BADGE_MIXED_GALLERY[idx % BADGE_MIXED_GALLERY.length];
 
             return (
               <div
                 key={game.id}
-                className="rounded-xl overflow-hidden bg-white dark:bg-[#11192a] border border-slate-200/80 dark:border-slate-800/80 game-card flex flex-col"
+                className="rounded-xl overflow-hidden bg-white dark:bg-[#0b1325] border border-slate-200/80 dark:border-cyan-400/20 game-card flex flex-col"
               >
                 <div className="relative h-12 w-full bg-slate-900 overflow-hidden">
                   {!failedThumb[game.id] && (
@@ -570,20 +620,37 @@ export function ProfileScreen({
                   </div>
                 </div>
 
-                <div className="p-2.5 space-y-1.5 text-[11px] text-slate-600 dark:text-slate-400 tabular-nums">
-                  <div className="h-1 w-full rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
+                <div className="relative overflow-hidden p-2.5 space-y-1.5 text-[11px] text-slate-600 dark:text-slate-300 tabular-nums">
+                  {!failedThumb[`body_${game.id}`] && bodyArt && (
+                    <img
+                      src={bodyArt}
+                      alt=""
+                      aria-hidden="true"
+                      loading="lazy"
+                      referrerPolicy="no-referrer"
+                      onError={() =>
+                        setFailedThumb((prev) => ({ ...prev, [`body_${game.id}`]: true }))
+                      }
+                      className="pointer-events-none select-none art-reveal-corner absolute inset-0 w-full h-full object-cover object-right opacity-[0.22] dark:opacity-[0.38]"
+                    />
+                  )}
+                  <div
+                    aria-hidden="true"
+                    className="pointer-events-none absolute inset-0 bg-gradient-to-br from-white/94 via-white/82 to-white/45 dark:from-[#070d1c]/94 dark:via-[#0b1325]/78 dark:to-transparent"
+                  />
+                  <div className="relative z-10 h-1 w-full rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
                     <div
                       className={`h-full rounded-full ${theme.barFill}`}
                       style={{ width: `${gameWinRate}%` }}
                     />
                   </div>
-                  <div className="flex justify-between">
+                  <div className="relative z-10 flex justify-between">
                     <span>Played / Won</span>
                     <span className="font-bold text-slate-900 dark:text-slate-100">
                       {played} / {wins}
                     </span>
                   </div>
-                  <div className="flex justify-between">
+                  <div className="relative z-10 flex justify-between">
                     <span>Streak (Cur/Max)</span>
                     <span className="font-bold text-slate-900 dark:text-slate-100">
                       {currentStreak} / {bestStreak}
@@ -599,13 +666,31 @@ export function ProfileScreen({
       {/* Two-Column PC Split: Trophy Showcase (5 cols) + Match History (7 cols) */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
         {/* Compact Trophy Showcase */}
-        <section className="lg:col-span-5 p-4 rounded-2xl bg-white dark:bg-[#11192a] border border-slate-200 dark:border-slate-800 game-card space-y-3">
-          <div className="flex items-center justify-between gap-2">
+        <section className="relative overflow-hidden lg:col-span-5 p-4 rounded-2xl bg-white dark:bg-[#0b1325] border border-slate-200 dark:border-amber-400/20 game-card space-y-3">
+          {!failedThumb['profile_badges'] && (
+            <img
+              src={TROPHY_MIXED_BANNER}
+              alt=""
+              aria-hidden="true"
+              loading="lazy"
+              referrerPolicy="no-referrer"
+              onError={() =>
+                setFailedThumb((prev) => ({ ...prev, profile_badges: true }))
+              }
+              className="pointer-events-none select-none art-reveal-corner absolute inset-0 w-full h-full object-cover object-right opacity-[0.26] dark:opacity-[0.46]"
+            />
+          )}
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0 bg-gradient-to-br from-white/94 via-white/80 to-white/40 dark:from-[#070d1c]/94 dark:via-[#0b1325]/76 dark:to-transparent"
+          />
+
+          <div className="relative z-10 flex items-center justify-between gap-2">
             <div className="flex items-center gap-2.5">
               <CraftTrophyEmblem size={28} className="shrink-0" />
               <div>
                 <h2 className="text-sm font-bold">Badge Showcase</h2>
-                <p className="text-[11px] text-slate-500 dark:text-slate-400 tabular-nums">
+                <p className="text-[11px] text-slate-500 dark:text-slate-300 tabular-nums">
                   {unlockedItems.length} / {ACHIEVEMENT_CATALOG.length} unlocked
                 </p>
               </div>
@@ -623,19 +708,19 @@ export function ProfileScreen({
           </div>
 
           {unlockedItems.length === 0 ? (
-            <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-900/60 border border-slate-200/80 dark:border-slate-800 flex items-center gap-3">
+            <div className="relative z-10 p-3 rounded-xl bg-slate-50/90 dark:bg-slate-900/75 backdrop-blur-xs border border-slate-200/80 dark:border-slate-800 flex items-center gap-3">
               <AchievementBadgeIcon
                 achievementId="general_first_victory"
                 gameId={null}
                 unlocked={false}
                 size="sm"
               />
-              <p className="text-xs text-slate-600 dark:text-slate-400">
+              <p className="text-xs text-slate-600 dark:text-slate-300">
                 Sign in or win a match to display animated trophies here.
               </p>
             </div>
           ) : (
-            <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+            <div className="relative z-10 grid grid-cols-2 sm:grid-cols-3 gap-2">
               {unlockedItems.slice(0, 6).map(({ state, def }) => {
                 if (!def) return null;
                 const gameMeta = def.gameId
@@ -644,7 +729,7 @@ export function ProfileScreen({
                 return (
                   <div
                     key={def.id}
-                    className="p-2.5 rounded-xl bg-slate-50/90 dark:bg-slate-900/70 border border-amber-400/45 dark:border-amber-500/30 flex flex-col items-center text-center gap-1.5"
+                    className="p-2.5 rounded-xl bg-slate-50/90 dark:bg-slate-900/75 backdrop-blur-xs border border-amber-400/45 dark:border-amber-500/30 flex flex-col items-center text-center gap-1.5"
                   >
                     <AchievementBadgeIcon
                       achievementId={def.id}
@@ -671,8 +756,26 @@ export function ProfileScreen({
         </section>
 
         {/* Compact Paginated Match History */}
-        <section className="lg:col-span-7 p-4 rounded-2xl bg-white dark:bg-[#11192a] border border-slate-200 dark:border-slate-800 game-card space-y-3">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+        <section className="relative overflow-hidden lg:col-span-7 p-4 rounded-2xl bg-white dark:bg-[#0b1325] border border-slate-200 dark:border-cyan-400/20 game-card space-y-3">
+          {!failedThumb['profile_history'] && (
+            <img
+              src={PROFILE_CAREER_BANNER}
+              alt=""
+              aria-hidden="true"
+              loading="lazy"
+              referrerPolicy="no-referrer"
+              onError={() =>
+                setFailedThumb((prev) => ({ ...prev, profile_history: true }))
+              }
+              className="pointer-events-none select-none art-reveal-corner absolute inset-0 w-full h-full object-cover object-right opacity-[0.26] dark:opacity-[0.46]"
+            />
+          )}
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0 bg-gradient-to-br from-white/94 via-white/80 to-white/40 dark:from-[#070d1c]/94 dark:via-[#0b1325]/76 dark:to-transparent"
+          />
+
+          <div className="relative z-10 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
             <div className="flex items-center gap-2">
               <h2 className="text-sm font-bold">Recent Matches</h2>
               {historyData && historyData.totalCount > 0 && (
@@ -696,6 +799,7 @@ export function ProfileScreen({
             />
           </div>
 
+          <div className="relative z-10">
           {loadingHistory ? (
             <LoadingState message="Loading match history..." />
           ) : !historyData || historyData.items.length === 0 ? (
@@ -811,6 +915,7 @@ export function ProfileScreen({
               )}
             </div>
           )}
+          </div>
         </section>
       </div>
     </div>

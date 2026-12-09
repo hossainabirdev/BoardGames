@@ -12,15 +12,15 @@ interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
 
 const VARIANT_CLASSES: Record<ButtonVariant, string> = {
   primary:
-    'bg-gradient-to-b from-blue-500 to-blue-600 text-white hover:from-blue-400 hover:to-blue-600 border border-blue-700 border-b-[3px] border-b-blue-800 shadow-sm shadow-blue-600/20 disabled:opacity-45 disabled:border-b',
+    'bg-gradient-to-b from-blue-500 to-blue-600 text-white hover:from-blue-400 hover:to-blue-600 dark:from-cyan-500 dark:to-blue-600 dark:hover:from-cyan-400 dark:hover:to-blue-500 border border-blue-700 border-b-[3px] border-b-blue-800 dark:border-cyan-300/45 dark:border-b-blue-900 shadow-sm shadow-blue-600/20 dark:shadow-[0_0_18px_-4px_rgba(34,211,238,0.45)] disabled:opacity-45 disabled:border-b',
   secondary:
-    'bg-white text-slate-900 hover:bg-slate-50 dark:bg-slate-800 dark:text-slate-100 dark:hover:bg-slate-750 border border-slate-200 border-b-[3px] border-b-slate-300 dark:border-slate-700 dark:border-b-slate-900 shadow-xs disabled:opacity-50 disabled:border-b',
+    'bg-white text-slate-900 hover:bg-slate-50 dark:bg-[#101a30] dark:text-slate-100 dark:hover:bg-[#15223e] border border-slate-200 border-b-[3px] border-b-slate-300 dark:border-cyan-400/20 dark:border-b-slate-950 dark:hover:border-cyan-400/40 shadow-xs disabled:opacity-50 disabled:border-b',
   ghost:
-    'bg-transparent text-slate-700 hover:bg-slate-200/70 dark:text-slate-300 dark:hover:bg-slate-800/80 disabled:opacity-40',
+    'bg-transparent text-slate-700 hover:bg-slate-200/70 dark:text-slate-300 dark:hover:bg-cyan-500/10 dark:hover:text-cyan-200 disabled:opacity-40',
   danger:
-    'bg-gradient-to-b from-rose-500 to-rose-600 text-white hover:from-rose-400 hover:to-rose-600 border border-rose-700 border-b-[3px] border-b-rose-800 shadow-sm shadow-rose-600/20 disabled:opacity-45 disabled:border-b',
+    'bg-gradient-to-b from-rose-500 to-rose-600 text-white hover:from-rose-400 hover:to-rose-600 border border-rose-700 border-b-[3px] border-b-rose-800 dark:border-rose-400/45 dark:border-b-rose-950 shadow-sm shadow-rose-600/20 dark:shadow-[0_0_16px_-3px_rgba(244,63,94,0.45)] disabled:opacity-45 disabled:border-b',
   gold:
-    'bg-gradient-to-b from-amber-300 via-amber-400 to-amber-500 text-slate-950 hover:brightness-105 font-bold border border-amber-600 border-b-[3px] border-b-amber-700 shadow-sm shadow-amber-500/25 disabled:opacity-50 disabled:border-b',
+    'bg-gradient-to-b from-amber-300 via-amber-400 to-amber-500 text-slate-950 hover:brightness-105 font-bold border border-amber-600 border-b-[3px] border-b-amber-700 shadow-sm shadow-amber-500/25 dark:shadow-[0_0_18px_-3px_rgba(251,191,36,0.45)] disabled:opacity-50 disabled:border-b',
 };
 
 const SIZE_CLASSES: Record<ButtonSize, string> = {
@@ -41,7 +41,7 @@ export function Button({
   return (
     <button
       type={type}
-      className={`inline-flex items-center justify-center gap-2 rounded-xl font-semibold whitespace-nowrap transition-all duration-100 active:translate-y-[1px] active:border-b focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2 focus-visible:ring-offset-slate-50 dark:focus-visible:ring-offset-[#080e1a] cursor-pointer disabled:cursor-not-allowed ${VARIANT_CLASSES[variant]} ${SIZE_CLASSES[size]} ${fullWidth ? 'w-full min-w-0 shrink' : 'shrink-0'} ${className}`}
+      className={`inline-flex items-center justify-center gap-2 rounded-xl font-semibold whitespace-nowrap transition-all duration-100 active:translate-y-[1px] active:border-b focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 dark:focus-visible:ring-cyan-400 focus-visible:ring-offset-2 focus-visible:ring-offset-slate-50 dark:focus-visible:ring-offset-[#050814] cursor-pointer disabled:cursor-not-allowed ${VARIANT_CLASSES[variant]} ${SIZE_CLASSES[size]} ${fullWidth ? 'w-full min-w-0 shrink' : 'shrink-0'} ${className}`}
       {...props}
     >
       {children}

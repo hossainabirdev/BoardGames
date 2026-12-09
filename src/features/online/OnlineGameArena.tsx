@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { Square } from 'chess.js';
 import {
+  AlertTriangle,
   ArrowLeft,
   Check,
   ChevronLeft,
@@ -9,11 +10,13 @@ import {
   Flag,
   Link2,
   Play,
+  RefreshCw,
   Search,
   Send,
   UserPlus,
   Users,
   Wifi,
+  WifiOff,
 } from 'lucide-react';
 import { Avatar } from '../../design-system/components/Avatar';
 import { Button } from '../../design-system/components/Button';
@@ -35,8 +38,10 @@ import {
 import type { RecordMatchInput, RecordMatchResult } from '../../offline/repositories/localRepository';
 import { soundService } from '../../services/audio/soundService';
 import { backendAdapter } from '../../services/backend/backendAdapter';
-import { realtimeClient } from '../../services/backend/realtimeClient';
+import { realtimeClient, type RealtimeConnectionState } from '../../services/backend/realtimeClient';
 import { hapticService } from '../../services/haptics/hapticService';
+import { toastService } from '../../services/notifications/toastService';
+import { COIN_ECONOMY } from '../../shared/constants/economy';
 import { getGameById } from '../../shared/constants/games';
 import { buildShareUrl } from '../../shared/utils/appUrl';
 import type { FriendEntry, PlayerProfile } from '../../shared/types/domain';
@@ -97,6 +102,12 @@ export function OnlineGameArena({
   const [animCoins, setAnimCoins] = useState<CarromFrameCoin[] | null>(null);
   const [isAnimatingShot, setIsAnimatingShot] = useState(false);
   const [resultDismissed, setResultDismissed] = useState(false);
+  const [wsState, setWsState] = useState<RealtimeConnectionState>(() =>
+    realtimeClient.getConnectionState(),
+  );
+  const [resyncing, setResyncing] = useState(false);
+  const [confirmLeaveOpen, setConfirmLeaveOpen] = useState(false);
+  const prevWsStateRef = useRef<RealtimeConnectionState>(realtimeClient.getConnectionState());
   const lastPlaybackSeqRef = useRef<number>(initialRoom.seq);
   const lastNotifiedCheckSeqRef = useRef<number>(-1);
   const recordedMatchKeyRef = useRef<string | null>(null);
@@ -151,11 +162,26 @@ export function OnlineGameArena({
       });
     });
 
+    const unsubConn = realtimeClient.onConnectionStateChange((nextState) => {
+      const prev = prevWsStateRef.current;
+      prevWsStateRef.current = nextState;
+      setWsState(nextState);
+      if (nextState === 'connected' && prev !== 'connected') {
+        void backendAdapter.getRoomSnapshot(room.roomId).then((res) => {
+          if (res.ok && res.data) {
+            setRoom((cur) => (res.data!.seq >= cur.seq ? res.data! : cur));
+            setActionError(null);
+          }
+        });
+      }
+    });
+
     return () => {
       unsubRoom();
       unsubChat();
       unsubErr();
       unsubDeclined();
+      unsubConn();
       realtimeClient.unsubscribeRoom(room.roomId);
     };
   }, [room.roomId]);
@@ -338,10 +364,16 @@ export function OnlineGameArena({
     soundPlayedKeyRef.current = matchKey;
 
     const mySeatIndex = mySeat?.seatIndex ?? 0;
+    const isDraw = room.winnerSeatIndices.length === 0;
     const didWin = room.winnerSeatIndices.includes(mySeatIndex);
-    if (didWin) {
+    if (isDraw) {
+      soundService.playDraw();
+    } else if (didWin) {
       soundService.playVictory();
       hapticService.success();
+    } else {
+      soundService.playDefeat();
+      hapticService.tap();
     }
   }, [
     room.status,
@@ -368,11 +400,120 @@ export function OnlineGameArena({
     [room.roomId],
   );
 
-  const handleLeave = async () => {
+  const handleManualResync = useCallback(async () => {
     soundService.playClick();
+    setResyncing(true);
+    realtimeClient.ensureConnected();
+    realtimeClient.subscribeRoom(room.roomId);
+    const res = await backendAdapter.getRoomSnapshot(room.roomId);
+    setResyncing(false);
+    if (res.ok && res.data) {
+      setRoom((cur) => (res.data!.seq >= cur.seq ? res.data! : cur));
+      setActionError(null);
+      toastService.info('Match state synced.');
+    } else {
+      const msg = res.error?.message ?? 'Unable to refresh room snapshot right now.';
+      setActionError(msg);
+      toastService.error(msg);
+    }
+  }, [room.roomId]);
+
+  const handleLeave = useCallback(async () => {
+    soundService.playClick();
+    setConfirmLeaveOpen(false);
     await backendAdapter.leaveRoom(room.roomId);
     onExit();
-  };
+  }, [onExit, room.roomId]);
+
+  const requestLeave = useCallback(() => {
+    if (room.status === 'active') {
+      soundService.playClick();
+      setConfirmLeaveOpen(true);
+      return;
+    }
+    void handleLeave();
+  }, [handleLeave, room.status]);
+
+  // Safe keyboard shortcuts for active online boards
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (
+        target &&
+        (target.tagName === 'INPUT' ||
+          target.tagName === 'TEXTAREA' ||
+          target.tagName === 'SELECT' ||
+          target.isContentEditable)
+      ) {
+        return;
+      }
+
+      if (e.key === 'Escape') {
+        if (confirmLeaveOpen) {
+          e.preventDefault();
+          setConfirmLeaveOpen(false);
+          return;
+        }
+        if (pendingPromotion) {
+          e.preventDefault();
+          setPendingPromotion(null);
+          return;
+        }
+        if (selectedSquare) {
+          e.preventDefault();
+          setSelectedSquare(null);
+          setLegalTargets([]);
+          return;
+        }
+        return;
+      }
+
+      if (confirmLeaveOpen || room.status !== 'active' || submitting) return;
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+
+      const seatIdx = mySeat?.seatIndex ?? 0;
+      const env = room.gameEnvelope;
+      if (!env) return;
+
+      if (
+        env.gameId === 'connect4' &&
+        e.key >= '1' &&
+        e.key <= '7' &&
+        env.state.currentTurn - 1 === seatIdx
+      ) {
+        const col = Number(e.key) - 1;
+        if (env.state.board[0][col] === 0) {
+          e.preventDefault();
+          soundService.playDiscDrop();
+          hapticService.move();
+          void dispatchAction({ type: 'connect4:drop', col });
+        }
+      } else if (
+        env.gameId === 'ludo' &&
+        (e.key === ' ' || e.key === 'Enter') &&
+        env.state.currentTurnIndex === seatIdx &&
+        env.state.phase === 'awaiting_roll'
+      ) {
+        if (target?.tagName === 'BUTTON' && e.key === 'Enter') return;
+        e.preventDefault();
+        soundService.playDiceRoll();
+        hapticService.diceRoll();
+        void dispatchAction({ type: 'ludo:roll' });
+      }
+    };
+
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [
+    confirmLeaveOpen,
+    dispatchAction,
+    mySeat?.seatIndex,
+    pendingPromotion,
+    room.gameEnvelope,
+    room.status,
+    selectedSquare,
+    submitting,
+  ]);
 
   const handleCopy = async (type: 'code' | 'link') => {
     soundService.playClick();
@@ -412,14 +553,14 @@ export function OnlineGameArena({
     const allReady = room.seats.every((s) => s.ready);
 
     return (
-      <div className="min-h-[100dvh] bg-[#f5f7fb] dark:bg-[#080e1a] text-slate-900 dark:text-slate-100 flex items-center justify-center p-4">
-        <div className="w-full max-w-lg rounded-3xl bg-white dark:bg-[#11192a] border border-slate-200 dark:border-slate-800 shadow-xl p-6 space-y-5">
+      <div className="min-h-[100dvh] bg-[#f5f7fb] dark:bg-[#050814] text-slate-900 dark:text-slate-100 flex items-center justify-center p-4">
+        <div className="w-full max-w-lg rounded-3xl bg-white dark:bg-[#0b1325] border border-slate-200 dark:border-cyan-400/25 shadow-xl dark:shadow-[0_24px_60px_-14px_rgba(34,211,238,0.2)] p-6 space-y-5">
           <div className="flex items-center justify-between gap-3">
             <Button variant="ghost" size="sm" onClick={() => void handleLeave()}>
               <ArrowLeft size={16} />
               Leave Lobby
             </Button>
-            <span className="text-xs font-semibold px-2.5 py-1 rounded-lg bg-blue-500/10 text-blue-700 dark:text-blue-300">
+            <span className="text-xs font-semibold px-2.5 py-1 rounded-lg bg-blue-500/10 dark:bg-cyan-500/15 text-blue-700 dark:text-cyan-300 border border-transparent dark:border-cyan-400/25">
               0{gameMeta?.order ?? 1}. {gameMeta?.name ?? room.gameId} · {room.matchFormat}
             </span>
           </div>
@@ -664,12 +805,12 @@ export function OnlineGameArena({
   const isFinished = room.status === 'finished';
 
   return (
-    <div className="h-[100dvh] w-full overflow-hidden bg-[#f5f7fb] dark:bg-[#080e1a] text-slate-900 dark:text-slate-100 flex flex-col">
+    <div className="h-[100dvh] w-full overflow-hidden bg-[#f5f7fb] dark:bg-[#050814] text-slate-900 dark:text-slate-100 flex flex-col">
       {/* Compact Top Bar */}
-      <header className="shrink-0 h-12 px-3 sm:px-5 border-b border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0d1424] flex items-center justify-between gap-2">
+      <header className="shrink-0 h-12 px-3 sm:px-5 border-b border-slate-200 dark:border-cyan-400/15 bg-white dark:bg-[#080d1c]/95 backdrop-blur-md flex items-center justify-between gap-2">
         <button
           type="button"
-          onClick={() => void handleLeave()}
+          onClick={requestLeave}
           className="min-h-[38px] px-2.5 rounded-xl inline-flex items-center gap-1.5 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer whitespace-nowrap shrink-0"
         >
           <ArrowLeft size={15} />
@@ -680,19 +821,44 @@ export function OnlineGameArena({
           <span className="text-xs sm:text-sm font-bold truncate">
             0{gameMeta?.order ?? 1}. {gameMeta?.name ?? room.gameId}
           </span>
-          <span className="text-[11px] px-2 py-0.5 rounded-md bg-blue-500/10 text-blue-700 dark:text-blue-300 font-semibold whitespace-nowrap shrink-0">
+          <span className="text-[11px] px-2 py-0.5 rounded-md bg-blue-500/10 dark:bg-cyan-500/15 text-blue-700 dark:text-cyan-300 font-semibold whitespace-nowrap shrink-0">
             {room.mode === 'online_private' ? 'Private' : 'Online'}
           </span>
         </div>
 
         <div className="flex items-center gap-1.5 text-xs text-slate-500 dark:text-slate-400 shrink-0">
-          <Wifi size={14} className="text-emerald-500" />
-          <span className="hidden sm:inline tabular-nums">Sync #{room.seq}</span>
+          {wsState === 'connected' ? (
+            <Wifi size={14} className="text-emerald-500" />
+          ) : wsState === 'disconnected' ? (
+            <WifiOff size={14} className="text-rose-500" />
+          ) : (
+            <Wifi size={14} className="text-amber-500 animate-pulse" />
+          )}
+          <span className="hidden sm:inline tabular-nums">
+            {wsState === 'connected'
+              ? `Live #${room.seq}`
+              : wsState === 'disconnected'
+                ? 'Offline'
+                : 'Reconnecting...'}
+          </span>
+          {(wsState !== 'connected' || actionError) && (
+            <button
+              type="button"
+              onClick={() => void handleManualResync()}
+              disabled={resyncing}
+              aria-label="Resync match state"
+              title="Resync match state"
+              className="min-h-[30px] px-2 inline-flex items-center gap-1 rounded-lg bg-slate-100 hover:bg-slate-200 dark:bg-[#101a30] dark:hover:bg-[#14223d] border border-slate-200 dark:border-cyan-400/25 text-[11px] font-semibold text-slate-700 dark:text-cyan-300 cursor-pointer disabled:opacity-50"
+            >
+              <RefreshCw size={11} className={resyncing ? 'animate-spin' : ''} />
+              <span className="hidden sm:inline">Resync</span>
+            </button>
+          )}
         </div>
       </header>
 
       {/* Stable Symmetric Online VS Matchup Bar */}
-      <div className="shrink-0 py-2 bg-white/80 dark:bg-[#0d1424]/80 border-b border-slate-200/70 dark:border-slate-800/70">
+      <div className="shrink-0 py-2 bg-white/80 dark:bg-[#080d1c]/75 border-b border-slate-200/70 dark:border-cyan-400/15">
         <MatchPlayersBar
           players={room.seats.map((seat) => {
             let isActive = false;
@@ -1041,11 +1207,20 @@ export function OnlineGameArena({
         const rematchLabel = votedRematch
           ? `Waiting Rematch (${room.rematchVotes.length}/${humanCount})`
           : 'Play Rematch';
+        const resultOutcome = isDraw ? 'draw' : didWin ? 'win' : 'loss';
         return (
           <MatchResultOverlay
             titleId="online-match-result-title"
-            isVictory={!isDraw && didWin}
-            subtitleBadge={!isDraw && didWin ? 'Arena Champion' : undefined}
+            outcome={resultOutcome}
+            isVictory={resultOutcome === 'win'}
+            gameId={room.gameId}
+            subtitleBadge={
+              isDraw
+                ? 'Even Match'
+                : didWin
+                  ? 'Arena Champion'
+                  : 'Opponent Won'
+            }
             heading={
               isDraw
                 ? 'Match Drawn'
@@ -1057,6 +1232,11 @@ export function OnlineGameArena({
               room.mode === 'online_quick' || !room.isBotMatch
                 ? 'Verified online match recorded to your profile.'
                 : 'Match result recorded to your standing.'
+            }
+            rewardCoins={
+              !isDraw && didWin && room.mode === 'online_quick'
+                ? COIN_ECONOMY.ONLINE_MATCH_WIN_PAYOUT
+                : undefined
             }
             newlyUnlockedIds={newlyUnlockedIds}
             dismissed={resultDismissed}
@@ -1131,6 +1311,50 @@ export function OnlineGameArena({
               : 'bottom-4 right-3 sm:bottom-5 sm:right-5'
           }
         />
+      )}
+
+      {confirmLeaveOpen && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="confirm-leave-online-title"
+          className="fixed inset-0 z-50 bg-slate-950/75 backdrop-blur-md flex items-center justify-center p-4"
+        >
+          <div className="w-full max-w-sm rounded-2xl bg-white dark:bg-[#0b1325] border border-slate-200 dark:border-cyan-400/25 p-5 shadow-2xl dark:shadow-[0_24px_60px_-14px_rgba(34,211,238,0.22)] space-y-4">
+            <div className="flex items-start gap-3">
+              <span className="w-10 h-10 rounded-xl bg-amber-500/15 border border-amber-400/30 text-amber-600 dark:text-amber-300 flex items-center justify-center shrink-0">
+                <AlertTriangle size={20} />
+              </span>
+              <div className="min-w-0">
+                <h3
+                  id="confirm-leave-online-title"
+                  className="text-base font-bold text-slate-900 dark:text-slate-100"
+                >
+                  Leave Active Match?
+                </h3>
+                <p className="mt-1 text-xs text-slate-600 dark:text-slate-300">
+                  Leaving while the game is still active may forfeit your seat and award the match to your opponent.
+                </p>
+              </div>
+            </div>
+            <div className="grid grid-cols-2 gap-2.5">
+              <Button
+                variant="secondary"
+                fullWidth
+                onClick={() => setConfirmLeaveOpen(false)}
+              >
+                Stay in Match
+              </Button>
+              <Button
+                variant="danger"
+                fullWidth
+                onClick={() => void handleLeave()}
+              >
+                Leave Match
+              </Button>
+            </div>
+          </div>
+        </div>
       )}
     </div>
   );

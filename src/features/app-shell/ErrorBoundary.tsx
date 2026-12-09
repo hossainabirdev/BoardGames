@@ -1,5 +1,5 @@
 import { Component, type ErrorInfo, type ReactNode } from 'react';
-import { AlertTriangle, RotateCcw } from 'lucide-react';
+import { AlertTriangle, Check, Copy, RefreshCw, RotateCcw } from 'lucide-react';
 import { Button } from '../../design-system/components/Button';
 
 interface Props {
@@ -9,18 +9,21 @@ interface Props {
 interface State {
   hasError: boolean;
   errorMessage: string;
+  copiedDiagnostics: boolean;
 }
 
 export class ErrorBoundary extends Component<Props, State> {
   state: State = {
     hasError: false,
     errorMessage: '',
+    copiedDiagnostics: false,
   };
 
-  static getDerivedStateFromError(error: Error): State {
+  static getDerivedStateFromError(error: Error): Partial<State> {
     return {
       hasError: true,
       errorMessage: error.message || 'An unexpected interface error occurred.',
+      copiedDiagnostics: false,
     };
   }
 
@@ -29,28 +32,72 @@ export class ErrorBoundary extends Component<Props, State> {
   }
 
   private handleReset = () => {
-    this.setState({ hasError: false, errorMessage: '' });
+    this.setState({ hasError: false, errorMessage: '', copiedDiagnostics: false });
+  };
+
+  private handleReload = () => {
+    if (typeof window !== 'undefined') {
+      window.location.reload();
+    }
+  };
+
+  private handleCopyDiagnostics = async () => {
+    const summary = JSON.stringify(
+      {
+        app: 'BoardVerse',
+        timestamp: new Date().toISOString(),
+        path: typeof window !== 'undefined' ? window.location.pathname : '/',
+        message: this.state.errorMessage || 'Unknown interface error',
+      },
+      null,
+      2,
+    );
+    try {
+      await navigator.clipboard.writeText(summary);
+      this.setState({ copiedDiagnostics: true });
+      window.setTimeout(() => {
+        this.setState({ copiedDiagnostics: false });
+      }, 2000);
+    } catch {
+      // Clipboard unavailable in restricted browser context
+    }
   };
 
   render() {
     if (this.state.hasError) {
       return (
-        <div className="min-h-screen flex items-center justify-center bg-slate-50 dark:bg-[#080e1a] p-6">
-          <div className="max-w-md w-full rounded-2xl bg-white dark:bg-[#11192a] border border-slate-200 dark:border-slate-800 p-6 text-center shadow-xl">
-            <div className="mx-auto w-12 h-12 rounded-2xl bg-red-100 dark:bg-red-900/30 text-red-600 dark:text-red-400 flex items-center justify-center">
+        <div className="min-h-screen flex items-center justify-center bg-[#f5f7fb] dark:bg-[#050814] p-6">
+          <div className="max-w-md w-full rounded-3xl bg-white dark:bg-[#0b1325] border border-slate-200 dark:border-cyan-400/25 p-6 text-center shadow-xl dark:shadow-[0_24px_60px_-14px_rgba(34,211,238,0.22)]">
+            <div className="mx-auto w-12 h-12 rounded-2xl bg-rose-100 dark:bg-rose-950/50 border border-rose-200 dark:border-rose-400/30 text-rose-600 dark:text-rose-300 flex items-center justify-center">
               <AlertTriangle size={24} />
             </div>
-            <h1 className="mt-4 text-xl font-semibold text-slate-900 dark:text-slate-100">
+            <h1 className="mt-4 text-xl font-bold font-display text-slate-900 dark:text-slate-100">
               Something went wrong
             </h1>
-            <p className="mt-2 text-sm text-slate-600 dark:text-slate-400">
+            <p className="mt-2 text-sm text-slate-600 dark:text-slate-300 break-words">
               {this.state.errorMessage}
             </p>
-            <div className="mt-6 flex justify-center">
-              <Button onClick={this.handleReset}>
+            <div className="mt-6 flex flex-col sm:flex-row items-center justify-center gap-2.5">
+              <Button onClick={this.handleReset} fullWidth>
                 <RotateCcw size={16} />
                 Recover Workspace
               </Button>
+              <Button variant="secondary" onClick={this.handleReload} fullWidth>
+                <RefreshCw size={15} />
+                Reload Page
+              </Button>
+            </div>
+            <div className="mt-3 flex justify-center">
+              <button
+                type="button"
+                onClick={() => void this.handleCopyDiagnostics()}
+                className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-cyan-300 cursor-pointer py-1 px-2 rounded-lg"
+              >
+                {this.state.copiedDiagnostics ? <Check size={13} /> : <Copy size={13} />}
+                <span>
+                  {this.state.copiedDiagnostics ? 'Diagnostics Copied' : 'Copy Diagnostics'}
+                </span>
+              </button>
             </div>
           </div>
         </div>

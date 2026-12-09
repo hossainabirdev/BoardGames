@@ -45,6 +45,20 @@ import {
   getCurrencyForCountry,
   type PaidMonthlyPassPackage,
 } from '../../shared/constants/economy';
+import {
+  BADGE_MIXED_CROWN_CLASH,
+  BADGE_MIXED_GALLERY,
+  BADGE_MIXED_GRANDMASTER_VAULT,
+  BADGE_MIXED_NEON_ARENA,
+  BADGE_MIXED_TABLETOP_MEDLEY,
+  FRIENDS_MIXED_BANNER,
+  GAME_CATALOG,
+  ONLINE_MIXED_BANNER,
+  PROFILE_CAREER_BANNER,
+  TROPHY_MIXED_BANNER,
+  WALLET_REWARDS_ART,
+  WALLET_VAULT_BANNER,
+} from '../../shared/constants/games';
 import { buildShareUrl } from '../../shared/utils/appUrl';
 import type {
   AdFreePlanId,
@@ -116,6 +130,7 @@ export function WalletScreen({ profile, wallet: externalWallet, onOpenAuth }: Wa
   const [checkoutIdemKey, setCheckoutIdemKey] = useState<string>('');
   const [checkoutError, setCheckoutError] = useState<string | null>(null);
   const [lastReceipt, setLastReceipt] = useState<MonthlyPassReceipt | null>(null);
+  const [failedImages, setFailedImages] = useState<Record<string, boolean>>({});
 
   useEffect(() => {
     const resolvedCountry =
@@ -384,20 +399,51 @@ export function WalletScreen({ profile, wallet: externalWallet, onOpenAuth }: Wa
     ? formatCurrencyPrice(checkoutPass.usdPrice, selectedCurrency)
     : null;
 
+  const subscriptionArtMap: Record<AdFreePlanId, string> = {
+    '7d': GAME_CATALOG[0].imageUrl,
+    '15d': GAME_CATALOG[1].imageUrl,
+    '30d': WALLET_REWARDS_ART,
+    '90d': TROPHY_MIXED_BANNER,
+  };
+
+  const bundleArtMap: Record<string, string> = {
+    weekly_pass: GAME_CATALOG[2].imageUrl,
+    biweekly_pass: GAME_CATALOG[3].imageUrl,
+    monthly_pass: BADGE_MIXED_GRANDMASTER_VAULT,
+    quarterly_pass: BADGE_MIXED_NEON_ARENA,
+  };
+
   return (
     <div className="space-y-7">
-      {/* 1. Vault Balance Header */}
-      <section className="p-5 sm:p-6 rounded-2xl bg-white dark:bg-[#11192a] border border-slate-200/90 dark:border-slate-800 game-card flex flex-col lg:flex-row lg:items-center justify-between gap-5">
-        <div className="flex items-center gap-4">
+      {/* 1. Vault Balance Header with Directional Gradient Treasure & Game Reveal */}
+      <section className="relative overflow-hidden p-5 sm:p-6 rounded-2xl bg-white dark:bg-[#0b1325] border border-slate-200/90 dark:border-amber-400/25 game-card flex flex-col lg:flex-row lg:items-center justify-between gap-5">
+        {!failedImages['wallet_hero'] && (
+          <img
+            src={WALLET_VAULT_BANNER}
+            alt=""
+            aria-hidden="true"
+            referrerPolicy="no-referrer"
+            onError={() =>
+              setFailedImages((prev) => ({ ...prev, wallet_hero: true }))
+            }
+            className="pointer-events-none select-none art-reveal-right absolute inset-0 w-full h-full object-cover object-right opacity-[0.54] dark:opacity-[0.86]"
+          />
+        )}
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 bg-gradient-to-r from-white/92 via-white/52 to-transparent dark:from-[#070d1c]/92 dark:via-[#0a1328]/45 dark:to-transparent"
+        />
+
+        <div className="relative z-10 flex items-center gap-4">
           <CraftCoinEmblem size={54} className="shrink-0 drop-shadow-sm" />
           <div>
-            <p className="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+            <p className="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-300">
               Coin Vault Balance
             </p>
             <p className="mt-0.5 text-3xl font-extrabold tabular-nums text-slate-900 dark:text-slate-100">
               {(wallet.authoritativeBalance ?? 0).toLocaleString()} Coins
             </p>
-            <div className="mt-1 flex flex-wrap items-center gap-2.5 text-xs text-slate-500 dark:text-slate-400 tabular-nums">
+            <div className="mt-1 flex flex-wrap items-center gap-2.5 text-xs text-slate-600 dark:text-slate-300 tabular-nums">
               <span className="font-medium text-emerald-600 dark:text-emerald-400">
                 +{(wallet.totalEarned ?? 0).toLocaleString()} Earned
               </span>
@@ -409,9 +455,9 @@ export function WalletScreen({ profile, wallet: externalWallet, onOpenAuth }: Wa
           </div>
         </div>
 
-        <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
+        <div className="relative z-10 flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
           {isAdFreeActive && wallet.adFreeUntil ? (
-            <div className="px-4 py-2.5 rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-xs text-emerald-800 dark:text-emerald-200 flex items-center gap-2.5">
+            <div className="px-4 py-2.5 rounded-xl bg-white/85 dark:bg-[#091224]/85 backdrop-blur-xs border border-emerald-500/35 text-xs text-emerald-800 dark:text-emerald-200 flex items-center gap-2.5">
               <CraftCrownCrest size={30} className="shrink-0" />
               <div>
                 <p className="font-bold">Ad-Free Pass Active</p>
@@ -436,8 +482,8 @@ export function WalletScreen({ profile, wallet: externalWallet, onOpenAuth }: Wa
               {busyAction === 'trial' ? 'Activating Trial...' : 'Claim Free 2-Day Trial'}
             </Button>
           ) : (
-            <div className="text-xs text-slate-500 dark:text-slate-400 text-left lg:text-right">
-              <p className="font-semibold text-slate-700 dark:text-slate-200">Standard Ad-Supported</p>
+            <div className="px-3.5 py-2 rounded-xl bg-white/80 dark:bg-[#091224]/80 backdrop-blur-xs border border-slate-200/80 dark:border-slate-700/70 text-xs text-slate-600 dark:text-slate-300 text-left lg:text-right">
+              <p className="font-semibold text-slate-800 dark:text-slate-100">Standard Ad-Supported</p>
               <p>Upgrade below to remove match ads + earn bonus coins</p>
             </div>
           )}
@@ -459,8 +505,25 @@ export function WalletScreen({ profile, wallet: externalWallet, onOpenAuth }: Wa
       )}
 
       {lastReceipt && (
-        <section className="px-4 py-3.5 rounded-2xl bg-blue-500/8 border border-blue-500/25 flex flex-wrap items-center justify-between gap-3 text-xs">
-          <div className="flex items-center gap-2.5">
+        <section className="relative overflow-hidden px-4 py-3.5 rounded-2xl bg-white dark:bg-[#0b1325] border border-blue-500/30 dark:border-cyan-400/25 flex flex-wrap items-center justify-between gap-3 text-xs">
+          {!failedImages['wallet_receipt'] && (
+            <img
+              src={BADGE_MIXED_TABLETOP_MEDLEY}
+              alt=""
+              aria-hidden="true"
+              loading="lazy"
+              referrerPolicy="no-referrer"
+              onError={() =>
+                setFailedImages((prev) => ({ ...prev, wallet_receipt: true }))
+              }
+              className="pointer-events-none select-none art-reveal-right absolute inset-0 w-full h-full object-cover object-right opacity-[0.26] dark:opacity-[0.44]"
+            />
+          )}
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0 bg-gradient-to-r from-white/94 via-white/70 to-transparent dark:from-[#070d1c]/94 dark:via-[#0b1325]/62 dark:to-transparent"
+          />
+          <div className="relative z-10 flex items-center gap-2.5">
             <ShieldCheck size={17} className="text-blue-600 dark:text-blue-400 shrink-0" />
             <div>
               <p className="font-bold text-slate-900 dark:text-slate-100">
@@ -474,7 +537,7 @@ export function WalletScreen({ profile, wallet: externalWallet, onOpenAuth }: Wa
           <button
             type="button"
             onClick={() => setLastReceipt(null)}
-            className="text-slate-500 hover:text-slate-800 dark:hover:text-slate-200 font-medium cursor-pointer"
+            className="relative z-10 px-2.5 py-1 rounded-lg bg-white/80 dark:bg-[#070d1c]/80 backdrop-blur-xs text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white font-medium cursor-pointer"
           >
             Dismiss
           </button>
@@ -488,69 +551,107 @@ export function WalletScreen({ profile, wallet: externalWallet, onOpenAuth }: Wa
         </h2>
 
         <div className="grid grid-cols-2 gap-2.5 sm:gap-4">
-          <div className="p-3.5 sm:p-5 rounded-2xl bg-white dark:bg-[#11192a] border border-slate-200 dark:border-slate-800 game-card flex flex-col justify-between gap-3">
-            <div className="flex items-start gap-2.5 sm:gap-3">
+          <div className="relative overflow-hidden p-3.5 sm:p-5 rounded-2xl bg-white dark:bg-[#0b1325] border border-slate-200 dark:border-cyan-400/20 game-card flex flex-col justify-between gap-3">
+            {!failedImages['wallet_daily'] && (
+              <img
+                src={WALLET_REWARDS_ART}
+                alt=""
+                aria-hidden="true"
+                loading="lazy"
+                referrerPolicy="no-referrer"
+                onError={() =>
+                  setFailedImages((prev) => ({ ...prev, wallet_daily: true }))
+                }
+                className="pointer-events-none select-none art-reveal-right absolute inset-0 w-full h-full object-cover object-right opacity-[0.44] dark:opacity-[0.72]"
+              />
+            )}
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-0 bg-gradient-to-r from-white/94 via-white/62 to-transparent dark:from-[#070d1c]/92 dark:via-[#0b1325]/56 dark:to-transparent"
+            />
+            <div className="relative z-10 flex items-start gap-2.5 sm:gap-3">
               <CraftGiftChestEmblem size={36} className="shrink-0 drop-shadow-xs sm:w-[42px] sm:h-[42px]" />
               <div className="min-w-0">
                 <h3 className="text-sm sm:text-base font-bold leading-tight">
                   Daily Bonus (+{COIN_ECONOMY.DAILY_FREE_REWARD})
                 </h3>
-                <p className="mt-0.5 text-[11px] sm:text-xs text-slate-600 dark:text-slate-400 leading-snug">
+                <p className="mt-0.5 text-[11px] sm:text-xs text-slate-600 dark:text-slate-300 leading-snug">
                   Claim {COIN_ECONOMY.DAILY_FREE_REWARD} free coins every 24h.
                 </p>
               </div>
             </div>
-            <Button
-              variant="primary"
-              size="sm"
-              fullWidth
-              disabled={!wallet.canClaimDaily || busyAction === 'daily'}
-              onClick={() => void handleClaimDaily()}
-            >
-              <Gift size={14} />
-              {busyAction === 'daily'
-                ? 'Claiming...'
-                : wallet.canClaimDaily
-                  ? `Claim +${COIN_ECONOMY.DAILY_FREE_REWARD}`
-                  : 'Claimed Today'}
-            </Button>
+            <div className="relative z-10">
+              <Button
+                variant="primary"
+                size="sm"
+                fullWidth
+                disabled={!wallet.canClaimDaily || busyAction === 'daily'}
+                onClick={() => void handleClaimDaily()}
+              >
+                <Gift size={14} />
+                {busyAction === 'daily'
+                  ? 'Claiming...'
+                  : wallet.canClaimDaily
+                    ? `Claim +${COIN_ECONOMY.DAILY_FREE_REWARD}`
+                    : 'Claimed Today'}
+              </Button>
+            </div>
           </div>
 
-          <div className="p-3.5 sm:p-5 rounded-2xl bg-white dark:bg-[#11192a] border border-slate-200 dark:border-slate-800 game-card flex flex-col justify-between gap-3">
-            <div className="flex items-start justify-between gap-1.5">
+          <div className="relative overflow-hidden p-3.5 sm:p-5 rounded-2xl bg-white dark:bg-[#0b1325] border border-slate-200 dark:border-cyan-400/20 game-card flex flex-col justify-between gap-3">
+            {!failedImages['wallet_watch_ad'] && (
+              <img
+                src={ONLINE_MIXED_BANNER}
+                alt=""
+                aria-hidden="true"
+                loading="lazy"
+                referrerPolicy="no-referrer"
+                onError={() =>
+                  setFailedImages((prev) => ({ ...prev, wallet_watch_ad: true }))
+                }
+                className="pointer-events-none select-none art-reveal-right absolute inset-0 w-full h-full object-cover object-right opacity-[0.44] dark:opacity-[0.72]"
+              />
+            )}
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-0 bg-gradient-to-r from-white/94 via-white/62 to-transparent dark:from-[#070d1c]/92 dark:via-[#0b1325]/56 dark:to-transparent"
+            />
+            <div className="relative z-10 flex items-start justify-between gap-1.5">
               <div className="flex items-start gap-2.5 sm:gap-3 min-w-0">
                 <CraftAdReelEmblem size={36} className="shrink-0 drop-shadow-xs sm:w-[42px] sm:h-[42px]" />
                 <div className="min-w-0">
                   <h3 className="text-sm sm:text-base font-bold leading-tight">
                     Watch Ad (+{COIN_ECONOMY.REWARDED_AD_COINS})
                   </h3>
-                  <p className="mt-0.5 text-[11px] sm:text-xs text-slate-600 dark:text-slate-400 leading-snug">
+                  <p className="mt-0.5 text-[11px] sm:text-xs text-slate-600 dark:text-slate-300 leading-snug">
                     {isAdFreeActive
                       ? `Optional ${adDurationSec}s ad for +${COIN_ECONOMY.REWARDED_AD_COINS} coins.`
                       : `Full ${adDurationSec}s ad for ${COIN_ECONOMY.REWARDED_AD_COINS} coins.`}
                   </p>
                 </div>
               </div>
-              <span className="text-[11px] sm:text-xs font-mono font-bold text-slate-600 dark:text-slate-300 tabular-nums shrink-0">
+              <span className="px-1.5 py-0.5 rounded-md bg-white/80 dark:bg-[#070d1c]/80 backdrop-blur-xs text-[11px] sm:text-xs font-mono font-bold text-slate-700 dark:text-slate-200 tabular-nums shrink-0">
                 {wallet.dailyAdClaimsUsed}/{adLimit}
               </span>
             </div>
-            <Button
-              variant="gold"
-              size="sm"
-              fullWidth
-              disabled={wallet.dailyAdClaimsUsed >= adLimit}
-              onClick={() => {
-                soundService.playClick();
-                hapticService.tap();
-                setAdModalOpen(true);
-              }}
-            >
-              <PlayCircle size={14} />
-              {wallet.dailyAdClaimsUsed >= adLimit
-                ? `Cap (${adLimit}/${adLimit})`
-                : `Watch (+${COIN_ECONOMY.REWARDED_AD_COINS})`}
-            </Button>
+            <div className="relative z-10">
+              <Button
+                variant="gold"
+                size="sm"
+                fullWidth
+                disabled={wallet.dailyAdClaimsUsed >= adLimit}
+                onClick={() => {
+                  soundService.playClick();
+                  hapticService.tap();
+                  setAdModalOpen(true);
+                }}
+              >
+                <PlayCircle size={14} />
+                {wallet.dailyAdClaimsUsed >= adLimit
+                  ? `Cap (${adLimit}/${adLimit})`
+                  : `Watch (+${COIN_ECONOMY.REWARDED_AD_COINS})`}
+              </Button>
+            </div>
           </div>
         </div>
       </section>
@@ -593,12 +694,31 @@ export function WalletScreen({ profile, wallet: externalWallet, onOpenAuth }: Wa
           {AD_FREE_PLANS.map((plan) => {
             const affordable = (wallet.authoritativeBalance ?? 0) >= plan.coinCost;
             const isPopular = plan.id === '30d';
+            const planArtSrc = subscriptionArtMap[plan.id] ?? WALLET_REWARDS_ART;
+            const planArtKey = `sub_${plan.id}`;
             return (
               <div
                 key={plan.id}
-                className="p-3 sm:p-3.5 rounded-xl bg-white dark:bg-[#11192a] border border-slate-200 dark:border-slate-800 game-card flex flex-col justify-between gap-2.5"
+                className="relative overflow-hidden p-3 sm:p-3.5 rounded-xl bg-white dark:bg-[#0b1325] border border-slate-200 dark:border-cyan-400/15 game-card flex flex-col justify-between gap-2.5"
               >
-                <div className="space-y-1">
+                {!failedImages[planArtKey] && (
+                  <img
+                    src={planArtSrc}
+                    alt=""
+                    aria-hidden="true"
+                    loading="lazy"
+                    referrerPolicy="no-referrer"
+                    onError={() =>
+                      setFailedImages((prev) => ({ ...prev, [planArtKey]: true }))
+                    }
+                    className="pointer-events-none select-none art-reveal-right absolute inset-0 w-full h-full object-cover object-right opacity-[0.38] dark:opacity-[0.64]"
+                  />
+                )}
+                <div
+                  aria-hidden="true"
+                  className="pointer-events-none absolute inset-0 bg-gradient-to-r from-white/94 via-white/68 to-transparent dark:from-[#070d1c]/94 dark:via-[#0b1325]/58 dark:to-transparent"
+                />
+                <div className="relative z-10 space-y-1">
                   <div className="flex items-center justify-between gap-1.5">
                     <span
                       className={`w-7 h-7 rounded-lg flex items-center justify-center shrink-0 ${
@@ -611,19 +731,19 @@ export function WalletScreen({ profile, wallet: externalWallet, onOpenAuth }: Wa
                     >
                       <Zap size={14} />
                     </span>
-                    <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 whitespace-nowrap">
+                    <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-300 whitespace-nowrap">
                       {plan.badgeText}
                     </span>
                   </div>
                   <h3 className="text-sm font-bold leading-tight text-slate-900 dark:text-slate-100">
                     {plan.label}
                   </h3>
-                  <p className="text-[11px] text-slate-500 dark:text-slate-400 leading-snug">
+                  <p className="text-[11px] text-slate-500 dark:text-slate-300 leading-snug">
                     {plan.durationDays} days ad-free
                   </p>
                 </div>
 
-                <div className="pt-2 border-t border-slate-100 dark:border-slate-800 space-y-2">
+                <div className="relative z-10 pt-2 border-t border-slate-100 dark:border-slate-800 space-y-2">
                   <p className="text-sm sm:text-base font-extrabold tabular-nums text-amber-600 dark:text-amber-400">
                     {plan.coinCost.toLocaleString()} Coins
                   </p>
@@ -693,16 +813,35 @@ export function WalletScreen({ profile, wallet: externalWallet, onOpenAuth }: Wa
           {PAID_MONTHLY_PASSES.map((pass) => {
             const localized = formatCurrencyPrice(pass.usdPrice, selectedCurrency);
             const isFeatured = pass.id === 'monthly_pass';
+            const passArtSrc = bundleArtMap[pass.id] ?? WALLET_VAULT_BANNER;
+            const passArtKey = `pass_${pass.id}`;
             return (
               <div
                 key={pass.id}
-                className={`p-3.5 sm:p-4 rounded-2xl bg-white dark:bg-[#11192a] border game-card flex flex-col justify-between gap-3 ${
+                className={`relative overflow-hidden p-3.5 sm:p-4 rounded-2xl bg-white dark:bg-[#0b1325] border game-card flex flex-col justify-between gap-3 ${
                   isFeatured
-                    ? 'border-blue-500/75 ring-1 ring-blue-500/20'
-                    : 'border-slate-200 dark:border-slate-800'
+                    ? 'border-blue-500/75 dark:border-cyan-400/50 ring-1 ring-blue-500/20 dark:ring-cyan-400/20'
+                    : 'border-slate-200 dark:border-cyan-400/15'
                 }`}
               >
-                <div className="space-y-2">
+                {!failedImages[passArtKey] && (
+                  <img
+                    src={passArtSrc}
+                    alt=""
+                    aria-hidden="true"
+                    loading="lazy"
+                    referrerPolicy="no-referrer"
+                    onError={() =>
+                      setFailedImages((prev) => ({ ...prev, [passArtKey]: true }))
+                    }
+                    className="pointer-events-none select-none art-reveal-right absolute inset-0 w-full h-full object-cover object-right opacity-[0.38] dark:opacity-[0.64]"
+                  />
+                )}
+                <div
+                  aria-hidden="true"
+                  className="pointer-events-none absolute inset-0 bg-gradient-to-r from-white/94 via-white/68 to-transparent dark:from-[#070d1c]/94 dark:via-[#0b1325]/58 dark:to-transparent"
+                />
+                <div className="relative z-10 space-y-2">
                   <div className="flex items-center justify-between gap-1.5">
                     <h3 className="text-sm sm:text-base font-bold text-slate-900 dark:text-slate-100 leading-tight">
                       {pass.label}
@@ -711,7 +850,7 @@ export function WalletScreen({ profile, wallet: externalWallet, onOpenAuth }: Wa
                       <span
                         className={`text-[10px] font-bold uppercase tracking-wider whitespace-nowrap ${
                           isFeatured
-                            ? 'text-blue-600 dark:text-blue-400'
+                            ? 'text-blue-600 dark:text-cyan-400'
                             : 'text-amber-600 dark:text-amber-400'
                         }`}
                       >
@@ -745,16 +884,18 @@ export function WalletScreen({ profile, wallet: externalWallet, onOpenAuth }: Wa
                   </ul>
                 </div>
 
-                <Button
-                  variant={isFeatured ? 'primary' : 'gold'}
-                  size="sm"
-                  fullWidth
-                  onClick={() => handleOpenPassCheckout(pass)}
-                >
-                  {isAdFreeActive
-                    ? `Extend +${pass.durationDays}d`
-                    : `Get (${localized.currency.symbol}${localized.currency.decimals === 0 ? localized.amount.toLocaleString() : localized.amount.toFixed(localized.currency.decimals)})`}
-                </Button>
+                <div className="relative z-10">
+                  <Button
+                    variant={isFeatured ? 'primary' : 'gold'}
+                    size="sm"
+                    fullWidth
+                    onClick={() => handleOpenPassCheckout(pass)}
+                  >
+                    {isAdFreeActive
+                      ? `Extend +${pass.durationDays}d`
+                      : `Get (${localized.currency.symbol}${localized.currency.decimals === 0 ? localized.amount.toLocaleString() : localized.amount.toFixed(localized.currency.decimals)})`}
+                  </Button>
+                </div>
               </div>
             );
           })}
@@ -787,8 +928,25 @@ export function WalletScreen({ profile, wallet: externalWallet, onOpenAuth }: Wa
 
       {/* 5. Invite Friends & Referral Rewards */}
       <section className="space-y-3">
-        <div className="p-4 sm:p-5 rounded-2xl bg-white dark:bg-[#11192a] border border-slate-200 dark:border-slate-800 game-card flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-          <div className="flex items-start gap-3">
+        <div className="relative overflow-hidden p-4 sm:p-5 rounded-2xl bg-white dark:bg-[#0b1325] border border-slate-200 dark:border-cyan-400/20 game-card flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          {!failedImages['wallet_invite'] && (
+            <img
+              src={FRIENDS_MIXED_BANNER}
+              alt=""
+              aria-hidden="true"
+              loading="lazy"
+              referrerPolicy="no-referrer"
+              onError={() =>
+                setFailedImages((prev) => ({ ...prev, wallet_invite: true }))
+              }
+              className="pointer-events-none select-none art-reveal-right absolute inset-0 w-full h-full object-cover object-right opacity-[0.46] dark:opacity-[0.76]"
+            />
+          )}
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0 bg-gradient-to-r from-white/92 via-white/56 to-transparent dark:from-[#070d1c]/92 dark:via-[#0a1328]/48 dark:to-transparent"
+          />
+          <div className="relative z-10 flex items-start gap-3">
             <CraftFriendsEmblem size={42} className="shrink-0 drop-shadow-xs" />
             <div>
               <div className="flex items-center gap-2.5 flex-wrap">
@@ -799,25 +957,44 @@ export function WalletScreen({ profile, wallet: externalWallet, onOpenAuth }: Wa
                   {wallet.referralCount} joined
                 </span>
               </div>
-              <p className="mt-0.5 text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
+              <p className="mt-0.5 text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
                 Earn {COIN_ECONOMY.REFERRAL_SHARE_REWARD} coins per friend who joins &amp; plays.
               </p>
             </div>
           </div>
-          <Button variant="secondary" size="sm" onClick={() => void handleShareOrCopyLink()}>
-            {copiedShare ? <Check size={15} className="text-emerald-500" /> : <Copy size={15} />}
-            {copiedShare ? 'Invite Link Copied' : 'Share Invite Link'}
-          </Button>
+          <div className="relative z-10">
+            <Button variant="secondary" size="sm" onClick={() => void handleShareOrCopyLink()}>
+              {copiedShare ? <Check size={15} className="text-emerald-500" /> : <Copy size={15} />}
+              {copiedShare ? 'Invite Link Copied' : 'Share Invite Link'}
+            </Button>
+          </div>
         </div>
 
-        <div className="p-4 sm:p-5 rounded-2xl bg-white dark:bg-[#11192a] border border-slate-200 dark:border-slate-800 grid grid-cols-1 lg:grid-cols-2 gap-3.5 items-center">
-          <div className="flex items-center gap-2">
+        <div className="relative overflow-hidden p-4 sm:p-5 rounded-2xl bg-white dark:bg-[#0b1325] border border-slate-200 dark:border-cyan-400/20 grid grid-cols-1 lg:grid-cols-2 gap-3.5 items-center">
+          {!failedImages['wallet_referral_box'] && (
+            <img
+              src={BADGE_MIXED_CROWN_CLASH}
+              alt=""
+              aria-hidden="true"
+              loading="lazy"
+              referrerPolicy="no-referrer"
+              onError={() =>
+                setFailedImages((prev) => ({ ...prev, wallet_referral_box: true }))
+              }
+              className="pointer-events-none select-none art-reveal-right absolute inset-0 w-full h-full object-cover object-right opacity-[0.26] dark:opacity-[0.46]"
+            />
+          )}
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0 bg-gradient-to-r from-white/94 via-white/74 to-transparent dark:from-[#070d1c]/94 dark:via-[#0b1325]/66 dark:to-transparent"
+          />
+          <div className="relative z-10 flex items-center gap-2">
             <input
               type="text"
               readOnly
               value={shareUrl || wallet.referralCode || 'Loading share link...'}
               aria-label="Your shareable referral download link"
-              className="flex-1 min-h-[42px] px-3.5 rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-xs font-mono text-slate-700 dark:text-slate-200"
+              className="flex-1 min-h-[42px] px-3.5 rounded-xl bg-slate-50/90 dark:bg-slate-900/90 border border-slate-200 dark:border-slate-700 text-xs font-mono text-slate-700 dark:text-slate-200"
             />
             <Button
               variant="secondary"
@@ -834,13 +1011,13 @@ export function WalletScreen({ profile, wallet: externalWallet, onOpenAuth }: Wa
             </Button>
           </div>
 
-          <form onSubmit={(e) => void handleRedeemReferral(e)} className="flex gap-2">
+          <form onSubmit={(e) => void handleRedeemReferral(e)} className="relative z-10 flex gap-2">
             <input
               type="text"
               value={referralInput}
               onChange={(e) => setReferralInput(e.target.value)}
               placeholder="Redeem friend's referral code (e.g. BV1A2B3C)"
-              className="flex-1 min-h-[42px] px-3.5 rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-xs focus:outline-none focus:ring-2 focus:ring-blue-500"
+              className="flex-1 min-h-[42px] px-3.5 rounded-xl bg-slate-50/90 dark:bg-slate-900/90 border border-slate-200 dark:border-slate-700 text-xs focus:outline-none focus:ring-2 focus:ring-blue-500"
             />
             <Button
               type="submit"
@@ -857,21 +1034,61 @@ export function WalletScreen({ profile, wallet: externalWallet, onOpenAuth }: Wa
       <section className="space-y-3">
         <h2 className="text-base sm:text-lg font-bold">Transaction Ledger</h2>
         {wallet.transactions.length === 0 ? (
-          <EmptyState
-            icon={<Receipt size={22} />}
-            title="No Coin Transactions Yet"
-            description="Claim daily coins, watch an AdMob video, or win a match to see your history."
-          />
+          <div className="relative overflow-hidden rounded-2xl bg-white dark:bg-[#0b1325] border border-slate-200/90 dark:border-cyan-400/20 game-card">
+            {!failedImages['wallet_empty_ledger'] && (
+              <img
+                src={PROFILE_CAREER_BANNER}
+                alt=""
+                aria-hidden="true"
+                loading="lazy"
+                referrerPolicy="no-referrer"
+                onError={() =>
+                  setFailedImages((prev) => ({ ...prev, wallet_empty_ledger: true }))
+                }
+                className="pointer-events-none select-none art-reveal-right absolute inset-0 w-full h-full object-cover object-right opacity-[0.34] dark:opacity-[0.58]"
+              />
+            )}
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-0 bg-gradient-to-r from-white/94 via-white/70 to-transparent dark:from-[#070d1c]/94 dark:via-[#0b1325]/60 dark:to-transparent"
+            />
+            <div className="relative z-10">
+              <EmptyState
+                icon={<Receipt size={22} />}
+                title="No Coin Transactions Yet"
+                description="Claim daily coins, watch an AdMob video, or win a match to see your history."
+              />
+            </div>
+          </div>
         ) : (
           <div className="space-y-2.5">
-            {wallet.transactions.map((tx) => {
+            {wallet.transactions.map((tx, txIdx) => {
               const isCredit = tx.amount >= 0;
+              const txArtSrc = BADGE_MIXED_GALLERY[txIdx % BADGE_MIXED_GALLERY.length];
+              const txArtKey = `tx_art_${txIdx % BADGE_MIXED_GALLERY.length}`;
               return (
                 <div
                   key={tx.id}
-                  className="p-4 rounded-2xl bg-white dark:bg-[#11192a] border border-slate-200/90 dark:border-slate-800 flex items-center justify-between gap-3 text-sm"
+                  className="relative overflow-hidden p-4 rounded-2xl bg-white dark:bg-[#11192a] border border-slate-200/90 dark:border-cyan-400/15 flex items-center justify-between gap-3 text-sm"
                 >
-                  <div className="flex items-center gap-3 min-w-0">
+                  {!failedImages[txArtKey] && (
+                    <img
+                      src={txArtSrc}
+                      alt=""
+                      aria-hidden="true"
+                      loading="lazy"
+                      referrerPolicy="no-referrer"
+                      onError={() =>
+                        setFailedImages((prev) => ({ ...prev, [txArtKey]: true }))
+                      }
+                      className="pointer-events-none select-none art-reveal-right absolute inset-0 w-full h-full object-cover object-right opacity-[0.16] dark:opacity-[0.32]"
+                    />
+                  )}
+                  <div
+                    aria-hidden="true"
+                    className="pointer-events-none absolute inset-0 bg-gradient-to-r from-white/94 via-white/76 to-transparent dark:from-[#070d1c]/94 dark:via-[#0b1325]/66 dark:to-transparent"
+                  />
+                  <div className="relative z-10 flex items-center gap-3 min-w-0">
                     <span
                       className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${
                         isCredit
@@ -890,7 +1107,7 @@ export function WalletScreen({ profile, wallet: externalWallet, onOpenAuth }: Wa
                       </p>
                     </div>
                   </div>
-                  <div className="text-right tabular-nums shrink-0">
+                  <div className="relative z-10 text-right tabular-nums shrink-0">
                     <p
                       className={`font-bold ${
                         isCredit

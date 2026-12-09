@@ -70,11 +70,11 @@ export function GamePauseModal({
       role="dialog"
       aria-modal="true"
       aria-labelledby="pause-modal-title"
-      className="fixed inset-0 z-50 bg-slate-950/70 backdrop-blur-sm flex items-center justify-center p-4"
+      className="fixed inset-0 z-50 bg-slate-950/75 backdrop-blur-md flex items-center justify-center p-4"
     >
-      <div className="w-full max-w-sm rounded-2xl bg-white dark:bg-[#11192a] border border-slate-200 dark:border-slate-800 p-5 sm:p-6 shadow-2xl space-y-4">
+      <div className="w-full max-w-sm rounded-2xl bg-white dark:bg-[#0b1325] border border-slate-200 dark:border-cyan-400/25 p-5 sm:p-6 shadow-2xl dark:shadow-[0_24px_60px_-14px_rgba(34,211,238,0.22)] space-y-4">
         <div className="flex items-center gap-3">
-          <span className="w-10 h-10 rounded-xl bg-blue-500/12 text-blue-600 dark:text-blue-400 flex items-center justify-center shrink-0">
+          <span className="w-10 h-10 rounded-xl bg-blue-500/12 dark:bg-cyan-500/15 text-blue-600 dark:text-cyan-300 dark:border dark:border-cyan-400/30 flex items-center justify-center shrink-0">
             <Pause size={20} />
           </span>
           <div className="min-w-0">

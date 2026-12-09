@@ -32,6 +32,7 @@ import type {
 import { soundService } from '../../services/audio/soundService';
 import { hapticService } from '../../services/haptics/hapticService';
 import { pickRandomBotIdentity } from '../../shared/constants/bots';
+import { getAiBotWinReward } from '../../shared/constants/economy';
 import type { AiDifficulty, BotIdentity, PlayerProfile } from '../../shared/types/domain';
 import { CarromBoardCanvas } from './CarromBoardCanvas';
 
@@ -271,11 +272,12 @@ export function CarromGameScreen({
     recordedRef.current = true;
 
     const didWhiteWin = gameState.winnerTeam === 'white';
-    if (didWhiteWin) {
+    if (didWhiteWin || config.mode === 'pass_and_play') {
       soundService.playVictory();
       hapticService.success();
     } else {
       soundService.playDefeat();
+      hapticService.tap();
     }
 
     const durationSeconds = Math.max(
@@ -345,6 +347,44 @@ export function CarromGameScreen({
     );
   };
 
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (
+        target &&
+        (target.tagName === 'INPUT' ||
+          target.tagName === 'TEXTAREA' ||
+          target.tagName === 'SELECT' ||
+          target.isContentEditable)
+      ) {
+        return;
+      }
+
+      if (e.key === 'Escape' && gameState.phase !== 'finished') {
+        e.preventDefault();
+        soundService.playClick();
+        setIsPaused((prev) => !prev);
+        return;
+      }
+
+      if (!isHumanTurn) return;
+      if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+        e.preventDefault();
+        const delta = e.key === 'ArrowLeft' ? -0.1 : 0.1;
+        const desired = Math.max(-1, Math.min(1, sliderOffset + delta));
+        const legal = findLegalBaselinePosition(
+          gameState.coins,
+          activePlayer.baselineSide,
+          desired,
+        );
+        setSliderOffset(legal.offset);
+      }
+    };
+
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [activePlayer.baselineSide, gameState.coins, gameState.phase, isHumanTurn, sliderOffset]);
+
   const displayCoins: CarromFrameCoin[] = useMemo(() => {
     if (animatedCoins) return animatedCoins;
     return gameState.coins.map((c) => ({
@@ -372,9 +412,9 @@ export function CarromGameScreen({
         : `Queen Covered (${gameState.queenHolderTeam === 'white' ? 'White' : 'Black'})`;
 
   return (
-    <div className="fixed inset-0 z-50 h-[100dvh] w-full flex flex-col bg-[#f5f7fb] dark:bg-[#080e1a] text-slate-900 dark:text-slate-100 overflow-hidden pt-safe pb-safe">
+    <div className="fixed inset-0 z-50 h-[100dvh] w-full flex flex-col bg-[#f5f7fb] dark:bg-[#050814] text-slate-900 dark:text-slate-100 overflow-hidden pt-safe pb-safe">
       {/* Compact Header */}
-      <header className="h-12 shrink-0 px-3 sm:px-6 border-b border-slate-200/80 dark:border-slate-800/80 bg-white/95 dark:bg-[#0d1424]/95 flex items-center justify-between gap-2">
+      <header className="h-12 shrink-0 px-3 sm:px-6 border-b border-slate-200/80 dark:border-cyan-400/15 bg-white/95 dark:bg-[#080d1c]/95 backdrop-blur-md flex items-center justify-between gap-2">
         <button
           type="button"
           onClick={onExit}
@@ -439,7 +479,7 @@ export function CarromGameScreen({
       </header>
 
       {/* Stable Player VS Player Nameplates + Queen Status */}
-      <div className="shrink-0 pt-2 pb-1 bg-white/70 dark:bg-[#0d1424]/70 border-b border-slate-200/70 dark:border-slate-800/70 space-y-1.5">
+      <div className="shrink-0 pt-2 pb-1 bg-white/70 dark:bg-[#080d1c]/75 border-b border-slate-200/70 dark:border-cyan-400/15 space-y-1.5">
         <MatchPlayersBar
           players={
             config.format === 'singles'
@@ -535,7 +575,7 @@ export function CarromGameScreen({
 
       {/* Bottom Thumb-Zone Striker Slider & Turn Dock */}
       <div className="shrink-0 max-w-xl w-full mx-auto px-3 pt-1.5 pb-2.5">
-        <div className="rounded-2xl bg-white/95 dark:bg-[#0d1424]/95 border border-slate-200/90 dark:border-slate-800/90 px-3.5 py-2.5 shadow-xs space-y-2">
+        <div className="rounded-2xl bg-white/95 dark:bg-[#0a1020]/95 backdrop-blur-md border border-slate-200/90 dark:border-cyan-400/20 dark:shadow-[0_12px_30px_-14px_rgba(34,211,238,0.22)] px-3.5 py-2.5 shadow-xs space-y-2">
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-2 min-w-0">
               <Avatar
@@ -630,45 +670,58 @@ export function CarromGameScreen({
       </div>
 
       {/* Match Result Overlay */}
-      {gameState.phase === 'finished' && gameState.winnerTeam && (
-        <MatchResultOverlay
-          titleId="carrom-result-title"
-          isVictory={gameState.winnerTeam === 'white' || config.mode === 'pass_and_play'}
-          subtitleBadge={
-            gameState.winnerTeam === 'white' && gameState.queenState === 'covered'
-              ? 'Queen & Board Victory'
-              : gameState.winnerTeam === 'white'
-                ? 'Board Cleared'
+      {gameState.phase === 'finished' && gameState.winnerTeam && (() => {
+        const resultOutcome =
+          gameState.winnerTeam === 'white' || config.mode === 'pass_and_play'
+            ? 'win'
+            : 'loss';
+        return (
+          <MatchResultOverlay
+            titleId="carrom-result-title"
+            outcome={resultOutcome}
+            isVictory={resultOutcome === 'win'}
+            gameId="carrom"
+            subtitleBadge={
+              resultOutcome === 'win'
+                ? gameState.queenState === 'covered'
+                  ? 'Queen & Board Victory'
+                  : 'Board Cleared'
+                : 'Opponent Cleared'
+            }
+            heading={
+              gameState.winnerTeam === 'white'
+                ? config.format === 'singles'
+                  ? `${profile.displayName} Wins!`
+                  : 'White Team Wins!'
+                : config.mode === 'offline_ai'
+                  ? `${gameState.players[1].name.replace(/\s+Bot$/i, '')} Wins!`
+                  : 'Black Team Wins!'
+            }
+            detail={gameState.lastActionSummary}
+            rewardCoins={
+              config.mode === 'offline_ai' && gameState.winnerTeam === 'white'
+                ? getAiBotWinReward(config.aiDifficulty)
                 : undefined
-          }
-          heading={
-            gameState.winnerTeam === 'white'
-              ? config.format === 'singles'
-                ? `${profile.displayName} Wins!`
-                : 'White Team Wins!'
-              : config.mode === 'offline_ai'
-                ? `${gameState.players[1].name.replace(/\s+Bot$/i, '')} Wins!`
-                : 'Black Team Wins!'
-          }
-          detail={gameState.lastActionSummary}
-          stats={[
-            { label: 'Format', value: config.format === 'singles' ? 'Singles' : 'Doubles' },
-            {
-              label: 'Queen Bonus',
-              value:
-                gameState.queenState === 'covered'
-                  ? `${gameState.queenHolderTeam === 'white' ? 'White' : 'Black'} (+3)`
-                  : 'None',
-            },
-          ]}
-          newlyUnlockedIds={newlyUnlockedIds}
-          dismissed={resultDismissed}
-          onDismiss={() => setResultDismissed(true)}
-          onRestore={() => setResultDismissed(false)}
-          onExit={onExit}
-          onRematch={handleRematch}
-        />
-      )}
+            }
+            stats={[
+              { label: 'Format', value: config.format === 'singles' ? 'Singles' : 'Doubles' },
+              {
+                label: 'Queen Bonus',
+                value:
+                  gameState.queenState === 'covered'
+                    ? `${gameState.queenHolderTeam === 'white' ? 'White' : 'Black'} (+3)`
+                    : 'None',
+              },
+            ]}
+            newlyUnlockedIds={newlyUnlockedIds}
+            dismissed={resultDismissed}
+            onDismiss={() => setResultDismissed(true)}
+            onRestore={() => setResultDismissed(false)}
+            onExit={onExit}
+            onRematch={handleRematch}
+          />
+        );
+      })()}
 
       <GamePauseModal
         isOpen={isPaused && gameState.phase !== 'finished'}

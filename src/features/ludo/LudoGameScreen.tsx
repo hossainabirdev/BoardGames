@@ -19,6 +19,7 @@ import {
 import { soundService } from '../../services/audio/soundService';
 import { hapticService } from '../../services/haptics/hapticService';
 import { pickRandomBotIdentity } from '../../shared/constants/bots';
+import { getAiBotWinReward } from '../../shared/constants/economy';
 import type {
   AiDifficulty,
   AvatarKey,
@@ -233,11 +234,12 @@ export function LudoGameScreen({
     const primaryOpponent =
       gameState.players.find((p) => p.seatIndex !== 0) ?? gameState.players[1];
 
-    if (didSeatZeroWin) {
+    if (didSeatZeroWin || config.mode === 'pass_and_play') {
       soundService.playVictory();
       hapticService.success();
     } else {
       soundService.playDefeat();
+      hapticService.tap();
     }
 
     const durationSeconds = Math.max(
@@ -280,15 +282,54 @@ export function LudoGameScreen({
     );
   };
 
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (
+        target &&
+        (target.tagName === 'INPUT' ||
+          target.tagName === 'TEXTAREA' ||
+          target.tagName === 'SELECT' ||
+          target.isContentEditable)
+      ) {
+        return;
+      }
+
+      if (e.key === 'Escape' && gameState.phase !== 'finished') {
+        e.preventDefault();
+        soundService.playClick();
+        setIsPaused((prev) => !prev);
+        return;
+      }
+
+      if (
+        (e.key === ' ' || e.key === 'Enter') &&
+        !e.ctrlKey &&
+        !e.metaKey &&
+        !e.altKey &&
+        isHumanTurn &&
+        gameState.phase === 'awaiting_roll'
+      ) {
+        // Only hijack Space/Enter if focus isn't already on another button (e.g., Exit/Pause)
+        if (target?.tagName === 'BUTTON' && e.key === 'Enter') return;
+        e.preventDefault();
+        executeRoll();
+      }
+    };
+
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [executeRoll, gameState.phase, isHumanTurn]);
+
   const winner =
     gameState.winnerSeatIndex !== null
       ? gameState.players[gameState.winnerSeatIndex]
       : null;
 
   return (
-    <div className="fixed inset-0 z-50 h-[100dvh] w-full flex flex-col bg-[#f5f7fb] dark:bg-[#080e1a] text-slate-900 dark:text-slate-100 overflow-hidden pt-safe pb-safe">
+    <div className="fixed inset-0 z-50 h-[100dvh] w-full flex flex-col bg-[#f5f7fb] dark:bg-[#050814] text-slate-900 dark:text-slate-100 overflow-hidden pt-safe pb-safe">
       {/* Compact Fullscreen Top Bar */}
-      <header className="h-12 shrink-0 px-3 sm:px-6 border-b border-slate-200/80 dark:border-slate-800/80 bg-white/95 dark:bg-[#0d1424]/95 flex items-center justify-between gap-3">
+      <header className="h-12 shrink-0 px-3 sm:px-6 border-b border-slate-200/80 dark:border-cyan-400/15 bg-white/95 dark:bg-[#080d1c]/95 backdrop-blur-md flex items-center justify-between gap-3">
         <button
           type="button"
           onClick={onExit}
@@ -332,7 +373,7 @@ export function LudoGameScreen({
       </header>
 
       {/* Stable Symmetric Player VS Nameplates */}
-      <div className="shrink-0 py-2 bg-white/70 dark:bg-[#0d1424]/70 border-b border-slate-200/70 dark:border-slate-800/70">
+      <div className="shrink-0 py-2 bg-white/70 dark:bg-[#080d1c]/75 border-b border-slate-200/70 dark:border-cyan-400/15">
         <MatchPlayersBar
           players={gameState.players.map((p) => {
             const goalProgress = getGoalProgress(gameState.format);
@@ -378,7 +419,7 @@ export function LudoGameScreen({
       </div>
 
       {/* Bottom Thumb-Zone Dice & Turn Dock */}
-      <div className="shrink-0 px-4 py-2.5 bg-white/95 dark:bg-[#0d1424]/95 border-t border-slate-200/80 dark:border-slate-800/80 flex items-center justify-between gap-4 max-w-2xl w-full mx-auto sm:rounded-t-2xl">
+      <div className="shrink-0 px-4 py-2.5 bg-white/95 dark:bg-[#0a1020]/95 backdrop-blur-md border-t border-slate-200/80 dark:border-cyan-400/20 dark:shadow-[0_-10px_30px_-14px_rgba(34,211,238,0.22)] flex items-center justify-between gap-4 max-w-2xl w-full mx-auto sm:rounded-t-2xl">
         <div className="min-w-0 flex-1">
           <p className="text-xs font-bold text-slate-900 dark:text-slate-100 truncate">
             {activePlayer.name.replace(/\s+Bot$/i, '')}
@@ -415,29 +456,42 @@ export function LudoGameScreen({
       </div>
 
       {/* Match Result Overlay */}
-      {gameState.phase === 'finished' && winner && (
-        <MatchResultOverlay
-          titleId="ludo-result-title"
-          isVictory={gameState.winnerSeatIndex === 0 || config.mode === 'pass_and_play'}
-          subtitleBadge={
-            gameState.winnerSeatIndex === 0 && config.mode === 'offline_ai'
-              ? 'Victory Celebration'
-              : undefined
-          }
-          heading={`${winner.name.replace(/\s+Bot$/i, '')} Wins!`}
-          detail="All 4 pawns safely reached the Center Goal."
-          stats={[
-            { label: 'Turns', value: gameState.turnCount },
-            { label: 'Captures', value: winner.capturesMade },
-          ]}
-          newlyUnlockedIds={newlyUnlockedIds}
-          dismissed={resultDismissed}
-          onDismiss={() => setResultDismissed(true)}
-          onRestore={() => setResultDismissed(false)}
-          onExit={onExit}
-          onRematch={handleRematch}
-        />
-      )}
+      {gameState.phase === 'finished' && winner && (() => {
+        const resultOutcome =
+          gameState.winnerSeatIndex === 0 || config.mode === 'pass_and_play'
+            ? 'win'
+            : 'loss';
+        return (
+          <MatchResultOverlay
+            titleId="ludo-result-title"
+            outcome={resultOutcome}
+            isVictory={resultOutcome === 'win'}
+            gameId="ludo"
+            subtitleBadge={
+              resultOutcome === 'win'
+                ? 'Victory Celebration'
+                : 'Opponent Finished First'
+            }
+            heading={`${winner.name.replace(/\s+Bot$/i, '')} Wins!`}
+            detail="All 4 pawns safely reached the Center Goal."
+            rewardCoins={
+              config.mode === 'offline_ai' && gameState.winnerSeatIndex === 0
+                ? getAiBotWinReward(config.aiDifficulty)
+                : undefined
+            }
+            stats={[
+              { label: 'Turns', value: gameState.turnCount },
+              { label: 'Captures', value: winner.capturesMade },
+            ]}
+            newlyUnlockedIds={newlyUnlockedIds}
+            dismissed={resultDismissed}
+            onDismiss={() => setResultDismissed(true)}
+            onRestore={() => setResultDismissed(false)}
+            onExit={onExit}
+            onRematch={handleRematch}
+          />
+        );
+      })()}
 
       <GamePauseModal
         isOpen={isPaused && gameState.phase !== 'finished'}

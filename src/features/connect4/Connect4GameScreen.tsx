@@ -20,6 +20,7 @@ import type {
 import { soundService } from '../../services/audio/soundService';
 import { hapticService } from '../../services/haptics/hapticService';
 import { pickRandomBotIdentity } from '../../shared/constants/bots';
+import { getAiBotWinReward } from '../../shared/constants/economy';
 import type { AiDifficulty, BotIdentity, PlayerProfile } from '../../shared/types/domain';
 import { Connect4Board } from './Connect4Board';
 
@@ -130,13 +131,14 @@ export function Connect4GameScreen({
     const outcome: 'win' | 'loss' | 'draw' =
       gameState.winner === 1 ? 'win' : gameState.winner === 2 ? 'loss' : 'draw';
 
-    if (outcome === 'win') {
+    if (outcome === 'draw') {
+      soundService.playDraw();
+    } else if (outcome === 'win' || config.mode === 'pass_and_play') {
       soundService.playVictory();
       hapticService.success();
-    } else if (outcome === 'loss') {
-      soundService.playDefeat();
     } else {
-      soundService.playChime();
+      soundService.playDefeat();
+      hapticService.tap();
     }
 
     const durationSeconds = Math.max(
@@ -187,6 +189,40 @@ export function Connect4GameScreen({
     );
   };
 
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (
+        target &&
+        (target.tagName === 'INPUT' ||
+          target.tagName === 'TEXTAREA' ||
+          target.tagName === 'SELECT' ||
+          target.isContentEditable)
+      ) {
+        return;
+      }
+
+      if (e.key === 'Escape' && gameState.phase !== 'finished') {
+        e.preventDefault();
+        soundService.playClick();
+        setIsPaused((prev) => !prev);
+        return;
+      }
+
+      if (!isHumanTurn || e.ctrlKey || e.metaKey || e.altKey) return;
+      if (e.key >= '1' && e.key <= '7') {
+        const col = Number(e.key) - 1;
+        if (gameState.board[0][col] === 0) {
+          e.preventDefault();
+          executeDrop(col);
+        }
+      }
+    };
+
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [executeDrop, gameState.board, gameState.phase, isHumanTurn]);
+
   const redDiscCount = gameState.moveHistory.filter((m) => m.player === 1).length;
   const goldDiscCount = gameState.moveHistory.filter((m) => m.player === 2).length;
   const lastMove =
@@ -195,9 +231,9 @@ export function Connect4GameScreen({
       : null;
 
   return (
-    <div className="fixed inset-0 z-50 h-[100dvh] w-full flex flex-col bg-[#f5f7fb] dark:bg-[#080e1a] text-slate-900 dark:text-slate-100 overflow-hidden pt-safe pb-safe">
+    <div className="fixed inset-0 z-50 h-[100dvh] w-full flex flex-col bg-[#f5f7fb] dark:bg-[#050814] text-slate-900 dark:text-slate-100 overflow-hidden pt-safe pb-safe">
       {/* Compact Header */}
-      <header className="h-12 shrink-0 px-3 sm:px-6 border-b border-slate-200/80 dark:border-slate-800/80 bg-white/95 dark:bg-[#0d1424]/95 flex items-center justify-between gap-2">
+      <header className="h-12 shrink-0 px-3 sm:px-6 border-b border-slate-200/80 dark:border-cyan-400/15 bg-white/95 dark:bg-[#080d1c]/95 backdrop-blur-md flex items-center justify-between gap-2">
         <button
           type="button"
           onClick={onExit}
@@ -257,7 +293,7 @@ export function Connect4GameScreen({
       </header>
 
       {/* Stable Symmetric Player VS Player Nameplates */}
-      <div className="shrink-0 py-2 bg-white/70 dark:bg-[#0d1424]/70 border-b border-slate-200/70 dark:border-slate-800/70">
+      <div className="shrink-0 py-2 bg-white/70 dark:bg-[#080d1c]/75 border-b border-slate-200/70 dark:border-cyan-400/15">
         <MatchPlayersBar
           players={gameState.players.map((p) => {
             const isActive =
@@ -293,50 +329,69 @@ export function Connect4GameScreen({
 
       {/* Bottom Turn Status Bar */}
       <div className="shrink-0 max-w-xl w-full mx-auto px-3 pt-1 pb-2.5">
-        <div className="rounded-2xl bg-white/95 dark:bg-[#0d1424]/95 border border-slate-200/85 dark:border-slate-800/85 px-4 py-2.5 flex items-center justify-between gap-3 shadow-xs">
+        <div className="rounded-2xl bg-white/95 dark:bg-[#0a1020]/95 backdrop-blur-md border border-slate-200/85 dark:border-cyan-400/20 dark:shadow-[0_12px_30px_-14px_rgba(34,211,238,0.22)] px-4 py-2.5 flex items-center justify-between gap-3 shadow-xs">
           <p className="text-xs font-medium text-slate-700 dark:text-slate-300 truncate">
             {gameState.lastActionSummary}
           </p>
-          <span className="text-[11px] font-mono font-semibold text-slate-500 tabular-nums whitespace-nowrap shrink-0">
-            Turn {gameState.turnCount}
+          <span className="text-[11px] font-mono font-semibold text-slate-500 dark:text-slate-400 tabular-nums whitespace-nowrap shrink-0 flex items-center gap-2">
+            <span className="hidden sm:inline text-slate-400 dark:text-cyan-300/70">Keys 1–7</span>
+            <span>Turn {gameState.turnCount}</span>
           </span>
         </div>
       </div>
 
       {/* Match Result Overlay */}
-      {gameState.phase === 'finished' && (
-        <MatchResultOverlay
-          titleId="connect4-result-title"
-          isVictory={
-            gameState.winner === 1 ||
-            (config.mode === 'pass_and_play' && gameState.winner !== 'draw')
-          }
-          subtitleBadge={gameState.winner === 1 ? 'Four In A Row' : undefined}
-          heading={
-            gameState.winner === 'draw'
-              ? 'Match Draw!'
-              : `${gameState.players[gameState.winner! - 1].name.replace(/\s+Bot$/i, '')} Wins!`
-          }
-          detail={
-            gameState.winner === 'draw'
-              ? 'All 42 slots filled with no 4-in-a-row.'
-              : 'Connected four discs in a row.'
-          }
-          stats={[
-            { label: 'Total Discs', value: gameState.moveHistory.length },
-            {
-              label: 'Mode',
-              value: config.mode === 'offline_ai' ? config.aiDifficulty : '2P Local',
-            },
-          ]}
-          newlyUnlockedIds={newlyUnlockedIds}
-          dismissed={resultDismissed}
-          onDismiss={() => setResultDismissed(true)}
-          onRestore={() => setResultDismissed(false)}
-          onExit={onExit}
-          onRematch={handleRematch}
-        />
-      )}
+      {gameState.phase === 'finished' && (() => {
+        const resultOutcome =
+          gameState.winner === 'draw'
+            ? 'draw'
+            : gameState.winner === 1 || config.mode === 'pass_and_play'
+              ? 'win'
+              : 'loss';
+        return (
+          <MatchResultOverlay
+            titleId="connect4-result-title"
+            outcome={resultOutcome}
+            isVictory={resultOutcome === 'win'}
+            gameId="connect4"
+            subtitleBadge={
+              resultOutcome === 'draw'
+                ? 'Board Filled'
+                : resultOutcome === 'win'
+                  ? 'Four In A Row'
+                  : 'Round Lost'
+            }
+            heading={
+              gameState.winner === 'draw'
+                ? 'Match Draw!'
+                : `${gameState.players[gameState.winner! - 1].name.replace(/\s+Bot$/i, '')} Wins!`
+            }
+            detail={
+              gameState.winner === 'draw'
+                ? 'All 42 slots filled with no 4-in-a-row.'
+                : 'Connected four discs in a row.'
+            }
+            rewardCoins={
+              config.mode === 'offline_ai' && gameState.winner === 1
+                ? getAiBotWinReward(config.aiDifficulty)
+                : undefined
+            }
+            stats={[
+              { label: 'Total Discs', value: gameState.moveHistory.length },
+              {
+                label: 'Mode',
+                value: config.mode === 'offline_ai' ? config.aiDifficulty : '2P Local',
+              },
+            ]}
+            newlyUnlockedIds={newlyUnlockedIds}
+            dismissed={resultDismissed}
+            onDismiss={() => setResultDismissed(true)}
+            onRestore={() => setResultDismissed(false)}
+            onExit={onExit}
+            onRematch={handleRematch}
+          />
+        );
+      })()}
 
       <GamePauseModal
         isOpen={isPaused && gameState.phase !== 'finished'}

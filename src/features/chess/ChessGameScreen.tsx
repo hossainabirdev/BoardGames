@@ -23,6 +23,7 @@ import type { RecordMatchInput, RecordMatchResult } from '../../offline/reposito
 import { soundService } from '../../services/audio/soundService';
 import { hapticService } from '../../services/haptics/hapticService';
 import { pickRandomBotIdentity } from '../../shared/constants/bots';
+import { getAiBotWinReward } from '../../shared/constants/economy';
 import type { AiDifficulty, BotIdentity, PlayerProfile } from '../../shared/types/domain';
 import { ChessBoard } from './ChessBoard';
 import { ChessPieceSvg } from './ChessPieces';
@@ -187,13 +188,14 @@ export function ChessGameScreen({
       outcome = 'draw';
     }
 
-    if (outcome === 'win') {
+    if (outcome === 'draw') {
+      soundService.playDraw();
+    } else if (outcome === 'win' || config.mode === 'pass_and_play') {
       soundService.playVictory();
       hapticService.success();
-    } else if (outcome === 'loss') {
-      soundService.playDefeat();
     } else {
-      soundService.playChime();
+      soundService.playDefeat();
+      hapticService.tap();
     }
 
     const durationSeconds = Math.max(
@@ -262,13 +264,73 @@ export function ChessGameScreen({
     setLegalTargets([]);
   };
 
-  const handleUndo = () => {
-    if (aiThinking || isGameOver || snapshot.historySan.length === 0) return;
+  const handleUndo = useCallback(() => {
+    if (aiThinking || isGameOver || isPaused || snapshot.historySan.length === 0) return;
     soundService.playClick();
     const plies = config.mode === 'offline_ai' ? 2 : 1;
     undoChessMoves(chessRef.current, plies);
     syncSnapshot();
-  };
+  }, [aiThinking, config.mode, isGameOver, isPaused, snapshot.historySan.length, syncSnapshot]);
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (
+        target &&
+        (target.tagName === 'INPUT' ||
+          target.tagName === 'TEXTAREA' ||
+          target.tagName === 'SELECT' ||
+          target.isContentEditable)
+      ) {
+        return;
+      }
+
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        if (pendingPromotion) {
+          setPendingPromotion(null);
+          return;
+        }
+        if (historyOpen) {
+          setHistoryOpen(false);
+          return;
+        }
+        if (selectedSquare) {
+          setSelectedSquare(null);
+          setLegalTargets([]);
+          return;
+        }
+        if (!isGameOver) {
+          soundService.playClick();
+          setIsPaused((prev) => !prev);
+        }
+        return;
+      }
+
+      if (
+        (e.key === 'z' || e.key === 'Z') &&
+        !e.altKey &&
+        ((e.ctrlKey || e.metaKey) || (!e.ctrlKey && !e.metaKey && !e.shiftKey))
+      ) {
+        if (!aiThinking && !isGameOver && !isPaused && snapshot.historySan.length > 0) {
+          e.preventDefault();
+          handleUndo();
+        }
+      }
+    };
+
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [
+    aiThinking,
+    handleUndo,
+    historyOpen,
+    isGameOver,
+    isPaused,
+    pendingPromotion,
+    selectedSquare,
+    snapshot.historySan.length,
+  ]);
 
   const handleRematch = () => {
     soundService.playClick();
@@ -324,9 +386,9 @@ export function ChessGameScreen({
   }
 
   return (
-    <div className="fixed inset-0 z-50 h-[100dvh] w-full flex flex-col bg-[#f5f7fb] dark:bg-[#080e1a] text-slate-900 dark:text-slate-100 overflow-hidden pt-safe pb-safe">
+    <div className="fixed inset-0 z-50 h-[100dvh] w-full flex flex-col bg-[#f5f7fb] dark:bg-[#050814] text-slate-900 dark:text-slate-100 overflow-hidden pt-safe pb-safe">
       {/* Compact Fullscreen Top Bar */}
-      <header className="h-12 shrink-0 px-3 sm:px-6 border-b border-slate-200/80 dark:border-slate-800/80 bg-white/95 dark:bg-[#0d1424]/95 flex items-center justify-between gap-2">
+      <header className="h-12 shrink-0 px-3 sm:px-6 border-b border-slate-200/80 dark:border-cyan-400/15 bg-white/95 dark:bg-[#080d1c]/95 backdrop-blur-md flex items-center justify-between gap-2">
         <button
           type="button"
           onClick={onExit}
@@ -393,7 +455,7 @@ export function ChessGameScreen({
       </header>
 
       {/* Stable Symmetric White VS Black Matchup Nameplates */}
-      <div className="shrink-0 py-2 bg-white/70 dark:bg-[#0d1424]/70 border-b border-slate-200/70 dark:border-slate-800/70">
+      <div className="shrink-0 py-2 bg-white/70 dark:bg-[#080d1c]/75 border-b border-slate-200/70 dark:border-cyan-400/15">
         <MatchPlayersBar
           players={[
             {
@@ -526,7 +588,7 @@ export function ChessGameScreen({
           aria-label="Choose pawn promotion piece"
           className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 backdrop-blur-xs p-4"
         >
-          <div className="bg-white dark:bg-[#11192a] border border-slate-200 dark:border-slate-800 rounded-2xl p-5 shadow-2xl space-y-3 text-center">
+          <div className="bg-white dark:bg-[#0b1325] border border-slate-200 dark:border-cyan-400/25 rounded-2xl p-5 shadow-2xl dark:shadow-[0_20px_50px_-14px_rgba(34,211,238,0.22)] space-y-3 text-center">
             <p className="text-sm font-bold">Promote Pawn</p>
             <div className="flex items-center gap-3">
               {(['q', 'r', 'b', 'n'] as ChessPromotionPiece[]).map((piece) => (
@@ -536,7 +598,7 @@ export function ChessGameScreen({
                   onClick={() =>
                     executeMove(pendingPromotion.from, pendingPromotion.to, piece)
                   }
-                  className="w-14 h-14 rounded-xl bg-slate-100 hover:bg-blue-500/15 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 flex items-center justify-center cursor-pointer"
+                  className="w-14 h-14 rounded-xl bg-slate-100 hover:bg-blue-500/15 dark:bg-[#101a30] dark:hover:bg-cyan-500/15 border border-slate-200 dark:border-cyan-400/25 flex items-center justify-center cursor-pointer"
                 >
                   <ChessPieceSvg type={piece} color={snapshot.turn} />
                 </button>
@@ -549,12 +611,12 @@ export function ChessGameScreen({
       {/* Move History Drawer */}
       {historyOpen && (
         <div
-          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-slate-950/50 backdrop-blur-xs p-0 sm:p-4"
+          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-slate-950/55 backdrop-blur-xs p-0 sm:p-4"
           onClick={(e) => {
             if (e.target === e.currentTarget) setHistoryOpen(false);
           }}
         >
-          <div className="w-full max-w-md max-h-[65dvh] flex flex-col rounded-t-3xl sm:rounded-2xl bg-white dark:bg-[#11192a] border border-slate-200 dark:border-slate-800 p-5 shadow-2xl">
+          <div className="w-full max-w-md max-h-[65dvh] flex flex-col rounded-t-3xl sm:rounded-2xl bg-white dark:bg-[#0b1325] border border-slate-200 dark:border-cyan-400/25 p-5 shadow-2xl dark:shadow-[0_20px_50px_-14px_rgba(34,211,238,0.22)]">
             <div className="flex items-center justify-between mb-3">
               <h3 className="text-base font-bold">Move History</h3>
               <Button variant="ghost" size="sm" onClick={() => setHistoryOpen(false)}>
@@ -590,17 +652,36 @@ export function ChessGameScreen({
       {isGameOver && (() => {
         const isHumanWinner =
           timeoutWinner === 'w' || (snapshot.isCheckmate && snapshot.turn === 'b');
+        const hasDecisiveWinner = snapshot.isCheckmate || timeoutWinner !== null;
+        const resultOutcome = !hasDecisiveWinner
+          ? 'draw'
+          : isHumanWinner || config.mode === 'pass_and_play'
+            ? 'win'
+            : 'loss';
         return (
           <MatchResultOverlay
             titleId="chess-result-title"
-            isVictory={
-              isHumanWinner ||
-              (config.mode === 'pass_and_play' &&
-                (snapshot.isCheckmate || timeoutWinner !== null))
+            outcome={resultOutcome}
+            isVictory={resultOutcome === 'win'}
+            gameId="chess"
+            subtitleBadge={
+              resultOutcome === 'draw'
+                ? 'Stalemate / Draw'
+                : resultOutcome === 'win'
+                  ? timeoutWinner !== null
+                    ? 'Time Victory'
+                    : 'Checkmate Victory'
+                  : timeoutWinner !== null
+                    ? 'Time Out'
+                    : 'Checkmated'
             }
-            subtitleBadge={isHumanWinner ? 'Checkmate Victory' : undefined}
             heading={resultHeading}
             detail={resultDetail}
+            rewardCoins={
+              config.mode === 'offline_ai' && isHumanWinner
+                ? getAiBotWinReward(config.aiDifficulty)
+                : undefined
+            }
             stats={[
               { label: 'Total Plies', value: snapshot.historySan.length },
               {

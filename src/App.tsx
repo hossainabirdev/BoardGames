@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { AnimatePresence, MotionConfig, motion } from 'motion/react';
 import { Button } from './design-system/components/Button';
 import { ErrorState, LoadingState } from './design-system/components/StateViews';
+import { ToastViewport } from './design-system/components/ToastViewport';
 import { AchievementsScreen } from './features/achievements/AchievementsScreen';
 import { PostMatchInterstitialModal } from './features/ads/TimedAdModals';
 import { AppShell } from './features/app-shell/AppShell';
@@ -37,6 +38,7 @@ import { backendAdapter } from './services/backend/backendAdapter';
 import { realtimeClient } from './services/backend/realtimeClient';
 import { firestoreSyncService } from './services/firebase/firestoreService';
 import { hapticService } from './services/haptics/hapticService';
+import { toastService } from './services/notifications/toastService';
 import { COIN_ECONOMY, getAiBotWinReward } from './shared/constants/economy';
 import type {
   AvatarKey,
@@ -205,6 +207,7 @@ export default function App() {
   }, [pendingReferralCode, profile]);
 
   useEffect(() => {
+    soundService.initAutoUnlock();
     firestoreSyncService.init();
   }, []);
 
@@ -679,14 +682,17 @@ export default function App() {
   };
 
   const renderDirectInvitePopup = () => (
-    <DirectInvitePopup
-      invite={currentInvite}
-      queueCount={visiblePendingInvites.length}
-      busyAction={inviteBusyAction}
-      errorMessage={inviteError}
-      onAccept={(inv) => void handleAcceptDirectInvite(inv)}
-      onDecline={(inv) => void handleDeclineDirectInvite(inv)}
-    />
+    <>
+      <DirectInvitePopup
+        invite={currentInvite}
+        queueCount={visiblePendingInvites.length}
+        busyAction={inviteBusyAction}
+        errorMessage={inviteError}
+        onAccept={(inv) => void handleAcceptDirectInvite(inv)}
+        onDecline={(inv) => void handleDeclineDirectInvite(inv)}
+      />
+      <ToastViewport />
+    </>
   );
 
   if (pendingLaunch) {
@@ -786,6 +792,16 @@ export default function App() {
         }}
         profile={profile}
         wallet={wallet}
+        themeMode={settings.themeMode}
+        onToggleTheme={() => {
+          soundService.playClick();
+          hapticService.tap();
+          const nextMode = settings.themeMode === 'dark' ? 'light' : 'dark';
+          void handleUpdateSettings({ themeMode: nextMode });
+          toastService.info(
+            nextMode === 'dark' ? 'Neon Dark Mode enabled' : 'Light Mode enabled',
+          );
+        }}
         onOpenAuth={() => {
           soundService.playClick();
           setAuthModalOpen(true);
@@ -846,11 +862,14 @@ export default function App() {
                   const res = await backendAdapter.claimDailyReward();
                   if (res.ok && res.data) {
                     setWallet(res.data);
+                    toastService.success('+15 daily coins added to Vault!');
                     return { ok: true, message: '+15 daily coins added to Vault!' };
                   }
+                  const errMsg = res.error?.message ?? 'Already claimed today.';
+                  toastService.info(errMsg);
                   return {
                     ok: false,
-                    message: res.error?.message ?? 'Already claimed today.',
+                    message: errMsg,
                   };
                 }}
               />

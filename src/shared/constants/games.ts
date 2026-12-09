@@ -8,6 +8,30 @@ export const OFFICIAL_GAME_ORDER: readonly GameId[] = [
 ] as const;
 
 export const HOME_HERO_ART = '/src/assets/images/boardverse_home_hero_1796655421272.jpg';
+export const ONLINE_ARENA_ART = '/src/assets/images/online_gate_mixed_table_1796795809674.jpg';
+export const ONLINE_MIXED_BANNER = '/src/assets/images/online_mixed_arena_banner_1796795808205.jpg';
+export const ONLINE_GATE_MIXED_ART = '/src/assets/images/online_gate_mixed_table_1796795809674.jpg';
+export const FRIENDS_MIXED_BANNER = '/src/assets/images/friends_mixed_lounge_banner_1796795810101.jpg';
+export const TROPHY_MIXED_BANNER = '/src/assets/images/trophy_mixed_champions_banner_1796795810323.jpg';
+export const WALLET_VAULT_BANNER = '/src/assets/images/wallet_vault_treasure_banner_1796795832241.jpg';
+export const WALLET_REWARDS_ART = '/src/assets/images/wallet_rewards_arena_card_1796795832331.jpg';
+export const BADGE_MIXED_CROWN_CLASH = '/src/assets/images/badge_mixed_crown_clash_1796796279017.jpg';
+export const BADGE_MIXED_TABLETOP_MEDLEY = '/src/assets/images/badge_mixed_tabletop_medley_1796796279432.jpg';
+export const BADGE_MIXED_NEON_ARENA = '/src/assets/images/badge_mixed_neon_arena_1796796279369.jpg';
+export const BADGE_MIXED_GRANDMASTER_VAULT = '/src/assets/images/badge_mixed_grandmaster_vault_1796796280543.jpg';
+export const PROFILE_IDENTITY_BANNER = '/src/assets/images/profile_identity_royal_banner_1796796651246.jpg';
+export const PROFILE_CAREER_BANNER = '/src/assets/images/profile_career_hall_banner_1796796651271.jpg';
+
+export const BADGE_MIXED_GALLERY: readonly string[] = [
+  BADGE_MIXED_CROWN_CLASH,
+  BADGE_MIXED_TABLETOP_MEDLEY,
+  BADGE_MIXED_NEON_ARENA,
+  BADGE_MIXED_GRANDMASTER_VAULT,
+  ONLINE_MIXED_BANNER,
+  WALLET_REWARDS_ART,
+  ONLINE_GATE_MIXED_ART,
+  FRIENDS_MIXED_BANNER,
+] as const;
 
 export const GAME_CATALOG: readonly GameDefinition[] = [
   {

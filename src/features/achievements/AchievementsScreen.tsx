@@ -1,11 +1,14 @@
 import { useState } from 'react';
 import { Award } from 'lucide-react';
 import { CraftTrophyEmblem } from '../../design-system/components/GameCraftIcons';
-import { SegmentedControl } from '../../design-system/components/SegmentedControl';
 import { EmptyState } from '../../design-system/components/StateViews';
 import { soundService } from '../../services/audio/soundService';
 import { ACHIEVEMENT_CATALOG } from '../../shared/constants/achievements';
-import { GAME_CATALOG } from '../../shared/constants/games';
+import {
+  BADGE_MIXED_GALLERY,
+  GAME_CATALOG,
+  TROPHY_MIXED_BANNER,
+} from '../../shared/constants/games';
 import { GAME_VISUAL_THEMES } from '../../shared/constants/gameTheme';
 import type { GameId, UserAchievementState } from '../../shared/types/domain';
 import { AchievementBadgeIcon } from './AchievementBadgeIcon';
@@ -24,6 +27,7 @@ export function AchievementsScreen({
     useState<AchievementCategoryFilter>('all');
   const [statusFilter, setStatusFilter] =
     useState<AchievementStatusFilter>('all');
+  const [failedImages, setFailedImages] = useState<Record<string, boolean>>({});
 
   const stateMap = new Map(
     achievementStates.map((s) => [s.achievementId, s]),
@@ -52,25 +56,49 @@ export function AchievementsScreen({
     return true;
   });
 
+  const heroFilterGame =
+    categoryFilter !== 'all' && categoryFilter !== 'general'
+      ? GAME_CATALOG.find((g) => g.id === categoryFilter)
+      : null;
+  const heroArtSrc = heroFilterGame?.imageUrl ?? TROPHY_MIXED_BANNER;
+  const heroArtKey = heroFilterGame ? `trophy_hdr_${heroFilterGame.id}` : 'trophy_hdr_mixed';
+
   return (
     <div className="space-y-5">
-      {/* Trophy Case Hero Progress Card */}
-      <section className="p-5 sm:p-6 rounded-2xl bg-white dark:bg-[#11192a] border border-slate-200/90 dark:border-slate-800 game-card space-y-4">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+      {/* Trophy Case Hero Progress Card with Directional Gradient Trophy & Game Reveal */}
+      <section className="relative overflow-hidden p-5 sm:p-6 rounded-2xl bg-white dark:bg-[#0b1325] border border-slate-200/90 dark:border-amber-400/25 game-card space-y-4">
+        {!failedImages[heroArtKey] && (
+          <img
+            src={heroArtSrc}
+            alt=""
+            aria-hidden="true"
+            referrerPolicy="no-referrer"
+            onError={() =>
+              setFailedImages((prev) => ({ ...prev, [heroArtKey]: true }))
+            }
+            className="pointer-events-none select-none art-reveal-right absolute inset-0 w-full h-full object-cover object-right opacity-[0.52] dark:opacity-[0.86] transition-opacity duration-300"
+          />
+        )}
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 bg-gradient-to-r from-white/92 via-white/52 to-transparent dark:from-[#070d1c]/92 dark:via-[#0a1328]/45 dark:to-transparent"
+        />
+
+        <div className="relative z-10 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div className="flex items-center gap-3.5">
             <CraftTrophyEmblem size={44} className="shrink-0 drop-shadow-xs" />
             <div>
               <h1 className="text-xl sm:text-2xl font-bold tracking-tight">Trophy Case & Badges</h1>
-              <p className="mt-0.5 text-xs sm:text-sm text-slate-600 dark:text-slate-400">
+              <p className="mt-0.5 text-xs sm:text-sm text-slate-600 dark:text-slate-300">
                 Unique animated milestones unlocked by verified gameplay and Cloud sign-in.
               </p>
             </div>
           </div>
-          <div className="text-sm font-bold tabular-nums text-amber-600 dark:text-amber-400 whitespace-nowrap shrink-0">
+          <div className="px-3 py-1 rounded-xl bg-white/85 dark:bg-[#091224]/85 backdrop-blur-xs border border-amber-400/35 text-sm font-bold tabular-nums text-amber-600 dark:text-amber-300 whitespace-nowrap shrink-0 self-start sm:self-auto">
             {unlockedCount} / {ACHIEVEMENT_CATALOG.length} Unlocked · {overallPct}%
           </div>
         </div>
-        <div className="h-2.5 w-full rounded-full bg-slate-200 dark:bg-slate-800 overflow-hidden">
+        <div className="relative z-10 h-2.5 w-full rounded-full bg-slate-200/90 dark:bg-slate-800/90 overflow-hidden">
           <div
             className="h-full rounded-full bg-gradient-to-r from-amber-500 to-rose-500 transition-all duration-300"
             style={{ width: `${overallPct}%` }}
@@ -78,37 +106,59 @@ export function AchievementsScreen({
         </div>
       </section>
 
-      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
-        <SegmentedControl
-          ariaLabel="Filter achievements by category"
-          value={categoryFilter}
-          onChange={(val) => {
-            soundService.playClick();
-            setCategoryFilter(val);
-          }}
-          options={[
-            { value: 'all', label: 'All' },
-            { value: 'general', label: 'General' },
-            ...GAME_CATALOG.map((g) => ({
-              value: g.id,
-              label: `${g.order}. ${g.name}`,
-            })),
-          ]}
-        />
+      {/* Ultra-Compact Single-Row Filter Strip */}
+      <div className="flex items-center justify-between gap-2 p-1.5 rounded-xl bg-white/90 dark:bg-[#0b1325]/95 border border-slate-200/90 dark:border-cyan-400/20">
+        <div
+          role="tablist"
+          aria-label="Filter achievements by category"
+          className="flex items-center gap-1 overflow-x-auto no-scrollbar min-w-0 py-0.5"
+        >
+          {(
+            [
+              { value: 'all', label: 'All' },
+              { value: 'general', label: 'General' },
+              ...GAME_CATALOG.map((g) => ({
+                value: g.id,
+                label: g.name,
+              })),
+            ] as const
+          ).map((opt) => {
+            const active = categoryFilter === opt.value;
+            return (
+              <button
+                key={opt.value}
+                type="button"
+                role="tab"
+                aria-selected={active}
+                onClick={() => {
+                  soundService.playClick();
+                  setCategoryFilter(opt.value);
+                }}
+                className={`min-h-[28px] px-2.5 rounded-lg text-[11px] font-semibold whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
+                  active
+                    ? 'bg-slate-900 text-white dark:bg-cyan-500/20 dark:text-cyan-200 dark:border dark:border-cyan-400/35 shadow-2xs'
+                    : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800/70'
+                }`}
+              >
+                {opt.label}
+              </button>
+            );
+          })}
+        </div>
 
-        <SegmentedControl
-          ariaLabel="Filter achievements by unlock status"
+        <select
+          aria-label="Filter achievements by unlock status"
           value={statusFilter}
-          onChange={(val) => {
+          onChange={(e) => {
             soundService.playClick();
-            setStatusFilter(val);
+            setStatusFilter(e.target.value as AchievementStatusFilter);
           }}
-          options={[
-            { value: 'all', label: 'All Status' },
-            { value: 'unlocked', label: 'Unlocked' },
-            { value: 'in_progress', label: 'Locked' },
-          ]}
-        />
+          className="min-h-[28px] px-2 rounded-lg bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-[11px] font-semibold text-slate-700 dark:text-slate-200 shrink-0 cursor-pointer focus:outline-none focus:ring-2 focus:ring-blue-500"
+        >
+          <option value="all">All Status</option>
+          <option value="unlocked">Unlocked</option>
+          <option value="in_progress">Locked</option>
+        </select>
       </div>
 
       {filtered.length === 0 ? (
@@ -123,7 +173,7 @@ export function AchievementsScreen({
         />
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3.5">
-          {filtered.map((achievement) => {
+          {filtered.map((achievement, idx) => {
             const progress = stateMap.get(achievement.id) ?? {
               achievementId: achievement.id,
               currentValue: 0,
@@ -144,16 +194,44 @@ export function AchievementsScreen({
               ? GAME_VISUAL_THEMES[achievement.gameId].barFill
               : 'bg-blue-600';
 
+            const mixedFallback =
+              BADGE_MIXED_GALLERY[idx % BADGE_MIXED_GALLERY.length] ?? TROPHY_MIXED_BANNER;
+            const cardArtSrc =
+              gameMeta && idx % 2 === 1 ? gameMeta.imageUrl : mixedFallback;
+            const cardArtKey = `badge_${achievement.id}`;
+
             return (
               <article
                 key={achievement.id}
-                className={`p-4 rounded-2xl bg-white dark:bg-[#11192a] border game-card flex flex-col justify-between gap-3 transition-all hover:-translate-y-0.5 ${
+                className={`relative overflow-hidden p-4 rounded-2xl bg-white dark:bg-[#0b1325] border game-card flex flex-col justify-between gap-3 transition-all hover:-translate-y-0.5 ${
                   isUnlocked
-                    ? 'border-amber-400/75 dark:border-amber-500/50 shadow-sm'
-                    : 'border-slate-200/90 dark:border-slate-800/90'
+                    ? 'border-amber-400/75 dark:border-amber-400/50 shadow-sm'
+                    : 'border-slate-200/90 dark:border-cyan-400/20'
                 }`}
               >
-                <div className="flex items-start gap-3">
+                {!failedImages[cardArtKey] && (
+                  <img
+                    src={cardArtSrc}
+                    alt=""
+                    aria-hidden="true"
+                    loading="lazy"
+                    referrerPolicy="no-referrer"
+                    onError={() =>
+                      setFailedImages((prev) => ({ ...prev, [cardArtKey]: true }))
+                    }
+                    className={`pointer-events-none select-none art-reveal-right absolute inset-0 w-full h-full object-cover object-right transition-opacity duration-300 ${
+                      isUnlocked
+                        ? 'opacity-[0.50] dark:opacity-[0.80]'
+                        : 'opacity-[0.42] dark:opacity-[0.68]'
+                    }`}
+                  />
+                )}
+                <div
+                  aria-hidden="true"
+                  className="pointer-events-none absolute inset-0 bg-gradient-to-r from-white/94 via-white/62 to-transparent dark:from-[#070d1c]/94 dark:via-[#0a1328]/60 dark:to-transparent"
+                />
+
+                <div className="relative z-10 flex items-start gap-3">
                   <AchievementBadgeIcon
                     achievementId={achievement.id}
                     gameId={achievement.gameId}
@@ -166,19 +244,19 @@ export function AchievementsScreen({
                         {achievement.title}
                       </h2>
                       <span
-                        className={`text-[10px] font-mono font-bold shrink-0 ${
+                        className={`px-1.5 py-0.5 rounded-md bg-white/85 dark:bg-[#070d1c]/85 backdrop-blur-xs border text-[10px] font-mono font-bold shrink-0 ${
                           isUnlocked
-                            ? 'text-amber-600 dark:text-amber-400'
-                            : 'text-slate-400 dark:text-slate-500'
+                            ? 'border-amber-400/45 text-amber-600 dark:text-amber-300'
+                            : 'border-slate-200/80 dark:border-slate-700/70 text-slate-500 dark:text-slate-300'
                         }`}
                       >
                         {isUnlocked ? 'UNLOCKED' : 'LOCKED'}
                       </span>
                     </div>
-                    <p className="mt-0.5 text-xs text-slate-600 dark:text-slate-400 leading-snug">
+                    <p className="mt-0.5 text-xs text-slate-700 dark:text-slate-200 leading-snug max-w-[88%]">
                       {achievement.description}
                     </p>
-                    <div className="mt-1.5 flex flex-wrap items-center gap-1.5 text-[11px] text-slate-500 dark:text-slate-400">
+                    <div className="mt-1.5 flex flex-wrap items-center gap-1.5 text-[11px] text-slate-600 dark:text-slate-300">
                       <span className="font-medium">
                         {gameMeta ? gameMeta.name : 'General'}
                       </span>
@@ -200,14 +278,14 @@ export function AchievementsScreen({
                   </div>
                 </div>
 
-                <div className="space-y-1">
-                  <div className="flex justify-between text-[11px] tabular-nums text-slate-500 dark:text-slate-400">
+                <div className="relative z-10 space-y-1">
+                  <div className="flex justify-between items-center text-[11px] tabular-nums text-slate-600 dark:text-slate-200">
                     <span>Progress</span>
-                    <span className="font-semibold">
+                    <span className="px-1.5 py-0.5 rounded bg-white/80 dark:bg-[#070d1c]/80 backdrop-blur-xs font-semibold">
                       {progress.currentValue} / {achievement.targetValue}
                     </span>
                   </div>
-                  <div className="h-1.5 w-full rounded-full bg-slate-200 dark:bg-slate-800 overflow-hidden">
+                  <div className="h-1.5 w-full rounded-full bg-slate-200/90 dark:bg-slate-800/90 overflow-hidden">
                     <div
                       className={`h-full rounded-full transition-all duration-300 ${
                         isUnlocked ? 'bg-amber-500' : barColor

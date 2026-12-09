@@ -27,6 +27,7 @@ import { COIN_ECONOMY } from '../../shared/constants/economy';
 import {
   GAME_CATALOG,
   HOME_HERO_ART,
+  TROPHY_MIXED_BANNER,
 } from '../../shared/constants/games';
 import { GAME_VISUAL_THEMES } from '../../shared/constants/gameTheme';
 import type {
@@ -483,8 +484,26 @@ export function HomeDashboard({
         </div>
 
         {/* Live Arena & Next Trophy Milestones */}
-        <div className="lg:col-span-5 game-card p-4 sm:p-5 rounded-2xl bg-white dark:bg-[#11192a] border border-slate-200/90 dark:border-slate-800 space-y-3.5">
-          <div className="flex items-center justify-between gap-2">
+        <div className="relative overflow-hidden lg:col-span-5 game-card p-4 sm:p-5 rounded-2xl bg-white dark:bg-[#0b1325] border border-slate-200/90 dark:border-amber-400/20 space-y-3.5">
+          {!failedCardImages['home_next_trophies'] && (
+            <img
+              src={TROPHY_MIXED_BANNER}
+              alt=""
+              aria-hidden="true"
+              loading="lazy"
+              referrerPolicy="no-referrer"
+              onError={() =>
+                setFailedCardImages((prev) => ({ ...prev, home_next_trophies: true }))
+              }
+              className="pointer-events-none select-none art-reveal-corner absolute inset-0 w-full h-full object-cover object-right opacity-[0.20] dark:opacity-[0.38]"
+            />
+          )}
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0 bg-gradient-to-br from-white/94 via-white/82 to-white/48 dark:from-[#070d1c]/94 dark:via-[#0b1325]/80 dark:to-[#091122]/45"
+          />
+
+          <div className="relative z-10 flex items-center justify-between gap-2">
             <div className="flex items-center gap-2">
               <CraftTrophyEmblem size={22} />
               <h2 className="text-sm sm:text-base font-bold text-slate-900 dark:text-slate-100">
@@ -503,7 +522,7 @@ export function HomeDashboard({
             </button>
           </div>
 
-          <div className="space-y-3">
+          <div className="relative z-10 space-y-3">
             {nextBadges.map(({ def, current, pct }) => (
               <div key={def.id} className="flex items-center gap-3">
                 <AchievementBadgeIcon
@@ -532,7 +551,7 @@ export function HomeDashboard({
             ))}
           </div>
 
-          <div className="pt-2.5 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between text-xs text-slate-500 dark:text-slate-400">
+          <div className="relative z-10 pt-2.5 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between text-xs text-slate-500 dark:text-slate-400">
             <span className="inline-flex items-center gap-1.5 font-medium truncate">
               <Radio
                 size={13}

@@ -27,7 +27,11 @@ import { soundService } from '../../services/audio/soundService';
 import { backendAdapter } from '../../services/backend/backendAdapter';
 import { realtimeClient } from '../../services/backend/realtimeClient';
 import { hapticService } from '../../services/haptics/hapticService';
-import { GAME_CATALOG } from '../../shared/constants/games';
+import {
+  FRIENDS_MIXED_BANNER,
+  GAME_CATALOG,
+  ONLINE_GATE_MIXED_ART,
+} from '../../shared/constants/games';
 import { buildShareUrl, getShareableBaseUrl } from '../../shared/utils/appUrl';
 import { GAME_VISUAL_THEMES } from '../../shared/constants/gameTheme';
 import type { FriendEntry, GameId, PlayerProfile } from '../../shared/types/domain';
@@ -375,35 +379,69 @@ export function FriendsHubScreen({
   if (!isOnline) {
     return (
       <div className="space-y-4">
-        <section className="p-3.5 sm:p-4 rounded-2xl bg-white dark:bg-[#11192a] border border-slate-200/90 dark:border-slate-800 game-card flex items-center gap-3">
-          <CraftFriendsEmblem size={40} className="shrink-0 drop-shadow-xs" />
-          <div>
+        <section className="relative overflow-hidden p-3.5 sm:p-4 rounded-2xl bg-white dark:bg-[#0b1325] border border-slate-200/90 dark:border-cyan-400/20 game-card flex items-center gap-3">
+          {!failedImages['friends-hdr-off'] && (
+            <img
+              src={FRIENDS_MIXED_BANNER}
+              alt=""
+              aria-hidden="true"
+              referrerPolicy="no-referrer"
+              onError={() =>
+                setFailedImages((prev) => ({ ...prev, ['friends-hdr-off']: true }))
+              }
+              className="pointer-events-none select-none art-reveal-right absolute inset-0 w-full h-full object-cover object-right opacity-[0.50] dark:opacity-[0.82]"
+            />
+          )}
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0 bg-gradient-to-r from-white/90 via-white/48 to-transparent dark:from-[#070d1c]/90 dark:via-[#0a1328]/42 dark:to-transparent"
+          />
+          <CraftFriendsEmblem size={40} className="relative z-10 shrink-0 drop-shadow-xs" />
+          <div className="relative z-10">
             <h1 className="text-lg sm:text-xl font-bold tracking-tight">
               Friends &amp; Private Tables
             </h1>
-            <p className="text-xs text-slate-600 dark:text-slate-400">
+            <p className="text-xs text-slate-600 dark:text-slate-300">
               Offline · Connect to the internet to invite friends
             </p>
           </div>
         </section>
 
-        <section className="p-6 sm:p-8 rounded-2xl bg-white dark:bg-[#11192a] border border-amber-500/35 game-card text-center space-y-4">
-          <div className="w-12 h-12 mx-auto rounded-2xl bg-amber-500/15 border border-amber-500/30 text-amber-600 dark:text-amber-400 flex items-center justify-center">
-            <WifiOff size={22} />
-          </div>
-          <div className="max-w-md mx-auto space-y-1.5">
-            <h2 className="text-base sm:text-lg font-bold text-slate-900 dark:text-slate-100">
-              No Internet Connection
-            </h2>
-            <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
-              Friend invites and online private rooms are disabled while offline. Play <strong>Pass &amp; Play</strong> on one device or challenge <strong>AI Bots</strong> offline!
-            </p>
-          </div>
-          {onPlayOffline && (
-            <Button variant="primary" size="md" onClick={onPlayOffline}>
-              Play Offline (vs AI / Pass &amp; Play)
-            </Button>
+        <section className="relative overflow-hidden p-6 sm:p-8 rounded-2xl bg-white dark:bg-[#0b1325] border border-amber-500/35 game-card text-center">
+          {!failedImages['friends-gate-off'] && (
+            <img
+              src={ONLINE_GATE_MIXED_ART}
+              alt=""
+              aria-hidden="true"
+              referrerPolicy="no-referrer"
+              onError={() =>
+                setFailedImages((prev) => ({ ...prev, ['friends-gate-off']: true }))
+              }
+              className="pointer-events-none select-none art-reveal-diagonal absolute inset-0 w-full h-full object-cover object-right opacity-[0.38] dark:opacity-[0.68]"
+            />
           )}
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0 bg-gradient-to-br from-white/90 via-white/70 to-white/25 dark:from-[#070d1c]/88 dark:via-[#091226]/58 dark:to-[#060b18]/20"
+          />
+          <div className="relative z-10 space-y-4">
+            <div className="w-12 h-12 mx-auto rounded-2xl bg-amber-500/15 border border-amber-500/30 text-amber-600 dark:text-amber-300 flex items-center justify-center backdrop-blur-xs">
+              <WifiOff size={22} />
+            </div>
+            <div className="max-w-md mx-auto space-y-1.5">
+              <h2 className="text-base sm:text-lg font-bold text-slate-900 dark:text-slate-100">
+                No Internet Connection
+              </h2>
+              <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
+                Friend invites and online private rooms are disabled while offline. Play <strong>Pass &amp; Play</strong> on one device or challenge <strong>AI Bots</strong> offline!
+              </p>
+            </div>
+            {onPlayOffline && (
+              <Button variant="primary" size="md" onClick={onPlayOffline}>
+                Play Offline (vs AI / Pass &amp; Play)
+              </Button>
+            )}
+          </div>
         </section>
       </div>
     );
@@ -412,39 +450,73 @@ export function FriendsHubScreen({
   if (!isCloudUser) {
     return (
       <div className="space-y-4">
-        <section className="p-3.5 sm:p-4 rounded-2xl bg-white dark:bg-[#11192a] border border-slate-200/90 dark:border-slate-800 game-card flex items-center gap-3">
-          <CraftFriendsEmblem size={40} className="shrink-0 drop-shadow-xs" />
-          <div>
+        <section className="relative overflow-hidden p-3.5 sm:p-4 rounded-2xl bg-white dark:bg-[#0b1325] border border-slate-200/90 dark:border-cyan-400/20 game-card flex items-center gap-3">
+          {!failedImages['friends-hdr-auth'] && (
+            <img
+              src={FRIENDS_MIXED_BANNER}
+              alt=""
+              aria-hidden="true"
+              referrerPolicy="no-referrer"
+              onError={() =>
+                setFailedImages((prev) => ({ ...prev, ['friends-hdr-auth']: true }))
+              }
+              className="pointer-events-none select-none art-reveal-right absolute inset-0 w-full h-full object-cover object-right opacity-[0.50] dark:opacity-[0.82]"
+            />
+          )}
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0 bg-gradient-to-r from-white/90 via-white/48 to-transparent dark:from-[#070d1c]/90 dark:via-[#0a1328]/42 dark:to-transparent"
+          />
+          <CraftFriendsEmblem size={40} className="relative z-10 shrink-0 drop-shadow-xs" />
+          <div className="relative z-10">
             <h1 className="text-lg sm:text-xl font-bold tracking-tight">
               Friends &amp; Private Tables
             </h1>
-            <p className="text-xs text-slate-600 dark:text-slate-400">
+            <p className="text-xs text-slate-600 dark:text-slate-300">
               Free private tables (0 Coins) for registered BoardVerse players
             </p>
           </div>
         </section>
 
-        <section className="p-6 sm:p-8 rounded-2xl bg-white dark:bg-[#11192a] border border-emerald-500/30 game-card text-center space-y-4">
-          <div className="w-12 h-12 mx-auto rounded-2xl bg-emerald-500/12 border border-emerald-500/30 text-emerald-600 dark:text-emerald-400 flex items-center justify-center">
-            <Lock size={22} />
-          </div>
-          <div className="max-w-md mx-auto space-y-1.5">
-            <h2 className="text-base sm:text-lg font-bold text-slate-900 dark:text-slate-100">
-              Sign In to Play with Friends
-            </h2>
-            <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
-              Create or join private tables with a free BoardVerse account.
-            </p>
-            {initialInviteCode && (
-              <p className="mt-2 inline-block px-3 py-1.5 rounded-lg bg-blue-500/10 border border-blue-500/30 text-xs font-mono font-bold text-blue-600 dark:text-blue-400">
-                Room Invite Ready: {initialInviteCode}
+        <section className="relative overflow-hidden p-6 sm:p-8 rounded-2xl bg-white dark:bg-[#0b1325] border border-emerald-500/30 dark:border-cyan-400/25 game-card text-center">
+          {!failedImages['friends-gate-auth'] && (
+            <img
+              src={ONLINE_GATE_MIXED_ART}
+              alt=""
+              aria-hidden="true"
+              referrerPolicy="no-referrer"
+              onError={() =>
+                setFailedImages((prev) => ({ ...prev, ['friends-gate-auth']: true }))
+              }
+              className="pointer-events-none select-none art-reveal-diagonal absolute inset-0 w-full h-full object-cover object-right opacity-[0.40] dark:opacity-[0.72]"
+            />
+          )}
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0 bg-gradient-to-br from-white/90 via-white/70 to-white/25 dark:from-[#070d1c]/88 dark:via-[#091226]/58 dark:to-[#060b18]/20"
+          />
+          <div className="relative z-10 space-y-4">
+            <div className="w-12 h-12 mx-auto rounded-2xl bg-emerald-500/12 border border-emerald-500/30 text-emerald-600 dark:text-emerald-300 flex items-center justify-center backdrop-blur-xs">
+              <Lock size={22} />
+            </div>
+            <div className="max-w-md mx-auto space-y-1.5">
+              <h2 className="text-base sm:text-lg font-bold text-slate-900 dark:text-slate-100">
+                Sign In to Play with Friends
+              </h2>
+              <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
+                Create or join private tables with a free BoardVerse account.
               </p>
-            )}
+              {initialInviteCode && (
+                <p className="mt-2 inline-block px-3 py-1.5 rounded-lg bg-blue-500/10 border border-blue-500/30 text-xs font-mono font-bold text-blue-600 dark:text-cyan-300">
+                  Room Invite Ready: {initialInviteCode}
+                </p>
+              )}
+            </div>
+            <Button variant="primary" size="md" onClick={onOpenAuth}>
+              <Sparkles size={15} />
+              Sign In / Create Account
+            </Button>
           </div>
-          <Button variant="primary" size="md" onClick={onOpenAuth}>
-            <Sparkles size={15} />
-            Sign In / Create Account
-          </Button>
         </section>
       </div>
     );
@@ -452,27 +524,45 @@ export function FriendsHubScreen({
 
   return (
     <div className="space-y-4">
-      {/* Compact Friends Header */}
-      <section className="p-3.5 sm:p-4 rounded-2xl bg-white dark:bg-[#11192a] border border-slate-200/90 dark:border-slate-800 game-card flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div className="flex items-center gap-3">
+      {/* Compact Friends Header with Directional Gradient Lounge Artwork */}
+      <section className="relative overflow-hidden p-3.5 sm:p-4 rounded-2xl bg-white dark:bg-[#0b1325] border border-slate-200/90 dark:border-cyan-400/20 game-card flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        {!failedImages['friends-hdr'] && (
+          <img
+            src={FRIENDS_MIXED_BANNER}
+            alt=""
+            aria-hidden="true"
+            referrerPolicy="no-referrer"
+            onError={() =>
+              setFailedImages((prev) => ({ ...prev, ['friends-hdr']: true }))
+            }
+            className="pointer-events-none select-none art-reveal-right absolute inset-0 w-full h-full object-cover object-right opacity-[0.50] dark:opacity-[0.82]"
+          />
+        )}
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 bg-gradient-to-r from-white/90 via-white/48 to-transparent dark:from-[#070d1c]/90 dark:via-[#0a1328]/42 dark:to-transparent"
+        />
+        <div className="relative z-10 flex items-center gap-3">
           <CraftFriendsEmblem size={40} className="shrink-0 drop-shadow-xs" />
           <div>
             <h1 className="text-lg sm:text-xl font-bold tracking-tight">
               Friends & Private Tables
             </h1>
-            <p className="text-xs text-slate-600 dark:text-slate-400">
+            <p className="text-xs text-slate-600 dark:text-slate-300">
               Free private tables ·{' '}
-              <span className="font-semibold text-slate-800 dark:text-slate-200">
+              <span className="font-semibold text-slate-800 dark:text-slate-100">
                 @{profile.username}
               </span>
             </p>
           </div>
         </div>
 
-        <Button variant="secondary" size="sm" onClick={() => void handleShareGameUrl()}>
-          {copiedInvite ? <Check size={14} className="text-emerald-500" /> : <Share2 size={14} />}
-          {copiedInvite ? 'App Link Copied' : 'Share Handle'}
-        </Button>
+        <div className="relative z-10 shrink-0">
+          <Button variant="secondary" size="sm" onClick={() => void handleShareGameUrl()}>
+            {copiedInvite ? <Check size={14} className="text-emerald-500" /> : <Share2 size={14} />}
+            {copiedInvite ? 'App Link Copied' : 'Share Handle'}
+          </Button>
+        </div>
       </section>
 
       {errorMsg && (
@@ -552,9 +642,25 @@ export function FriendsHubScreen({
           <motion.section
             whileHover={prefersReduced ? undefined : { y: -1 }}
             transition={{ duration: 0.14 }}
-            className="p-4 sm:p-5 rounded-2xl bg-white dark:bg-[#11192a] border border-slate-200 dark:border-slate-800 game-card space-y-4"
+            className="relative overflow-hidden p-4 sm:p-5 rounded-2xl bg-white dark:bg-[#0b1325] border border-slate-200 dark:border-cyan-400/20 game-card space-y-4"
           >
-            <div className="flex items-start justify-between gap-3">
+            {!failedImages[`host_${selectedGame}`] && (
+              <img
+                src={gameMeta.imageUrl}
+                alt=""
+                aria-hidden="true"
+                referrerPolicy="no-referrer"
+                onError={() =>
+                  setFailedImages((prev) => ({ ...prev, [`host_${selectedGame}`]: true }))
+                }
+                className="pointer-events-none select-none art-reveal-corner absolute inset-0 w-full h-full object-cover object-right opacity-[0.20] dark:opacity-[0.38]"
+              />
+            )}
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-0 bg-gradient-to-br from-white/92 via-white/78 to-white/45 dark:from-[#070d1c]/92 dark:via-[#0b1325]/76 dark:to-[#091122]/45"
+            />
+            <div className="relative z-10 flex items-start justify-between gap-3">
               <div className="flex items-center gap-2.5 min-w-0">
                 <CraftGameEmblem gameId={selectedGame} size={34} className="shrink-0" />
                 <div className="min-w-0">
@@ -571,7 +677,7 @@ export function FriendsHubScreen({
               </span>
             </div>
 
-            <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-900/70 border border-slate-200/80 dark:border-slate-800 space-y-2.5">
+            <div className="relative z-10 p-3 rounded-xl bg-slate-50/90 dark:bg-slate-900/75 backdrop-blur-xs border border-slate-200/80 dark:border-slate-800 space-y-2.5">
               <div className="flex items-center justify-between gap-2">
                 <span className="text-[11px] font-semibold text-slate-600 dark:text-slate-300">
                   Match Format
@@ -606,7 +712,7 @@ export function FriendsHubScreen({
               type="button"
               disabled={creating}
               onClick={() => void handleCreateRoom()}
-              className="w-full min-h-[42px] px-4 rounded-xl bg-gradient-to-b from-emerald-500 to-emerald-600 hover:from-emerald-400 hover:to-emerald-600 text-white shadow-[0_3px_0_#047857] inline-flex items-center justify-center gap-2 text-sm font-bold transition-all cursor-pointer active:scale-[0.985] disabled:opacity-50 whitespace-nowrap"
+              className="relative z-10 w-full min-h-[42px] px-4 rounded-xl bg-gradient-to-b from-emerald-500 to-emerald-600 hover:from-emerald-400 hover:to-emerald-600 text-white shadow-[0_3px_0_#047857] inline-flex items-center justify-center gap-2 text-sm font-bold transition-all cursor-pointer active:scale-[0.985] disabled:opacity-50 whitespace-nowrap"
             >
               <Sparkles size={15} />
               <span>{creating ? 'Creating Room...' : 'Create Private Room'}</span>
@@ -617,9 +723,25 @@ export function FriendsHubScreen({
           <motion.section
             whileHover={prefersReduced ? undefined : { y: -1 }}
             transition={{ duration: 0.14 }}
-            className="p-4 sm:p-5 rounded-2xl bg-white dark:bg-[#11192a] border border-slate-200 dark:border-slate-800 game-card space-y-3.5"
+            className="relative overflow-hidden p-4 sm:p-5 rounded-2xl bg-white dark:bg-[#0b1325] border border-slate-200 dark:border-cyan-400/20 game-card space-y-3.5"
           >
-            <div className="flex items-center gap-2.5">
+            {!failedImages['join-card-art'] && (
+              <img
+                src={ONLINE_GATE_MIXED_ART}
+                alt=""
+                aria-hidden="true"
+                referrerPolicy="no-referrer"
+                onError={() =>
+                  setFailedImages((prev) => ({ ...prev, ['join-card-art']: true }))
+                }
+                className="pointer-events-none select-none art-reveal-corner absolute inset-0 w-full h-full object-cover object-right opacity-[0.20] dark:opacity-[0.38]"
+              />
+            )}
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-0 bg-gradient-to-br from-white/92 via-white/80 to-white/48 dark:from-[#070d1c]/92 dark:via-[#0b1325]/78 dark:to-[#091122]/45"
+            />
+            <div className="relative z-10 flex items-center gap-2.5">
               <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-blue-500 to-indigo-600 text-white shadow-xs flex items-center justify-center shrink-0">
                 <KeyRound size={16} />
               </div>
@@ -633,7 +755,7 @@ export function FriendsHubScreen({
               </div>
             </div>
 
-            <form onSubmit={(e) => void handleJoinRoom(e)} className="flex items-center gap-2">
+            <form onSubmit={(e) => void handleJoinRoom(e)} className="relative z-10 flex items-center gap-2">
               <div className="relative flex-1 min-w-0">
                 <KeyRound
                   size={14}
@@ -661,8 +783,24 @@ export function FriendsHubScreen({
         </div>
 
         {/* Right Side Subsection: Dedicated My Friend List Panel */}
-        <aside className="lg:col-span-5 p-4 rounded-2xl bg-white dark:bg-[#11192a] border border-slate-200 dark:border-slate-800 game-card space-y-3.5 lg:sticky lg:top-4">
-          <div className="flex items-center justify-between gap-2">
+        <aside className="relative overflow-hidden lg:col-span-5 p-4 rounded-2xl bg-white dark:bg-[#0b1325] border border-slate-200 dark:border-cyan-400/20 game-card space-y-3.5 lg:sticky lg:top-4">
+          {!failedImages['friends-list-bg'] && (
+            <img
+              src={FRIENDS_MIXED_BANNER}
+              alt=""
+              aria-hidden="true"
+              referrerPolicy="no-referrer"
+              onError={() =>
+                setFailedImages((prev) => ({ ...prev, ['friends-list-bg']: true }))
+              }
+              className="pointer-events-none select-none art-reveal-corner absolute inset-0 w-full h-full object-cover object-right opacity-[0.16] dark:opacity-[0.32]"
+            />
+          )}
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0 bg-gradient-to-br from-white/94 via-white/82 to-white/55 dark:from-[#070d1c]/92 dark:via-[#0b1325]/80 dark:to-[#091122]/55"
+          />
+          <div className="relative z-10 flex items-center justify-between gap-2">
             <div className="flex items-center gap-2.5 min-w-0">
               <div className="w-8 h-8 rounded-xl bg-emerald-500/12 border border-emerald-500/25 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0">
                 <Users size={16} />
@@ -678,7 +816,7 @@ export function FriendsHubScreen({
             </div>
           </div>
 
-          <form onSubmit={(e) => void handleAddFriend(e)} className="flex items-center gap-2">
+          <form onSubmit={(e) => void handleAddFriend(e)} className="relative z-10 flex items-center gap-2">
             <div className="relative flex-1 min-w-0">
               <Search
                 size={13}
@@ -690,7 +828,7 @@ export function FriendsHubScreen({
                 onChange={(e) => setFriendQuery(e.target.value)}
                 placeholder="Search @username or Invite Code"
                 aria-label="Search or add friend by username or code"
-                className="w-full min-h-[36px] pl-8 pr-2.5 rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-xs text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-500"
+                className="w-full min-h-[36px] pl-8 pr-2.5 rounded-xl bg-slate-50/90 dark:bg-slate-900/90 border border-slate-300 dark:border-slate-700 text-xs text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-500"
               />
             </div>
             <Button type="submit" variant="primary" size="sm" disabled={addingFriend || !friendQuery.trim()}>
@@ -699,6 +837,7 @@ export function FriendsHubScreen({
             </Button>
           </form>
 
+          <div className="relative z-10 space-y-3.5">
           {/* Live Search Matches Dropdown inside Side Panel */}
           {friendQuery.trim().replace(/^@+/, '').length >= 2 && (
             <div className="p-2.5 rounded-xl bg-blue-500/5 dark:bg-blue-950/25 border border-blue-500/25 space-y-2">
@@ -852,6 +991,7 @@ export function FriendsHubScreen({
               ))}
             </div>
           )}
+          </div>
         </aside>
       </div>
     </div>

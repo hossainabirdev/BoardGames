@@ -37,7 +37,19 @@ import { backendAdapter } from '../../services/backend/backendAdapter';
 import { realtimeClient } from '../../services/backend/realtimeClient';
 import { hapticService } from '../../services/haptics/hapticService';
 import { COIN_ECONOMY } from '../../shared/constants/economy';
-import { GAME_CATALOG } from '../../shared/constants/games';
+import {
+  BADGE_MIXED_CROWN_CLASH,
+  BADGE_MIXED_GALLERY,
+  BADGE_MIXED_GRANDMASTER_VAULT,
+  BADGE_MIXED_NEON_ARENA,
+  BADGE_MIXED_TABLETOP_MEDLEY,
+  GAME_CATALOG,
+  ONLINE_GATE_MIXED_ART,
+  ONLINE_MIXED_BANNER,
+  PROFILE_CAREER_BANNER,
+  PROFILE_IDENTITY_BANNER,
+  TROPHY_MIXED_BANNER,
+} from '../../shared/constants/games';
 import { GAME_VISUAL_THEMES } from '../../shared/constants/gameTheme';
 import type {
   GameId,
@@ -341,12 +353,35 @@ export function OnlineHubScreen({
   };
 
   const currentSessionUserId = backendAdapter.getSessionUser()?.userId ?? profile.playerId;
+  const headerArtGame =
+    sectionTab === 'leaderboard' && leaderboardFilter !== 'all'
+      ? GAME_CATALOG.find((g) => g.id === leaderboardFilter)
+      : null;
+  const headerArtSrc = headerArtGame?.imageUrl ?? ONLINE_MIXED_BANNER;
+  const headerArtKey = headerArtGame ? `header_${headerArtGame.id}` : 'header_online_mixed';
 
   return (
     <div className="space-y-4">
-      {/* Compact Unified Online Arena Header with Quick Match / Leaderboard Switch */}
-      <section className="p-3.5 sm:p-4 rounded-2xl bg-white dark:bg-[#11192a] border border-slate-200/90 dark:border-slate-800 game-card flex flex-col lg:flex-row lg:items-center justify-between gap-3">
-        <div className="flex items-center gap-3">
+      {/* Compact Unified Online Arena Header with Directional Gradient Mixed-Game Reveal */}
+      <section className="relative overflow-hidden p-3.5 sm:p-4 rounded-2xl bg-white dark:bg-[#0b1325] border border-slate-200/90 dark:border-cyan-400/20 game-card flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+        {!failedImages[headerArtKey] && (
+          <img
+            src={headerArtSrc}
+            alt=""
+            aria-hidden="true"
+            referrerPolicy="no-referrer"
+            onError={() =>
+              setFailedImages((prev) => ({ ...prev, [headerArtKey]: true }))
+            }
+            className="pointer-events-none select-none art-reveal-right absolute inset-0 w-full h-full object-cover object-right opacity-[0.52] dark:opacity-[0.86] transition-opacity duration-300"
+          />
+        )}
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 bg-gradient-to-r from-white/90 via-white/48 to-transparent dark:from-[#070d1c]/90 dark:via-[#0a1328]/42 dark:to-transparent"
+        />
+
+        <div className="relative z-10 flex items-center gap-3">
           {sectionTab === 'leaderboard' ? (
             <CraftTrophyEmblem size={40} className="shrink-0 drop-shadow-xs" />
           ) : (
@@ -357,7 +392,7 @@ export function OnlineHubScreen({
               <h1 className="text-lg sm:text-xl font-bold tracking-tight">
                 {sectionTab === 'leaderboard' ? 'Arena Leaderboard' : 'Online Quick Match'}
               </h1>
-              <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-lg bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-[11px] font-semibold text-slate-700 dark:text-slate-200 tabular-nums">
+              <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-lg bg-white/80 dark:bg-[#091224]/85 backdrop-blur-xs border border-slate-200/90 dark:border-cyan-400/25 text-[11px] font-semibold text-slate-700 dark:text-slate-100 tabular-nums">
                 <Radio
                   size={12}
                   className={
@@ -375,7 +410,7 @@ export function OnlineHubScreen({
                     : 'Connecting...'}
               </span>
             </div>
-            <p className="text-xs text-slate-500 dark:text-slate-400">
+            <p className="text-xs text-slate-600 dark:text-slate-300">
               {sectionTab === 'leaderboard'
                 ? 'Auto-syncs on your 1st online match · Refreshes every 12 hours'
                 : `${COIN_ECONOMY.ONLINE_MATCH_ENTRY_FEE} coin entry · +${COIN_ECONOMY.ONLINE_MATCH_WIN_PAYOUT} win payout`}
@@ -383,7 +418,7 @@ export function OnlineHubScreen({
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+        <div className="relative z-10 flex flex-wrap items-center gap-2.5 shrink-0">
           <div className="w-56 sm:w-60">
             <SegmentedControl
               ariaLabel="Online Arena view"
@@ -402,44 +437,80 @@ export function OnlineHubScreen({
       </section>
 
       {!isOnline ? (
-        <section className="p-6 sm:p-8 rounded-2xl bg-white dark:bg-[#11192a] border border-amber-500/35 game-card text-center space-y-4">
-          <div className="w-12 h-12 mx-auto rounded-2xl bg-amber-500/15 border border-amber-500/30 text-amber-600 dark:text-amber-400 flex items-center justify-center">
-            <WifiOff size={22} />
-          </div>
-          <div className="max-w-md mx-auto space-y-1.5">
-            <h2 className="text-base sm:text-lg font-bold text-slate-900 dark:text-slate-100">
-              No Internet Connection
-            </h2>
-            <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
-              Online matchmaking and leaderboards are turned off while offline. Enjoy <strong>vs AI</strong> and <strong>Pass &amp; Play</strong> — your progress syncs automatically when you reconnect.
-            </p>
-          </div>
-          {onPlayOffline && (
-            <Button variant="primary" size="md" onClick={onPlayOffline}>
-              <Bot size={15} />
-              Play Offline (vs AI / Pass &amp; Play)
-            </Button>
+        <section className="relative overflow-hidden p-6 sm:p-8 rounded-2xl bg-white dark:bg-[#0b1325] border border-amber-500/35 game-card text-center">
+          {!failedImages['arena-offline'] && (
+            <img
+              src={BADGE_MIXED_TABLETOP_MEDLEY}
+              alt=""
+              aria-hidden="true"
+              referrerPolicy="no-referrer"
+              onError={() =>
+                setFailedImages((prev) => ({ ...prev, ['arena-offline']: true }))
+              }
+              className="pointer-events-none select-none art-reveal-right absolute inset-0 w-full h-full object-cover object-right opacity-[0.46] dark:opacity-[0.78]"
+            />
           )}
-        </section>
-      ) : sectionTab === 'matchmaking' ? (
-        !isCloudUser ? (
-          <section className="p-6 sm:p-8 rounded-2xl bg-white dark:bg-[#11192a] border border-blue-500/30 game-card text-center space-y-4">
-            <div className="w-12 h-12 mx-auto rounded-2xl bg-blue-600/12 border border-blue-500/30 text-blue-600 dark:text-blue-400 flex items-center justify-center">
-              <Lock size={22} />
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0 bg-gradient-to-r from-white/92 via-white/64 to-transparent dark:from-[#070d1c]/90 dark:via-[#091226]/52 dark:to-transparent"
+          />
+          <div className="relative z-10 space-y-4">
+            <div className="w-12 h-12 mx-auto rounded-2xl bg-amber-500/15 border border-amber-500/30 text-amber-600 dark:text-amber-300 flex items-center justify-center backdrop-blur-xs">
+              <WifiOff size={22} />
             </div>
             <div className="max-w-md mx-auto space-y-1.5">
               <h2 className="text-base sm:text-lg font-bold text-slate-900 dark:text-slate-100">
-                Sign In to Enter Online Arena
+                No Internet Connection
               </h2>
-              <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
-                Online Quick Match &amp; live coin wagers require a free BoardVerse account. Offline <strong>vs AI</strong> and <strong>Pass &amp; Play</strong> are always open without login.
+              <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
+                Online matchmaking and leaderboards are turned off while offline. Enjoy <strong>vs AI</strong> and <strong>Pass &amp; Play</strong> — your progress syncs automatically when you reconnect.
               </p>
             </div>
-            <div className="flex flex-wrap items-center justify-center gap-2.5">
-              <Button variant="primary" size="md" onClick={onOpenAuth}>
-                <Sparkles size={15} />
-                Sign In / Create Account
+            {onPlayOffline && (
+              <Button variant="primary" size="md" onClick={onPlayOffline}>
+                <Bot size={15} />
+                Play Offline (vs AI / Pass &amp; Play)
               </Button>
+            )}
+          </div>
+        </section>
+      ) : sectionTab === 'matchmaking' ? (
+        !isCloudUser ? (
+          <section className="relative overflow-hidden p-6 sm:p-8 rounded-2xl bg-white dark:bg-[#0b1325] border border-blue-500/30 dark:border-cyan-400/25 game-card text-center">
+            {!failedImages['arena-gate'] && (
+              <img
+                src={ONLINE_GATE_MIXED_ART}
+                alt=""
+                aria-hidden="true"
+                referrerPolicy="no-referrer"
+                onError={() =>
+                  setFailedImages((prev) => ({ ...prev, ['arena-gate']: true }))
+                }
+                className="pointer-events-none select-none art-reveal-right absolute inset-0 w-full h-full object-cover object-right opacity-[0.48] dark:opacity-[0.80]"
+              />
+            )}
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-0 bg-gradient-to-r from-white/92 via-white/64 to-transparent dark:from-[#070d1c]/90 dark:via-[#091226]/52 dark:to-transparent"
+            />
+            <div className="relative z-10 space-y-4">
+              <div className="w-12 h-12 mx-auto rounded-2xl bg-blue-600/12 dark:bg-cyan-500/15 border border-blue-500/30 dark:border-cyan-400/35 text-blue-600 dark:text-cyan-300 flex items-center justify-center backdrop-blur-xs">
+                <Lock size={22} />
+              </div>
+              <div className="max-w-md mx-auto space-y-1.5">
+                <h2 className="text-base sm:text-lg font-bold text-slate-900 dark:text-slate-100">
+                  Sign In to Enter Online Arena
+                </h2>
+                <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
+                  Online Quick Match &amp; live coin wagers require a free BoardVerse account. Offline <strong>vs AI</strong> and <strong>Pass &amp; Play</strong> are always open without login.
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center justify-center gap-2.5">
+                <Button variant="primary" size="md" onClick={onOpenAuth}>
+                  <Sparkles size={15} />
+                  Sign In / Create Account
+                </Button>
+              </div>
             </div>
           </section>
         ) : (
@@ -456,11 +527,13 @@ export function OnlineHubScreen({
 
           {/* Compact 2x2 Matchmaking Cards with Inline Queue Radar */}
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
-            {GAME_CATALOG.map((game) => {
+            {GAME_CATALOG.map((game, idx) => {
               const theme = GAME_VISUAL_THEMES[game.id];
               const activeFormat = selectedFormats[game.id] ?? game.formats[0]?.id ?? 'standard';
               const isHighlighted = initialGameId === game.id;
               const imgFailed = Boolean(failedImages[game.id]);
+              const bodyArtSrc = BADGE_MIXED_GALLERY[idx % BADGE_MIXED_GALLERY.length];
+              const bodyArtKey = `online_body_${game.id}`;
               const isSearchingThis =
                 activeTicket?.status === 'waiting' && activeTicket.gameId === game.id;
               const isLockedByOtherQueue =
@@ -475,12 +548,12 @@ export function OnlineHubScreen({
                   key={game.id}
                   whileHover={!isSearchingThis ? { y: -2 } : undefined}
                   transition={{ duration: 0.15, ease: [0.16, 1, 0.3, 1] }}
-                  className={`rounded-2xl overflow-hidden bg-white dark:bg-[#11192a] border game-card flex flex-col justify-between transition-all ${
+                  className={`rounded-2xl overflow-hidden bg-white dark:bg-[#0b1325] border game-card flex flex-col justify-between transition-all ${
                     isSearchingThis
-                      ? 'border-blue-500 ring-2 ring-blue-500/20 shadow-lg'
+                      ? 'border-blue-500 dark:border-cyan-400 ring-2 ring-blue-500/20 dark:ring-cyan-400/25 shadow-lg'
                       : isHighlighted
                         ? theme.selectedCard
-                        : `border-slate-200/90 dark:border-slate-800 ${theme.hoverBorder}`
+                        : `border-slate-200/90 dark:border-cyan-400/15 ${theme.hoverBorder}`
                   }`}
                 >
                   {/* Sleek Compact Visual Header */}
@@ -518,8 +591,25 @@ export function OnlineHubScreen({
                     </div>
                   </div>
 
-                  {/* Dynamic Card Body: Normal Launch vs Inline Queue Radar */}
-                  <div className="p-3.5 flex-1 flex flex-col justify-between">
+                  {/* Dynamic Card Body with Distinct Directional Mixed-Game Reveal */}
+                  <div className="relative overflow-hidden p-3.5 flex-1 flex flex-col justify-between">
+                    {!failedImages[bodyArtKey] && (
+                      <img
+                        src={bodyArtSrc}
+                        alt=""
+                        aria-hidden="true"
+                        referrerPolicy="no-referrer"
+                        onError={() =>
+                          setFailedImages((prev) => ({ ...prev, [bodyArtKey]: true }))
+                        }
+                        className="pointer-events-none select-none art-reveal-right absolute inset-0 w-full h-full object-cover object-right opacity-[0.38] dark:opacity-[0.64]"
+                      />
+                    )}
+                    <div
+                      aria-hidden="true"
+                      className="pointer-events-none absolute inset-0 bg-gradient-to-r from-white/94 via-white/68 to-transparent dark:from-[#091124]/92 dark:via-[#0b1325]/58 dark:to-transparent"
+                    />
+                    <div className="relative z-10 flex-1 flex flex-col justify-between">
                     <AnimatePresence mode="wait" initial={false}>
                       {isSearchingThis && activeTicket ? (
                         <motion.div
@@ -649,6 +739,7 @@ export function OnlineHubScreen({
                         </motion.div>
                       )}
                     </AnimatePresence>
+                    </div>
                   </div>
                 </motion.article>
               );
@@ -660,8 +751,27 @@ export function OnlineHubScreen({
         /* Clean Podium + Standings Arena Leaderboard (Publicly Viewable) */
         <section className="space-y-3.5">
           {/* Game Filter & Refresh Bar */}
-          <div className="flex flex-wrap items-center justify-between gap-2 p-3 rounded-2xl bg-white dark:bg-[#11192a] border border-slate-200/90 dark:border-slate-800 game-card">
-            <div className="flex flex-wrap items-center gap-1.5">
+          <div className="relative overflow-hidden flex flex-wrap items-center justify-between gap-2 p-3 rounded-2xl bg-white dark:bg-[#0b1325] border border-slate-200/90 dark:border-cyan-400/20 game-card">
+            {!failedImages[leaderboardFilter === 'all' ? 'lb_filter_all' : headerArtKey] && (
+              <img
+                src={leaderboardFilter === 'all' ? BADGE_MIXED_NEON_ARENA : headerArtSrc}
+                alt=""
+                aria-hidden="true"
+                referrerPolicy="no-referrer"
+                onError={() =>
+                  setFailedImages((prev) => ({
+                    ...prev,
+                    [leaderboardFilter === 'all' ? 'lb_filter_all' : headerArtKey]: true,
+                  }))
+                }
+                className="pointer-events-none select-none art-reveal-right absolute inset-0 w-full h-full object-cover object-right opacity-[0.38] dark:opacity-[0.64]"
+              />
+            )}
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-0 bg-gradient-to-r from-white/94 via-white/64 to-transparent dark:from-[#070d1c]/92 dark:via-[#0a1328]/54 dark:to-transparent"
+            />
+            <div className="relative z-10 flex flex-wrap items-center gap-1.5">
               {(
                 [
                   { id: 'all', label: 'All Games' },
@@ -678,7 +788,7 @@ export function OnlineHubScreen({
                   className={`min-h-[34px] px-3 rounded-xl text-xs font-semibold border cursor-pointer transition-all whitespace-nowrap ${
                     leaderboardFilter === item.id
                       ? 'bg-blue-600 text-white border-blue-600 shadow-xs'
-                      : 'bg-slate-50 dark:bg-slate-900 border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
+                      : 'bg-slate-50/90 dark:bg-slate-900/90 border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
                   }`}
                 >
                   {item.label}
@@ -686,29 +796,47 @@ export function OnlineHubScreen({
               ))}
             </div>
 
-            <Button
-              variant="secondary"
-              size="sm"
-              disabled={loadingLeaderboard}
-              onClick={() => {
-                soundService.playClick();
-                void loadLeaderboard(leaderboardFilter);
-              }}
-            >
-              <RefreshCw size={13} className={loadingLeaderboard ? 'animate-spin' : ''} />
-              Refresh
-            </Button>
+            <div className="relative z-10">
+              <Button
+                variant="secondary"
+                size="sm"
+                disabled={loadingLeaderboard}
+                onClick={() => {
+                  soundService.playClick();
+                  void loadLeaderboard(leaderboardFilter);
+                }}
+              >
+                <RefreshCw size={13} className={loadingLeaderboard ? 'animate-spin' : ''} />
+                Refresh
+              </Button>
+            </div>
           </div>
 
           {/* 12-Hour Schedule Strip & Pinned User Rank */}
           <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
-            <div className="px-3.5 py-2.5 rounded-2xl bg-slate-50 dark:bg-slate-900/70 border border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2 text-[11px]">
-              <div className="flex items-center gap-2 text-slate-700 dark:text-slate-200 font-semibold">
+            <div className="relative overflow-hidden px-3.5 py-2.5 rounded-2xl bg-white dark:bg-[#0b1325] border border-slate-200 dark:border-cyan-400/20 flex items-center justify-between gap-2 text-[11px]">
+              {!failedImages['lb_schedule'] && (
+                <img
+                  src={PROFILE_CAREER_BANNER}
+                  alt=""
+                  aria-hidden="true"
+                  referrerPolicy="no-referrer"
+                  onError={() =>
+                    setFailedImages((prev) => ({ ...prev, lb_schedule: true }))
+                  }
+                  className="pointer-events-none select-none art-reveal-right absolute inset-0 w-full h-full object-cover object-right opacity-[0.34] dark:opacity-[0.58]"
+                />
+              )}
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-0 bg-gradient-to-r from-white/94 via-white/66 to-transparent dark:from-[#070d1c]/92 dark:via-[#0b1325]/56 dark:to-transparent"
+              />
+              <div className="relative z-10 flex items-center gap-2 text-slate-700 dark:text-slate-200 font-semibold">
                 <Clock size={14} className="text-amber-500 shrink-0" />
                 <span>Updates every 12 hours (12 AM &amp; 12 PM)</span>
               </div>
               {leaderboard?.nextUpdateAt && (
-                <span className="text-slate-500 dark:text-slate-400 tabular-nums shrink-0">
+                <span className="relative z-10 px-2 py-0.5 rounded-md bg-white/80 dark:bg-[#070d1c]/80 backdrop-blur-xs text-slate-600 dark:text-slate-300 tabular-nums shrink-0">
                   Next:{' '}
                   {new Date(leaderboard.nextUpdateAt).toLocaleTimeString([], {
                     hour: '2-digit',
@@ -719,17 +847,51 @@ export function OnlineHubScreen({
             </div>
 
             {!isCloudUser ? (
-              <div className="px-3.5 py-2 rounded-2xl bg-blue-600/8 dark:bg-blue-500/10 border border-blue-500/25 flex items-center justify-between gap-2.5 text-[11px]">
-                <span className="font-medium text-slate-700 dark:text-slate-200">
+              <div className="relative overflow-hidden px-3.5 py-2 rounded-2xl bg-white dark:bg-[#0b1325] border border-blue-500/30 dark:border-cyan-400/25 flex items-center justify-between gap-2.5 text-[11px]">
+                {!failedImages['lb_rank_gate'] && (
+                  <img
+                    src={PROFILE_IDENTITY_BANNER}
+                    alt=""
+                    aria-hidden="true"
+                    referrerPolicy="no-referrer"
+                    onError={() =>
+                      setFailedImages((prev) => ({ ...prev, lb_rank_gate: true }))
+                    }
+                    className="pointer-events-none select-none art-reveal-right absolute inset-0 w-full h-full object-cover object-right opacity-[0.36] dark:opacity-[0.60]"
+                  />
+                )}
+                <div
+                  aria-hidden="true"
+                  className="pointer-events-none absolute inset-0 bg-gradient-to-r from-white/94 via-white/66 to-transparent dark:from-[#070d1c]/92 dark:via-[#0b1325]/56 dark:to-transparent"
+                />
+                <span className="relative z-10 font-medium text-slate-700 dark:text-slate-200">
                   Sign in &amp; play 1 online match to earn your own rank.
                 </span>
-                <Button variant="primary" size="sm" onClick={onOpenAuth}>
-                  Sign In
-                </Button>
+                <div className="relative z-10 shrink-0">
+                  <Button variant="primary" size="sm" onClick={onOpenAuth}>
+                    Sign In
+                  </Button>
+                </div>
               </div>
             ) : leaderboard?.myRank ? (
-              <div className="px-3.5 py-2.5 rounded-2xl bg-gradient-to-r from-blue-600/10 via-indigo-500/8 to-amber-500/10 border border-blue-500/25 flex items-center justify-between gap-2">
-                <div className="flex items-center gap-2 text-xs min-w-0">
+              <div className="relative overflow-hidden px-3.5 py-2.5 rounded-2xl bg-white dark:bg-[#0b1325] border border-blue-500/35 dark:border-cyan-400/30 flex items-center justify-between gap-2">
+                {!failedImages['lb_my_rank'] && (
+                  <img
+                    src={TROPHY_MIXED_BANNER}
+                    alt=""
+                    aria-hidden="true"
+                    referrerPolicy="no-referrer"
+                    onError={() =>
+                      setFailedImages((prev) => ({ ...prev, lb_my_rank: true }))
+                    }
+                    className="pointer-events-none select-none art-reveal-right absolute inset-0 w-full h-full object-cover object-right opacity-[0.36] dark:opacity-[0.60]"
+                  />
+                )}
+                <div
+                  aria-hidden="true"
+                  className="pointer-events-none absolute inset-0 bg-gradient-to-r from-white/94 via-white/66 to-transparent dark:from-[#070d1c]/92 dark:via-[#0b1325]/56 dark:to-transparent"
+                />
+                <div className="relative z-10 flex items-center gap-2 text-xs min-w-0">
                   <span className="px-2 py-0.5 rounded-lg bg-blue-600 text-white font-bold tabular-nums shrink-0">
                     Rank #{leaderboard.myRank.rank}
                   </span>
@@ -744,47 +906,101 @@ export function OnlineHubScreen({
                     setFriendFeedback(null);
                     setInspectedPlayer(leaderboard.myRank);
                   }}
-                  className="text-xs font-bold text-blue-600 dark:text-blue-400 hover:underline inline-flex items-center gap-0.5 cursor-pointer shrink-0 whitespace-nowrap"
+                  className="relative z-10 px-2 py-0.5 rounded-lg bg-white/85 dark:bg-[#070d1c]/85 backdrop-blur-xs text-xs font-bold text-blue-600 dark:text-cyan-300 hover:underline inline-flex items-center gap-0.5 cursor-pointer shrink-0 whitespace-nowrap"
                 >
                   <span>My Card</span>
                   <ChevronRight size={14} />
                 </button>
               </div>
             ) : !hasUnlockedLeaderboard ? (
-              <div className="px-3.5 py-2 rounded-2xl bg-amber-500/10 border border-amber-500/30 flex items-center justify-between gap-2.5 text-[11px]">
-                <span className="font-medium text-slate-700 dark:text-slate-200">
+              <div className="relative overflow-hidden px-3.5 py-2 rounded-2xl bg-white dark:bg-[#0b1325] border border-amber-500/35 flex items-center justify-between gap-2.5 text-[11px]">
+                {!failedImages['lb_unlock_rank'] && (
+                  <img
+                    src={PROFILE_IDENTITY_BANNER}
+                    alt=""
+                    aria-hidden="true"
+                    referrerPolicy="no-referrer"
+                    onError={() =>
+                      setFailedImages((prev) => ({ ...prev, lb_unlock_rank: true }))
+                    }
+                    className="pointer-events-none select-none art-reveal-right absolute inset-0 w-full h-full object-cover object-right opacity-[0.36] dark:opacity-[0.60]"
+                  />
+                )}
+                <div
+                  aria-hidden="true"
+                  className="pointer-events-none absolute inset-0 bg-gradient-to-r from-white/94 via-white/66 to-transparent dark:from-[#070d1c]/92 dark:via-[#0b1325]/56 dark:to-transparent"
+                />
+                <span className="relative z-10 font-medium text-slate-700 dark:text-slate-200">
                   Play 1 online match to appear on the leaderboard.
                 </span>
-                <Button
-                  variant="primary"
-                  size="sm"
-                  onClick={() => {
-                    soundService.playClick();
-                    setSectionTab('matchmaking');
-                  }}
-                >
-                  Play Online
-                </Button>
+                <div className="relative z-10 shrink-0">
+                  <Button
+                    variant="primary"
+                    size="sm"
+                    onClick={() => {
+                      soundService.playClick();
+                      setSectionTab('matchmaking');
+                    }}
+                  >
+                    Play Online
+                  </Button>
+                </div>
               </div>
             ) : (
-              <div className="px-3.5 py-2.5 rounded-2xl bg-slate-50 dark:bg-slate-900/70 border border-slate-200 dark:border-slate-800 text-[11px] text-slate-500 dark:text-slate-400 flex items-center">
-                Ranked players appear here as standings update each cycle.
+              <div className="relative overflow-hidden px-3.5 py-2.5 rounded-2xl bg-white dark:bg-[#0b1325] border border-slate-200 dark:border-cyan-400/20 text-[11px] text-slate-600 dark:text-slate-300 flex items-center">
+                {!failedImages['lb_cycle_info'] && (
+                  <img
+                    src={PROFILE_IDENTITY_BANNER}
+                    alt=""
+                    aria-hidden="true"
+                    referrerPolicy="no-referrer"
+                    onError={() =>
+                      setFailedImages((prev) => ({ ...prev, lb_cycle_info: true }))
+                    }
+                    className="pointer-events-none select-none art-reveal-right absolute inset-0 w-full h-full object-cover object-right opacity-[0.30] dark:opacity-[0.52]"
+                  />
+                )}
+                <div
+                  aria-hidden="true"
+                  className="pointer-events-none absolute inset-0 bg-gradient-to-r from-white/94 via-white/68 to-transparent dark:from-[#070d1c]/92 dark:via-[#0b1325]/58 dark:to-transparent"
+                />
+                <span className="relative z-10">
+                  Ranked players appear here as standings update each cycle.
+                </span>
               </div>
             )}
           </div>
 
           {loadingLeaderboard && !leaderboard ? (
-            <div className="p-8 rounded-2xl bg-white dark:bg-[#11192a] border border-slate-200/90 dark:border-slate-800 text-center text-xs text-slate-500 flex items-center justify-center gap-2">
-              <Loader2 size={15} className="animate-spin text-blue-600" />
+            <div className="p-8 rounded-2xl bg-white dark:bg-[#0b1325] border border-slate-200/90 dark:border-cyan-400/20 text-center text-xs text-slate-500 flex items-center justify-center gap-2">
+              <Loader2 size={15} className="animate-spin text-blue-600 dark:text-cyan-400" />
               Loading arena standings...
             </div>
           ) : !leaderboard || leaderboard.entries.length === 0 ? (
-            <div className="p-8 rounded-2xl bg-white dark:bg-[#11192a] border border-slate-200/90 dark:border-slate-800 text-center space-y-2">
-              <Trophy size={26} className="mx-auto text-amber-500" />
-              <p className="text-sm font-bold">No Ranked Players Yet</p>
-              <p className="text-xs text-slate-500 dark:text-slate-400 max-w-sm mx-auto">
-                Finish a match to appear in the current 12-hour Arena standings.
-              </p>
+            <div className="relative overflow-hidden p-8 rounded-2xl bg-white dark:bg-[#0b1325] border border-slate-200/90 dark:border-cyan-400/20 text-center">
+              {!failedImages['lb-empty'] && (
+                <img
+                  src={BADGE_MIXED_TABLETOP_MEDLEY}
+                  alt=""
+                  aria-hidden="true"
+                  referrerPolicy="no-referrer"
+                  onError={() =>
+                    setFailedImages((prev) => ({ ...prev, ['lb-empty']: true }))
+                  }
+                  className="pointer-events-none select-none art-reveal-right absolute inset-0 w-full h-full object-cover object-right opacity-[0.44] dark:opacity-[0.74]"
+                />
+              )}
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-0 bg-gradient-to-r from-white/94 via-white/68 to-transparent dark:from-[#070d1c]/90 dark:via-[#0a1326]/54 dark:to-transparent"
+              />
+              <div className="relative z-10 space-y-2">
+                <Trophy size={26} className="mx-auto text-amber-500" />
+                <p className="text-sm font-bold">No Ranked Players Yet</p>
+                <p className="text-xs text-slate-600 dark:text-slate-300 max-w-sm mx-auto">
+                  Finish a match to appear in the current 12-hour Arena standings.
+                </p>
+              </div>
             </div>
           ) : (
             <>
@@ -809,6 +1025,13 @@ export function OnlineHubScreen({
                     const isFirst = podiumEntry.rank === 1;
                     const isSecond = podiumEntry.rank === 2;
                     const isMe = podiumEntry.userId === currentSessionUserId;
+                    const podiumArt =
+                      [
+                        BADGE_MIXED_GRANDMASTER_VAULT,
+                        TROPHY_MIXED_BANNER,
+                        BADGE_MIXED_CROWN_CLASH,
+                      ][slotIdx] ?? TROPHY_MIXED_BANNER;
+                    const podiumArtKey = `podium_${slotIdx}`;
                     const cardTheme = isFirst
                       ? 'bg-gradient-to-b from-amber-400/18 via-white to-amber-500/10 dark:from-amber-500/20 dark:via-[#11192a] dark:to-amber-600/10 border-amber-400/60 shadow-md min-h-[154px]'
                       : isSecond
@@ -824,11 +1047,23 @@ export function OnlineHubScreen({
                           setFriendFeedback(null);
                           setInspectedPlayer(podiumEntry);
                         }}
-                        className={`rounded-2xl border p-2.5 sm:p-3.5 text-center flex flex-col items-center justify-between gap-1.5 transition-transform hover:-translate-y-0.5 cursor-pointer ${cardTheme} ${
+                        className={`relative overflow-hidden rounded-2xl border p-2.5 sm:p-3.5 text-center flex flex-col items-center justify-between gap-1.5 transition-transform hover:-translate-y-0.5 cursor-pointer ${cardTheme} ${
                           isMe ? 'ring-2 ring-blue-500/60' : ''
                         }`}
                       >
-                        <div className="flex items-center gap-1 text-[11px] font-extrabold">
+                        {!failedImages[podiumArtKey] && (
+                          <img
+                            src={podiumArt}
+                            alt=""
+                            aria-hidden="true"
+                            referrerPolicy="no-referrer"
+                            onError={() =>
+                              setFailedImages((prev) => ({ ...prev, [podiumArtKey]: true }))
+                            }
+                            className="pointer-events-none select-none art-reveal-corner absolute inset-0 w-full h-full object-cover object-right opacity-[0.22] dark:opacity-[0.40]"
+                          />
+                        )}
+                        <div className="relative z-10 flex items-center gap-1 text-[11px] font-extrabold">
                           {isFirst ? (
                             <Crown size={14} className="text-amber-500" />
                           ) : (
@@ -840,9 +1075,11 @@ export function OnlineHubScreen({
                           <span>#{podiumEntry.rank}</span>
                         </div>
 
-                        <Avatar avatarKey={podiumEntry.avatarKey} size={isFirst ? 'md' : 'sm'} />
+                        <div className="relative z-10">
+                          <Avatar avatarKey={podiumEntry.avatarKey} size={isFirst ? 'md' : 'sm'} />
+                        </div>
 
-                        <div className="w-full min-w-0 space-y-0.5">
+                        <div className="relative z-10 w-full min-w-0 space-y-0.5">
                           <p className="text-xs font-bold flex items-center justify-center gap-1 truncate">
                             <CountryFlag countryCode={podiumEntry.countryCode} size="xs" />
                             <span className="truncate">{podiumEntry.displayName}</span>
@@ -852,7 +1089,7 @@ export function OnlineHubScreen({
                           </p>
                         </div>
 
-                        <div className="w-full pt-1 border-t border-slate-200/70 dark:border-slate-800/70 tabular-nums">
+                        <div className="relative z-10 w-full pt-1 border-t border-slate-200/70 dark:border-slate-800/70 tabular-nums">
                           <p className="text-xs sm:text-sm font-extrabold text-amber-600 dark:text-amber-400">
                             {podiumEntry.points} pts
                           </p>
@@ -868,14 +1105,26 @@ export function OnlineHubScreen({
 
               {/* Remaining Standings Table (or single entry card when only 1 player) */}
               {(leaderboard.entries.length === 1 || leaderboard.entries.length > 3) && (
-                <div className="rounded-2xl bg-white dark:bg-[#11192a] border border-slate-200/90 dark:border-slate-800 game-card overflow-hidden">
-                  <div className="px-3.5 py-2 border-b border-slate-200/80 dark:border-slate-800/80 bg-slate-50/80 dark:bg-slate-900/50 flex items-center justify-between text-[11px] font-semibold text-slate-500 dark:text-slate-400">
-                    <span>
+                <div className="rounded-2xl bg-white dark:bg-[#0b1325] border border-slate-200/90 dark:border-cyan-400/20 game-card overflow-hidden">
+                  <div className="relative overflow-hidden px-3.5 py-2 border-b border-slate-200/80 dark:border-slate-800/80 bg-slate-50/80 dark:bg-slate-900/50 flex items-center justify-between text-[11px] font-semibold text-slate-600 dark:text-slate-300">
+                    {!failedImages['lb_table_head'] && (
+                      <img
+                        src={ONLINE_MIXED_BANNER}
+                        alt=""
+                        aria-hidden="true"
+                        referrerPolicy="no-referrer"
+                        onError={() =>
+                          setFailedImages((prev) => ({ ...prev, lb_table_head: true }))
+                        }
+                        className="pointer-events-none select-none art-reveal-right absolute inset-0 w-full h-full object-cover object-right opacity-[0.22] dark:opacity-[0.38]"
+                      />
+                    )}
+                    <span className="relative z-10">
                       {leaderboardFilter === 'all'
                         ? `Arena Standings (${leaderboard.entries.length})`
                         : `${GAME_CATALOG.find((g) => g.id === leaderboardFilter)?.name ?? ''} Standings (${leaderboard.entries.length})`}
                     </span>
-                    <span>Tap player for stats</span>
+                    <span className="relative z-10">Tap player for stats</span>
                   </div>
                   <div className="divide-y divide-slate-200/70 dark:divide-slate-800/70">
                     {(leaderboard.entries.length === 1

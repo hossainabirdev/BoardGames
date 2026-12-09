@@ -1,93 +1,202 @@
 import { motion, useReducedMotion } from 'motion/react';
-import { Sparkles, Trophy } from 'lucide-react';
+import { Crown, Scale, Swords } from 'lucide-react';
+
+export type MatchResultOutcome = 'win' | 'loss' | 'draw';
 
 interface WinCelebrationProps {
-  isVictory: boolean;
+  outcome?: MatchResultOutcome;
+  isVictory?: boolean;
   subtitleBadge?: string;
 }
 
-const CONFETTI_PARTICLES = [
-  { x: -72, y: -56, color: '#f59e0b', delay: 0.02, rotate: 45, size: 7 },
-  { x: 68, y: -54, color: '#3b82f6', delay: 0.06, rotate: -35, size: 8 },
-  { x: -84, y: -12, color: '#10b981', delay: 0.1, rotate: 20, size: 6 },
-  { x: 86, y: -10, color: '#ef4444', delay: 0.08, rotate: -60, size: 7 },
-  { x: -54, y: -74, color: '#a855f7', delay: 0.12, rotate: 75, size: 6 },
-  { x: 52, y: -76, color: '#f97316', delay: 0.04, rotate: -25, size: 7 },
-  { x: -34, y: -82, color: '#eab308', delay: 0.14, rotate: 15, size: 5 },
-  { x: 32, y: -80, color: '#06b6d4', delay: 0.09, rotate: -45, size: 6 },
+const VICTORY_CONFETTI = [
+  { x: -84, y: -58, color: '#f59e0b', delay: 0.02, rotate: 45, w: 8, h: 5 },
+  { x: 82, y: -56, color: '#38bdf8', delay: 0.05, rotate: -35, w: 9, h: 5 },
+  { x: -96, y: -12, color: '#10b981', delay: 0.09, rotate: 24, w: 7, h: 7 },
+  { x: 96, y: -14, color: '#fb7185', delay: 0.07, rotate: -55, w: 8, h: 5 },
+  { x: -60, y: -82, color: '#a855f7', delay: 0.11, rotate: 75, w: 7, h: 5 },
+  { x: 60, y: -84, color: '#f97316', delay: 0.04, rotate: -28, w: 8, h: 5 },
+  { x: -34, y: -90, color: '#facc15', delay: 0.13, rotate: 18, w: 6, h: 6 },
+  { x: 34, y: -88, color: '#22d3ee', delay: 0.08, rotate: -48, w: 7, h: 5 },
+  { x: -72, y: 24, color: '#facc15', delay: 0.16, rotate: 60, w: 6, h: 4 },
+  { x: 74, y: 22, color: '#34d399', delay: 0.14, rotate: -65, w: 6, h: 4 },
+] as const;
+
+const DEFEAT_EMBERS = [
+  { x: -58, yStart: -36, yEnd: 36, delay: 0.05, size: 5 },
+  { x: 54, yStart: -42, yEnd: 32, delay: 0.22, size: 4 },
+  { x: -32, yStart: -52, yEnd: 24, delay: 0.35, size: 4 },
+  { x: 36, yStart: -48, yEnd: 28, delay: 0.15, size: 5 },
 ] as const;
 
 export function WinCelebration({
-  isVictory,
+  outcome,
+  isVictory = false,
   subtitleBadge,
 }: WinCelebrationProps) {
   const prefersReduced = useReducedMotion();
+  const resolvedOutcome: MatchResultOutcome = outcome ?? (isVictory ? 'win' : 'loss');
+  const isWin = resolvedOutcome === 'win';
+  const isLoss = resolvedOutcome === 'loss';
+
+  const kickerLabel = isWin
+    ? subtitleBadge
+      ? `Victory · ${subtitleBadge}`
+      : 'Victory'
+    : isLoss
+      ? subtitleBadge
+        ? `Defeat · ${subtitleBadge}`
+        : 'Defeat'
+      : subtitleBadge
+        ? `Draw · ${subtitleBadge}`
+        : 'Match Draw';
 
   return (
     <div className="relative flex flex-col items-center justify-center pt-1">
-      {isVictory && !prefersReduced && (
+      {/* Victory radiant golden aura + confetti ribbons */}
+      {isWin && !prefersReduced && (
+        <>
+          <motion.div
+            aria-hidden="true"
+            animate={{ rotate: 360 }}
+            transition={{ duration: 16, repeat: Infinity, ease: 'linear' }}
+            className="pointer-events-none absolute -top-3 w-28 h-28 rounded-full bg-gradient-to-tr from-amber-400/25 via-yellow-300/15 to-emerald-400/20 blur-md"
+          />
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0 flex items-center justify-center overflow-visible"
+          >
+            {VICTORY_CONFETTI.map((p, idx) => (
+              <motion.span
+                key={idx}
+                initial={{ x: 0, y: 0, scale: 0.2, opacity: 1, rotate: 0 }}
+                animate={{
+                  x: [0, p.x * 0.78, p.x],
+                  y: [0, p.y * 0.92, p.y + 20],
+                  scale: [0.4, 1.15, 0.85],
+                  opacity: [1, 1, 0],
+                  rotate: [0, p.rotate, p.rotate * 2],
+                }}
+                transition={{
+                  duration: 1.55,
+                  delay: p.delay,
+                  repeat: Infinity,
+                  repeatDelay: 1.35,
+                  ease: 'easeOut',
+                }}
+                style={{
+                  width: `${p.w}px`,
+                  height: `${p.h}px`,
+                  backgroundColor: p.color,
+                }}
+                className="absolute rounded-[2px] shadow-2xs"
+              />
+            ))}
+          </div>
+        </>
+      )}
+
+      {/* Defeat descending crimson embers */}
+      {isLoss && !prefersReduced && (
         <div
           aria-hidden="true"
           className="pointer-events-none absolute inset-0 flex items-center justify-center overflow-visible"
         >
-          {CONFETTI_PARTICLES.map((p, idx) => (
+          {DEFEAT_EMBERS.map((e, idx) => (
             <motion.span
               key={idx}
-              initial={{ x: 0, y: 0, scale: 0.2, opacity: 1, rotate: 0 }}
+              initial={{ x: e.x, y: e.yStart, opacity: 0 }}
               animate={{
-                x: [0, p.x * 0.75, p.x],
-                y: [0, p.y * 0.9, p.y + 18],
-                scale: [0.4, 1.15, 0.9],
-                opacity: [1, 1, 0],
-                rotate: [0, p.rotate, p.rotate * 2],
+                y: [e.yStart, e.yEnd],
+                opacity: [0, 0.85, 0],
+                scale: [0.8, 1.1, 0.5],
               }}
               transition={{
-                duration: 1.5,
-                delay: p.delay,
+                duration: 1.8,
+                delay: e.delay,
                 repeat: Infinity,
-                repeatDelay: 1.4,
-                ease: 'easeOut',
+                repeatDelay: 0.9,
+                ease: 'easeIn',
               }}
-              style={{
-                width: `${p.size}px`,
-                height: `${p.size}px`,
-                backgroundColor: p.color,
-              }}
-              className="absolute rounded-[2px] shadow-xs"
+              style={{ width: `${e.size}px`, height: `${e.size}px` }}
+              className="absolute rounded-full bg-rose-500/80 dark:bg-rose-400/80"
             />
           ))}
         </div>
       )}
 
+      {/* Outcome Medallion Crest */}
       <motion.div
-        initial={prefersReduced ? false : { scale: 0.72, rotate: -8 }}
-        animate={
-          isVictory && !prefersReduced
-            ? { scale: [0.85, 1.08, 1], rotate: [0, -4, 4, 0] }
-            : { scale: 1, rotate: 0 }
+        initial={
+          prefersReduced
+            ? false
+            : isWin
+              ? { scale: 0.65, rotate: -10 }
+              : isLoss
+                ? { scale: 0.88, x: 0 }
+                : { scale: 0.85 }
         }
-        transition={{ duration: 0.55, ease: [0.16, 1, 0.3, 1] }}
-        className={`relative mx-auto w-16 h-16 rounded-2xl border flex items-center justify-center shadow-md ${
-          isVictory
-            ? 'bg-gradient-to-br from-amber-400/25 via-yellow-500/20 to-orange-500/25 border-amber-500/50 text-amber-500 dark:text-amber-300 ring-4 ring-amber-400/20'
-            : 'bg-slate-100 dark:bg-slate-800/80 border-slate-300 dark:border-slate-700 text-slate-600 dark:text-slate-300'
+        animate={
+          prefersReduced
+            ? { scale: 1 }
+            : isWin
+              ? { scale: [0.85, 1.09, 1], rotate: [0, -5, 4, 0] }
+              : isLoss
+                ? { scale: 1, x: [0, -7, 7, -4, 4, 0] }
+                : { scale: 1 }
+        }
+        transition={{ duration: isWin ? 0.55 : 0.42, ease: [0.16, 1, 0.3, 1] }}
+        className={`relative mx-auto w-[74px] h-[74px] rounded-2xl border flex items-center justify-center shadow-lg ${
+          isWin
+            ? 'bg-gradient-to-br from-amber-300 via-amber-400 to-orange-500 border-amber-200/80 text-amber-950 ring-4 ring-amber-400/30 shadow-amber-500/30'
+            : isLoss
+              ? 'bg-gradient-to-br from-rose-500/18 via-rose-600/12 to-slate-900/15 dark:from-rose-600/30 dark:via-rose-900/40 dark:to-slate-950/80 border-rose-500/50 text-rose-600 dark:text-rose-400 ring-4 ring-rose-500/15 shadow-rose-500/20'
+              : 'bg-gradient-to-br from-cyan-500/18 via-blue-500/15 to-indigo-500/20 dark:from-cyan-500/25 dark:via-blue-900/40 dark:to-indigo-950/60 border-cyan-400/50 text-cyan-700 dark:text-cyan-300 ring-4 ring-cyan-400/15 shadow-cyan-500/20'
         }`}
       >
-        <Trophy size={30} />
-        {isVictory && (
-          <Sparkles
-            size={15}
-            className="absolute -top-1.5 -right-1.5 text-amber-500 fill-amber-400 animate-pulse"
-          />
+        {isWin ? (
+          <Crown size={34} strokeWidth={2.25} className="drop-shadow-xs" />
+        ) : isLoss ? (
+          <Swords size={32} strokeWidth={2.1} className="drop-shadow-xs" />
+        ) : (
+          <Scale size={32} strokeWidth={2.1} className="drop-shadow-xs" />
         )}
       </motion.div>
 
-      {isVictory && subtitleBadge && (
-        <span className="mt-2.5 inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-amber-500/15 border border-amber-500/35 text-[11px] font-bold uppercase tracking-wider text-amber-700 dark:text-amber-300">
-          <Sparkles size={11} />
-          {subtitleBadge}
+      {/* Clean Typographic Outcome Kicker */}
+      <div className="mt-3 flex items-center gap-2">
+        <span
+          aria-hidden="true"
+          className={`h-px w-5 ${
+            isWin
+              ? 'bg-amber-400/70'
+              : isLoss
+                ? 'bg-rose-400/70'
+                : 'bg-cyan-400/70'
+          }`}
+        />
+        <span
+          className={`text-[11px] font-extrabold uppercase tracking-[0.18em] ${
+            isWin
+              ? 'text-amber-600 dark:text-amber-300'
+              : isLoss
+                ? 'text-rose-600 dark:text-rose-400'
+                : 'text-cyan-700 dark:text-cyan-300'
+          }`}
+        >
+          {kickerLabel}
         </span>
-      )}
+        <span
+          aria-hidden="true"
+          className={`h-px w-5 ${
+            isWin
+              ? 'bg-amber-400/70'
+              : isLoss
+                ? 'bg-rose-400/70'
+                : 'bg-cyan-400/70'
+          }`}
+        />
+      </div>
     </div>
   );
 }

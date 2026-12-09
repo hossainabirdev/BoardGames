@@ -28,9 +28,18 @@ type InviteDeclinedListener = (event: {
   roomId: string;
 }) => void;
 
+export type RealtimeConnectionState =
+  | 'disconnected'
+  | 'connecting'
+  | 'connected'
+  | 'reconnecting';
+
+type ConnectionStateListener = (state: RealtimeConnectionState) => void;
+
 class RealtimeClient {
   private socket: WebSocket | null = null;
   private isAuthed = false;
+  private connectionState: RealtimeConnectionState = 'disconnected';
   private activeRoomIds = new Set<string>();
   private heartbeatTimer: number | null = null;
   private reconnectTimer: number | null = null;
@@ -44,6 +53,7 @@ class RealtimeClient {
   private inviteReceivedListeners = new Set<InviteReceivedListener>();
   private inviteCancelledListeners = new Set<InviteCancelledListener>();
   private inviteDeclinedListeners = new Set<InviteDeclinedListener>();
+  private connectionListeners = new Set<ConnectionStateListener>();
 
   constructor() {
     backendAdapter.onSessionChange((_user, token) => {
@@ -53,6 +63,18 @@ class RealtimeClient {
         this.disconnect();
       }
     });
+  }
+
+  getConnectionState(): RealtimeConnectionState {
+    return this.connectionState;
+  }
+
+  private setConnectionState(next: RealtimeConnectionState): void {
+    if (this.connectionState === next) return;
+    this.connectionState = next;
+    for (const l of this.connectionListeners) {
+      l(next);
+    }
   }
 
   ensureConnected(): void {
@@ -76,11 +98,16 @@ class RealtimeClient {
     const ws = new WebSocket(`${protocol}//${window.location.host}/ws`);
     this.socket = ws;
     this.isAuthed = false;
+    this.setConnectionState(this.reconnectAttempts > 0 ? 'reconnecting' : 'connecting');
 
     ws.onopen = () => {
       this.reconnectAttempts = 0;
       this.send({ type: 'auth', token });
       this.startHeartbeat();
+    };
+
+    ws.onerror = () => {
+      this.setConnectionState('reconnecting');
     };
 
     ws.onmessage = (event) => {
@@ -93,6 +120,7 @@ class RealtimeClient {
 
       if (msg.type === 'auth:ok') {
         this.isAuthed = true;
+        this.setConnectionState('connected');
         for (const roomId of this.activeRoomIds) {
           this.send({ type: 'room:subscribe', roomId });
         }
@@ -177,12 +205,15 @@ class RealtimeClient {
       this.isAuthed = false;
       const latestToken = backendAdapter.getSessionToken();
       if (latestToken) {
+        this.setConnectionState('reconnecting');
         const backoff = Math.min(8000, 800 * Math.pow(1.6, this.reconnectAttempts));
         this.reconnectAttempts += 1;
         this.reconnectTimer = window.setTimeout(() => {
           const t = backendAdapter.getSessionToken();
           if (t) this.connectWithToken(t);
         }, backoff);
+      } else {
+        this.setConnectionState('disconnected');
       }
     };
   }
@@ -207,6 +238,7 @@ class RealtimeClient {
   disconnect(): void {
     this.activeRoomIds.clear();
     this.cleanupSocketOnly();
+    this.setConnectionState('disconnected');
   }
 
   private startHeartbeat(): void {
@@ -309,6 +341,13 @@ class RealtimeClient {
     this.inviteDeclinedListeners.add(listener);
     return () => {
       this.inviteDeclinedListeners.delete(listener);
+    };
+  }
+
+  onConnectionStateChange(listener: ConnectionStateListener): () => void {
+    this.connectionListeners.add(listener);
+    return () => {
+      this.connectionListeners.delete(listener);
     };
   }
 }

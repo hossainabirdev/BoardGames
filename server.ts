@@ -172,6 +172,22 @@ function sendWs(socket: WebSocket, msg: WsServerMessage): void {
   }
 }
 
+type AsyncRouteHandler = (
+  req: AuthedRequest,
+  res: Response,
+  next: NextFunction,
+) => Promise<void> | void;
+
+function asyncHandler(fn: AsyncRouteHandler) {
+  return (req: AuthedRequest, res: Response, next: NextFunction) => {
+    Promise.resolve(fn(req, res, next)).catch(next);
+  };
+}
+
+function isSafeIdParam(raw: unknown): raw is string {
+  return typeof raw === 'string' && /^[a-zA-Z0-9_-]{3,120}$/.test(raw);
+}
+
 function extractClientFingerprint(req: Request): ClientFingerprint {
   const rawDeviceId = req.headers['x-device-id'];
   const deviceId =
@@ -251,12 +267,23 @@ export async function createBoardVerseServer() {
   });
 
   // Security headers compatible with iframe preview and popup Google OAuth
-  app.use((_req, res, next) => {
+  app.use((req, res, next) => {
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
     res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
     res.setHeader('X-DNS-Prefetch-Control', 'off');
     res.setHeader('Cross-Origin-Opener-Policy', 'same-origin-allow-popups');
+    if (
+      req.path.startsWith('/api/auth') ||
+      req.path.startsWith('/api/wallet') ||
+      req.path.startsWith('/api/account') ||
+      req.path.startsWith('/api/friends') ||
+      req.path.startsWith('/api/invites') ||
+      req.path.startsWith('/api/profile')
+    ) {
+      res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, private');
+      res.setHeader('Pragma', 'no-cache');
+    }
     next();
   });
 
@@ -339,7 +366,7 @@ export async function createBoardVerseServer() {
     });
   });
 
-  app.get('/api/leaderboard', async (req, res) => {
+  app.get('/api/leaderboard', asyncHandler(async (req, res) => {
     const rawGame = typeof req.query.gameId === 'string' ? req.query.gameId : 'all';
     const gameId: GameId | 'all' =
       rawGame === 'all' || !VALID_GAMES.has(rawGame as GameId) ? 'all' : (rawGame as GameId);
@@ -359,7 +386,7 @@ export async function createBoardVerseServer() {
       { useDailyNoonSnapshot: true },
     );
     res.json({ ok: true, data: leaderboard });
-  });
+  }));
 
   // Authentication Routes
   app.post('/api/auth/register', async (req, res) => {
@@ -447,12 +474,25 @@ export async function createBoardVerseServer() {
     }
   });
 
-  app.post('/api/auth/guest', async (req, res) => {
+  app.post('/api/auth/guest', asyncHandler(async (req, res) => {
+    const fp = extractClientFingerprint(req);
+    const rate = rateLimiter.consume(`guest:${fp.ip ?? 'unknown'}|${fp.deviceId ?? ''}`, 25, 10 * 60 * 1000);
+    if (!rate.allowed) {
+      res.status(429).json({
+        ok: false,
+        error: {
+          code: 'RATE_LIMITED',
+          message: 'Too many guest session attempts. Please wait a moment.',
+          retryAfterSeconds: rate.retryAfterSeconds,
+        },
+      });
+      return;
+    }
     const result = issueGuestOnlineSession(req.body ?? {});
     const wallet = await persistenceStore.getWalletSnapshot(result.user.userId, true);
     setSessionCookie(req, res, result.token);
     res.json({ ok: true, data: { ...result, wallet } });
-  });
+  }));
 
   app.post('/api/auth/google', async (req, res) => {
     const fp = extractClientFingerprint(req);
@@ -504,12 +544,12 @@ export async function createBoardVerseServer() {
     }
   });
 
-  app.get('/api/auth/me', requireAuth, async (req: AuthedRequest, res) => {
+  app.get('/api/auth/me', requireAuth, asyncHandler(async (req: AuthedRequest, res) => {
     const user = req.sessionUser!;
     const wallet = await persistenceStore.getWalletSnapshot(user.userId, user.isGuest);
     const token = extractBearerToken(req) ?? issueSignedTokenForSession(user);
     res.json({ ok: true, data: { token, user, wallet } });
-  });
+  }));
 
   app.post('/api/auth/logout', (req, res) => {
     clearSessionCookie(req, res);
@@ -665,7 +705,7 @@ export async function createBoardVerseServer() {
     });
   });
 
-  app.delete('/api/account', requireAuth, async (req: AuthedRequest, res) => {
+  app.delete('/api/account', requireAuth, asyncHandler(async (req: AuthedRequest, res) => {
     const user = req.sessionUser!;
     if (user.isGuest) {
       clearSessionCookie(req, res);
@@ -675,14 +715,14 @@ export async function createBoardVerseServer() {
     await persistenceStore.deleteUserAccount(user.userId);
     clearSessionCookie(req, res);
     res.json({ ok: true, data: null });
-  });
+  }));
 
   // Authoritative Wallet & Economy Routes
-  app.get('/api/wallet', requireAuth, async (req: AuthedRequest, res) => {
+  app.get('/api/wallet', requireAuth, asyncHandler(async (req: AuthedRequest, res) => {
     const user = req.sessionUser!;
     const wallet = await persistenceStore.getWalletSnapshot(user.userId, user.isGuest);
     res.json({ ok: true, data: wallet });
-  });
+  }));
 
   app.post('/api/wallet/daily-claim', requireAuth, async (req: AuthedRequest, res) => {
     const user = req.sessionUser!;
@@ -1043,7 +1083,7 @@ export async function createBoardVerseServer() {
   });
 
   // Per-User Friends List Routes (Cloud Account Required)
-  app.get('/api/friends', requireAuth, requireCloudAccount, async (req: AuthedRequest, res) => {
+  app.get('/api/friends', requireAuth, requireCloudAccount, asyncHandler(async (req: AuthedRequest, res) => {
     const user = req.sessionUser!;
     const friends = await persistenceStore.listFriends(user.userId);
     const enriched = friends.map((friend) => ({
@@ -1051,14 +1091,26 @@ export async function createBoardVerseServer() {
       isOnline: roomManager.isUserConnected(friend.userId),
     }));
     res.json({ ok: true, data: enriched });
-  });
+  }));
 
   app.get(
     '/api/friends/search',
     requireAuth,
     requireCloudAccount,
-    async (req: AuthedRequest, res) => {
+    asyncHandler(async (req: AuthedRequest, res) => {
       const user = req.sessionUser!;
+      const rate = rateLimiter.consume(`fsearch:${user.userId}`, 45, 60 * 1000);
+      if (!rate.allowed) {
+        res.status(429).json({
+          ok: false,
+          error: {
+            code: 'RATE_LIMITED',
+            message: 'Searching too quickly. Please pause for a moment.',
+            retryAfterSeconds: rate.retryAfterSeconds,
+          },
+        });
+        return;
+      }
       const q = typeof req.query?.q === 'string' ? req.query.q : '';
       const results = await persistenceStore.searchPlayersByHandle(user.userId, q);
       const enriched = results.map((entry) => ({
@@ -1066,11 +1118,23 @@ export async function createBoardVerseServer() {
         isOnline: roomManager.isUserConnected(entry.userId),
       }));
       res.json({ ok: true, data: enriched });
-    },
+    }),
   );
 
-  app.post('/api/friends/add', requireAuth, requireCloudAccount, async (req: AuthedRequest, res) => {
+  app.post('/api/friends/add', requireAuth, requireCloudAccount, asyncHandler(async (req: AuthedRequest, res) => {
     const user = req.sessionUser!;
+    const rate = rateLimiter.consume(`fadd:${user.userId}`, 25, 10 * 60 * 1000);
+    if (!rate.allowed) {
+      res.status(429).json({
+        ok: false,
+        error: {
+          code: 'RATE_LIMITED',
+          message: 'Too many friend requests recently. Please try again shortly.',
+          retryAfterSeconds: rate.retryAfterSeconds,
+        },
+      });
+      return;
+    }
     const query = typeof req.body?.query === 'string' ? req.body.query : '';
     try {
       const friend = await persistenceStore.addFriendByHandle(user.userId, query);
@@ -1094,21 +1158,28 @@ export async function createBoardVerseServer() {
         error: { code: 'FRIEND_ADD_FAILED', message: 'Unable to add friend right now.' },
       });
     }
-  });
+  }));
 
-  app.delete('/api/friends/:friendId', requireAuth, requireCloudAccount, async (req: AuthedRequest, res) => {
+  app.delete('/api/friends/:friendId', requireAuth, requireCloudAccount, asyncHandler(async (req: AuthedRequest, res) => {
     const user = req.sessionUser!;
     const friendId = String(req.params.friendId);
+    if (!isSafeIdParam(friendId)) {
+      res.status(400).json({
+        ok: false,
+        error: { code: 'INVALID_FRIEND_ID', message: 'Invalid friend identifier.' },
+      });
+      return;
+    }
     const remaining = await persistenceStore.removeFriend(user.userId, friendId);
     const enriched = remaining.map((friend) => ({
       ...friend,
       isOnline: roomManager.isUserConnected(friend.userId),
     }));
     res.json({ ok: true, data: enriched });
-  });
+  }));
 
   // Offline-to-Server Event Synchronization
-  app.post('/api/sync/events', requireAuth, async (req: AuthedRequest, res) => {
+  app.post('/api/sync/events', requireAuth, asyncHandler(async (req: AuthedRequest, res) => {
     const user = req.sessionUser!;
     if (user.isGuest) {
       res.status(403).json({
@@ -1121,7 +1192,7 @@ export async function createBoardVerseServer() {
       return;
     }
 
-    const events = Array.isArray(req.body?.events) ? req.body.events : [];
+    const events = Array.isArray(req.body?.events) ? req.body.events.slice(0, 200) : [];
     const clientEventIds = events
       .map((e: { clientEventId?: unknown }) =>
         typeof e?.clientEventId === 'string' ? e.clientEventId : '',
@@ -1130,10 +1201,10 @@ export async function createBoardVerseServer() {
 
     const acceptedIds = await persistenceStore.acceptSyncEvents(user.userId, clientEventIds);
     res.json({ ok: true, data: { acceptedIds } });
-  });
+  }));
 
   // Matchmaking Routes (Cloud Account Required; 20-coin entry fee reserved on join, refunded on queue cancel)
-  app.post('/api/matchmaking/join', requireAuth, requireCloudAccount, async (req: AuthedRequest, res) => {
+  app.post('/api/matchmaking/join', requireAuth, requireCloudAccount, asyncHandler(async (req: AuthedRequest, res) => {
     const user = req.sessionUser!;
     const gameId = req.body?.gameId as GameId;
     if (!VALID_GAMES.has(gameId)) {
@@ -1197,7 +1268,7 @@ export async function createBoardVerseServer() {
     });
 
     res.json({ ok: true, data: status });
-  });
+  }));
 
   app.get('/api/matchmaking/:ticketId', requireAuth, (req: AuthedRequest, res) => {
     const user = req.sessionUser!;
@@ -1213,7 +1284,7 @@ export async function createBoardVerseServer() {
     res.json({ ok: true, data: status });
   });
 
-  app.post('/api/matchmaking/leave', requireAuth, async (req: AuthedRequest, res) => {
+  app.post('/api/matchmaking/leave', requireAuth, asyncHandler(async (req: AuthedRequest, res) => {
     const user = req.sessionUser!;
     const ticketId =
       typeof req.body?.ticketId === 'string' ? req.body.ticketId : undefined;
@@ -1227,7 +1298,7 @@ export async function createBoardVerseServer() {
       );
     }
     res.json({ ok: true, data: null });
-  });
+  }));
 
   app.post('/api/matchmaking/bot-fallback', requireAuth, (req: AuthedRequest, res) => {
     const user = req.sessionUser!;
@@ -1252,6 +1323,18 @@ export async function createBoardVerseServer() {
   // Private & Active Rooms Routes (Cloud Account Required)
   app.post('/api/rooms', requireAuth, requireCloudAccount, (req: AuthedRequest, res) => {
     const user = req.sessionUser!;
+    const createRate = rateLimiter.consume(`roomcreate:${user.userId}`, 15, 5 * 60 * 1000);
+    if (!createRate.allowed) {
+      res.status(429).json({
+        ok: false,
+        error: {
+          code: 'RATE_LIMITED',
+          message: 'Too many rooms created recently. Please wait a moment.',
+          retryAfterSeconds: createRate.retryAfterSeconds,
+        },
+      });
+      return;
+    }
     const gameId = req.body?.gameId as GameId;
     if (!VALID_GAMES.has(gameId)) {
       res.status(400).json({
@@ -1497,15 +1580,27 @@ export async function createBoardVerseServer() {
     '/api/rooms/:roomId/invite',
     requireAuth,
     requireCloudAccount,
-    async (req: AuthedRequest, res) => {
+    asyncHandler(async (req: AuthedRequest, res) => {
       const user = req.sessionUser!;
+      const inviteRate = rateLimiter.consume(`invite:${user.userId}`, 30, 5 * 60 * 1000);
+      if (!inviteRate.allowed) {
+        res.status(429).json({
+          ok: false,
+          error: {
+            code: 'RATE_LIMITED',
+            message: 'Too many invites sent. Please wait a moment.',
+            retryAfterSeconds: inviteRate.retryAfterSeconds,
+          },
+        });
+        return;
+      }
       const roomId = String(req.params.roomId);
       const targetUserId =
         typeof req.body?.targetUserId === 'string' ? req.body.targetUserId.trim() : '';
-      if (!targetUserId) {
+      if (!targetUserId || !isSafeIdParam(targetUserId)) {
         res.status(400).json({
           ok: false,
-          error: { code: 'INVALID_TARGET', message: 'Select a player to invite.' },
+          error: { code: 'INVALID_TARGET', message: 'Select a valid player to invite.' },
         });
         return;
       }
@@ -1541,7 +1636,7 @@ export async function createBoardVerseServer() {
         invite: result.invite,
       });
       res.status(201).json({ ok: true, data: result.invite });
-    },
+    }),
   );
 
   app.post(
@@ -1609,7 +1704,17 @@ export async function createBoardVerseServer() {
 
       let msg: WsClientMessage;
       try {
-        msg = JSON.parse(raw.toString()) as WsClientMessage;
+        const parsed = JSON.parse(raw.toString()) as unknown;
+        if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+          sendWs(socket, { type: 'auth:error', message: 'Invalid WebSocket message structure.' });
+          return;
+        }
+        const candidate = parsed as Partial<WsClientMessage>;
+        if (typeof candidate.type !== 'string') {
+          sendWs(socket, { type: 'auth:error', message: 'Missing WebSocket message type.' });
+          return;
+        }
+        msg = candidate as WsClientMessage;
       } catch {
         sendWs(socket, { type: 'auth:error', message: 'Malformed WebSocket payload.' });
         return;
@@ -1761,6 +1866,14 @@ export async function createBoardVerseServer() {
       }
     });
 
+    socket.on('error', () => {
+      try {
+        socket.close();
+      } catch {
+        // Ignore close errors after socket error
+      }
+    });
+
     socket.on('close', () => {
       wsContexts.delete(ctx);
       if (ctx.userId) {
@@ -1771,6 +1884,53 @@ export async function createBoardVerseServer() {
         broadcastPresence();
       }
     });
+  });
+
+  // Unknown API routes return clean JSON 404 rather than HTML fallback
+  app.use('/api', (_req, res) => {
+    res.status(404).json({
+      ok: false,
+      error: { code: 'NOT_FOUND', message: 'API endpoint not found.' },
+    });
+  });
+
+  // Sanitized Express Error Middleware (handles malformed JSON bodies and unexpected rejections)
+  app.use((err: unknown, req: Request, res: Response, next: NextFunction) => {
+    if (res.headersSent) {
+      next(err);
+      return;
+    }
+    if (
+      err instanceof SyntaxError &&
+      'status' in err &&
+      (err as { status?: number }).status === 400
+    ) {
+      res.status(400).json({
+        ok: false,
+        error: { code: 'INVALID_JSON', message: 'Malformed JSON request body.' },
+      });
+      return;
+    }
+    if (
+      err &&
+      typeof err === 'object' &&
+      'type' in err &&
+      (err as { type?: string }).type === 'entity.too.large'
+    ) {
+      res.status(413).json({
+        ok: false,
+        error: { code: 'PAYLOAD_TOO_LARGE', message: 'Request payload exceeds size limit.' },
+      });
+      return;
+    }
+    if (req.path.startsWith('/api')) {
+      res.status(500).json({
+        ok: false,
+        error: { code: 'INTERNAL_ERROR', message: 'An unexpected server error occurred.' },
+      });
+      return;
+    }
+    res.status(500).send('Unexpected server error.');
   });
 
   // Frontend middleware (Vite in dev, dist/ static in prod)
