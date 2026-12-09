@@ -289,8 +289,6 @@ route('POST', '/api/auth/register', async (ctx, req, _params, body) => {
     return setSessionCookieHeaders(json({ ok: true, data: result }, 201), result.token, isHttpsRequest(req));
   } catch (e) {
     if (e instanceof AuthError) return authErrorResponse(e);
-    // TEMP DEBUG (remove after diagnosing register 500): log the real error.
-    console.error('REGISTER_DEBUG', e instanceof Error ? e.message : String(e), e instanceof Error ? e.stack : '');
     return errJson('REGISTER_FAILED', 'Unable to create account right now.', 500);
   }
 });

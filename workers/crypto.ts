@@ -7,8 +7,10 @@
 // One deliberate, documented break: passwords.
 // The Firebase version hashes passwords with Node `scryptSync` (64-byte
 // output). WebCrypto has no scrypt, so the Cloudflare version hashes with
-// PBKDF2-SHA256 (210,000 iterations, 32-byte output) and stores the hash as
-// `pbkdf2$210000$<saltHex>$<derivedHex>`. A scrypt hash from the Firebase
+// PBKDF2-SHA256 (100,000 iterations, 32-byte output) and stores the hash as
+// `pbkdf2$100000$<saltHex>$<derivedHex>`. 100,000 is Cloudflare Workers'
+// hard cap for WebCrypto PBKDF2 — higher counts throw NotSupportedError in
+// production (miniflare/Node accept more, which hid this until live testing).
 // version can therefore NOT be verified here — the Cloudflare version starts
 // with an empty D1 database, so every account is created fresh with PBKDF2.
 // Users are NOT shared between the two versions; see CLOUDFLARE.md.
@@ -83,10 +85,10 @@ export function timingSafeEqualText(a: string, b: string): boolean {
   return timingSafeEqual(te.encode(a), te.encode(b));
 }
 
-const PBKDF2_ITERATIONS = 210_000;
+const PBKDF2_ITERATIONS = 100_000;
 const PBKDF2_KEY_BYTES = 32;
 
-/** PBKDF2-SHA256 password hash. Stored format: `pbkdf2$210000$<saltHex>$<hashHex>`. */
+/** PBKDF2-SHA256 password hash. Stored format: `pbkdf2$100000$<saltHex>$<hashHex>`. */
 export async function hashPassword(password: string): Promise<{ salt: string; hash: string }> {
   const salt = randomHex(16);
   const derived = await pbkdf2(password, salt);
