@@ -135,9 +135,9 @@ export function HomeDashboard({
 
   return (
     <div className="space-y-4 sm:space-y-5">
-      {/* 1. Compact Player Pulse & Instant Action Strip (Keeps All 4 Games Above the Fold) */}
-      <section className="game-card px-3.5 py-2.5 sm:px-4 sm:py-3 rounded-2xl bg-white dark:bg-[#11192a] border border-slate-200/90 border-b-[3px] border-b-slate-300/80 dark:border-slate-800 dark:border-b-slate-950 flex flex-col md:flex-row md:items-center justify-between gap-2.5">
-        <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
+      {/* 1. Compact Player Pulse & Instant Action Strip (Tightly Guchano & Compact) */}
+      <section className="game-card px-3 py-2 sm:px-3.5 sm:py-2.5 rounded-2xl bg-white dark:bg-[#11192a] border border-slate-200/90 border-b-[3px] border-b-slate-300/80 dark:border-slate-800 dark:border-b-slate-950 flex flex-wrap items-center justify-between gap-2">
+        <div className="flex items-center gap-2 min-w-0">
           <button
             type="button"
             onClick={() => {
@@ -152,29 +152,25 @@ export function HomeDashboard({
           <div className="min-w-0">
             <div className="flex items-center gap-1.5">
               <CountryFlag countryCode={profile.countryCode} size="xs" />
-              <h1 className="text-sm sm:text-base font-bold tracking-tight text-slate-900 dark:text-slate-100 truncate">
+              <h1 className="text-xs sm:text-sm font-bold tracking-tight text-slate-900 dark:text-slate-100 truncate">
                 {profile.displayName}
               </h1>
             </div>
-            <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-slate-500 dark:text-slate-400 tabular-nums">
-              <span className="inline-flex items-center gap-1 font-semibold text-amber-600 dark:text-amber-400">
-                <Trophy size={11} />
+            <div className="flex items-center gap-1.5 text-[10px] sm:text-[11px] text-slate-500 dark:text-slate-400 tabular-nums truncate">
+              <span className="font-semibold text-amber-600 dark:text-amber-400">
                 {totalWins} Wins
               </span>
               <span aria-hidden="true">·</span>
-              <span className="inline-flex items-center gap-1 font-semibold text-rose-600 dark:text-rose-400">
-                <Flame size={11} />
+              <span className="font-semibold text-rose-600 dark:text-rose-400">
                 {bestStreak} Streak
               </span>
               <span aria-hidden="true">·</span>
-              <span>
-                {totalMatches} Played · {unlockedAchievements}/{achievements.length} Badges
-              </span>
+              <span>{totalMatches} Games</span>
             </div>
           </div>
         </div>
 
-        <div className="flex items-center gap-1.5 sm:gap-2 shrink-0 overflow-x-auto pb-0.5 md:pb-0">
+        <div className="flex items-center gap-1.5 shrink-0">
           <button
             type="button"
             disabled={claimingDaily}
@@ -186,13 +182,13 @@ export function HomeDashboard({
                 onNavigate('wallet');
               }
             }}
-            className={`min-h-[34px] px-2.5 sm:px-3 rounded-xl border border-b-2 text-[11px] sm:text-xs font-bold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer active:translate-y-[1px] transition-all ${
+            className={`min-h-[30px] px-2.5 rounded-lg border text-[10px] sm:text-[11px] font-bold inline-flex items-center gap-1 whitespace-nowrap shrink-0 cursor-pointer active:translate-y-[1px] transition-all ${
               wallet?.canClaimDaily
-                ? 'bg-gradient-to-b from-amber-400 to-amber-500 hover:from-amber-300 hover:to-amber-500 border-amber-600 border-b-amber-700 text-slate-950 shadow-xs'
-                : 'bg-slate-50 hover:bg-slate-100 dark:bg-slate-900 dark:hover:bg-slate-800 border-slate-200 border-b-slate-300 dark:border-slate-700 dark:border-b-slate-950 text-slate-700 dark:text-slate-200'
+                ? 'bg-gradient-to-b from-amber-400 to-amber-500 hover:from-amber-300 hover:to-amber-500 border-amber-600 text-slate-950 shadow-xs'
+                : 'bg-slate-50 hover:bg-slate-100 dark:bg-slate-900 dark:hover:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200'
             }`}
           >
-            <CraftGiftChestEmblem size={17} className="shrink-0" />
+            <CraftGiftChestEmblem size={14} className="shrink-0" />
             <span>
               {claimingDaily
                 ? 'Claiming...'
@@ -208,9 +204,9 @@ export function HomeDashboard({
               soundService.playClick();
               onNavigate('online');
             }}
-            className="min-h-[34px] px-2.5 sm:px-3 rounded-xl bg-blue-600 hover:bg-blue-500 border border-blue-700 border-b-2 border-b-blue-800 text-white text-[11px] sm:text-xs font-bold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer active:translate-y-[1px] transition-all"
+            className="min-h-[30px] px-2.5 rounded-lg bg-blue-600 hover:bg-blue-500 border border-blue-700 text-white text-[10px] sm:text-[11px] font-bold inline-flex items-center gap-1 whitespace-nowrap shrink-0 cursor-pointer active:translate-y-[1px] transition-all"
           >
-            <CraftArenaEmblem size={16} className="shrink-0" />
+            <CraftArenaEmblem size={14} className="shrink-0" />
             <span>Online</span>
           </button>
 
@@ -220,9 +216,9 @@ export function HomeDashboard({
               soundService.playClick();
               onNavigate('friends');
             }}
-            className="min-h-[34px] px-2.5 sm:px-3 rounded-xl bg-slate-50 hover:bg-slate-100 dark:bg-slate-900 dark:hover:bg-slate-800 border border-slate-200 border-b-2 border-b-slate-300 dark:border-slate-700 dark:border-b-slate-950 text-slate-800 dark:text-slate-100 text-[11px] sm:text-xs font-bold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer active:translate-y-[1px] transition-all"
+            className="min-h-[30px] px-2.5 rounded-lg bg-slate-50 hover:bg-slate-100 dark:bg-slate-900 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-100 text-[10px] sm:text-[11px] font-bold inline-flex items-center gap-1 whitespace-nowrap shrink-0 cursor-pointer active:translate-y-[1px] transition-all"
           >
-            <CraftFriendsEmblem size={16} className="shrink-0" />
+            <CraftFriendsEmblem size={14} className="shrink-0" />
             <span>Friends</span>
           </button>
         </div>
