@@ -23,7 +23,7 @@ compatibility_flags = ["nodejs_compat"]
 [[d1_databases]]
 binding = "DB"
 database_name = "boardgames-db"
-database_id = "REPLACE_WITH_REAL_D1_DATABASE_ID"
+database_id = "b56c6f47-dd33-4ebd-806f-4f99f85155e5"
 migrations_dir = "workers/migrations"
 
 [[durable_objects.bindings]]
@@ -40,6 +40,7 @@ new_sqlite_classes = ["RoomDurableObject"]
 crons = ["0 0,12 * * *"]
 
 [vars]
+ALLOWED_ORIGINS = "https://boardgames-online.pages.dev"
 # Public, non-secret configuration. LEADERBOARD_TZ_OFFSET_MINUTES defaults
 # to 360 (UTC+6, Asia/Dhaka) in code when unset — same as the Express server.
 LEADERBOARD_TZ_OFFSET_MINUTES = "360"
