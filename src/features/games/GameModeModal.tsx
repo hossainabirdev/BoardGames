@@ -52,6 +52,7 @@ import type { CarromMatchConfig } from '../carrom/CarromGameScreen';
 import type { Connect4MatchConfig } from '../connect4/Connect4GameScreen';
 import type { CheckersMatchConfig } from '../checkers/CheckersGameScreen';
 import type { TicTacToeMatchConfig } from '../tictactoe/TicTacToeGameScreen';
+import type { MemoryMatchConfig } from '../memory/MemoryGameScreen';
 
 interface GameModeModalProps {
   gameId: GameId | null;
@@ -66,6 +67,7 @@ interface GameModeModalProps {
   onStartConnect4: (config: Connect4MatchConfig) => void;
   onStartCheckers: (config: CheckersMatchConfig) => void;
   onStartTicTacToe: (config: TicTacToeMatchConfig) => void;
+  onStartMemory: (config: MemoryMatchConfig) => void;
   onEnterRoom: (room: OnlineRoomSnapshot) => void;
   onOpenAuth: () => void;
 }
@@ -88,6 +90,7 @@ const INTERNATIONAL_RULE_LABEL: Record<GameId, string> = {
   connect4: 'Standard 7×6 · Gravity drop, 4-in-a-row win or draw',
   checkers: 'American Draughts · Forced jumps, multi-capture chains & Kings',
   tictactoe: 'Classic 3×3 Grid · First three-in-a-row wins or draw',
+  memory: 'Memory Match · 4×4 Standard or 6×4 Grand pairs duel',
 };
 
 export function GameModeModal({
@@ -103,6 +106,7 @@ export function GameModeModal({
   onStartConnect4,
   onStartCheckers,
   onStartTicTacToe,
+  onStartMemory,
   onEnterRoom,
   onOpenAuth,
 }: GameModeModalProps) {
@@ -115,6 +119,7 @@ export function GameModeModal({
   const [ludoFormat, setLudoFormat] = useState<LudoFormat>('4p');
   const [onlineLudoFormat, setOnlineLudoFormat] = useState<LudoFormat>('2p');
   const [carromFormat, setCarromFormat] = useState<'singles' | 'doubles'>('singles');
+  const [memoryFormat, setMemoryFormat] = useState<'standard' | 'grand'>('standard');
   const [chessClock, setChessClock] = useState<'none' | '5min' | '10min'>('none');
   const [imgFailed, setImgFailed] = useState(false);
 
@@ -541,6 +546,16 @@ export function GameModeModal({
       return;
     }
 
+    if (gameId === 'memory') {
+      onStartMemory({
+        mode,
+        format: memoryFormat,
+        aiDifficulty,
+        botOpponent: mode === 'offline_ai' ? pickRandomBotIdentity() : undefined,
+      });
+      return;
+    }
+
     onStartTicTacToe({
       mode,
       aiDifficulty,
@@ -656,6 +671,35 @@ export function GameModeModal({
                 }`}
               >
                 {fmt === 'singles' ? 'Singles 1v1' : 'Doubles 2v2'}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {gameId === 'memory' && (
+        <div className="flex items-center justify-between gap-2">
+          <span className="text-[11px] font-semibold text-slate-600 dark:text-slate-300">
+            Grid Format
+          </span>
+          <div className="flex gap-1.5">
+            {(['standard', 'grand'] as const).map((fmt) => (
+              <button
+                key={fmt}
+                type="button"
+                onClick={() => {
+                  soundService.playClick();
+                  setMemoryFormat(fmt);
+                }}
+                className={`px-3 py-1 rounded-lg text-xs font-bold border cursor-pointer transition-colors whitespace-nowrap ${
+                  memoryFormat === fmt
+                    ? tone === 'friends'
+                      ? 'bg-emerald-600 text-white border-emerald-600'
+                      : 'bg-teal-600 text-white border-teal-600'
+                    : 'bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700'
+                }`}
+              >
+                {fmt === 'standard' ? '4×4 Standard' : '6×4 Grand'}
               </button>
             ))}
           </div>

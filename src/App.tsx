@@ -27,6 +27,7 @@ import { OnlineHubScreen } from './features/online/OnlineHubScreen';
 import { ProfileScreen } from './features/profile/ProfileScreen';
 import { SettingsScreen } from './features/settings/SettingsScreen';
 import { TicTacToeGameScreen, type TicTacToeMatchConfig } from './features/tictactoe/TicTacToeGameScreen';
+import { MemoryGameScreen, type MemoryMatchConfig } from './features/memory/MemoryGameScreen';
 import { WalletScreen } from './features/wallet/WalletScreen';
 import { localRepository, type RecordMatchInput } from './offline/repositories/localRepository';
 import {
@@ -61,6 +62,7 @@ type PendingMatchEntry =
   | { kind: 'connect4'; config: Connect4MatchConfig; launch: MatchLaunchPayload }
   | { kind: 'checkers'; config: CheckersMatchConfig; launch: MatchLaunchPayload }
   | { kind: 'tictactoe'; config: TicTacToeMatchConfig; launch: MatchLaunchPayload }
+  | { kind: 'memory'; config: MemoryMatchConfig; launch: MatchLaunchPayload }
   | { kind: 'online'; room: OnlineRoomSnapshot; launch: MatchLaunchPayload };
 
 export default function App() {
@@ -89,6 +91,7 @@ export default function App() {
   const [activeConnect4Config, setActiveConnect4Config] = useState<Connect4MatchConfig | null>(null);
   const [activeCheckersConfig, setActiveCheckersConfig] = useState<CheckersMatchConfig | null>(null);
   const [activeTicTacToeConfig, setActiveTicTacToeConfig] = useState<TicTacToeMatchConfig | null>(null);
+  const [activeMemoryConfig, setActiveMemoryConfig] = useState<MemoryMatchConfig | null>(null);
   const [activeOnlineRoom, setActiveOnlineRoom] = useState<OnlineRoomSnapshot | null>(null);
 
   const [postMatchAdOpen, setPostMatchAdOpen] = useState(false);
@@ -418,6 +421,7 @@ export default function App() {
     setActiveConnect4Config(null);
     setActiveCheckersConfig(null);
     setActiveTicTacToeConfig(null);
+    setActiveMemoryConfig(null);
     setActiveOnlineRoom(null);
     matchCompletedInArenaRef.current = false;
     await socialAuthProvider.signOut();
@@ -570,6 +574,7 @@ export default function App() {
     setActiveConnect4Config(null);
     setActiveCheckersConfig(null);
     setActiveTicTacToeConfig(null);
+    setActiveMemoryConfig(null);
     setActiveNav('home');
 
     const isAdFree = Boolean(wallet?.adFreeUntil && wallet.adFreeUntil > Date.now());
@@ -620,6 +625,7 @@ export default function App() {
       else if (current.kind === 'connect4') setActiveConnect4Config(current.config);
       else if (current.kind === 'checkers') setActiveCheckersConfig(current.config);
       else if (current.kind === 'tictactoe') setActiveTicTacToeConfig(current.config);
+      else if (current.kind === 'memory') setActiveMemoryConfig(current.config);
       else if (current.kind === 'online') setActiveOnlineRoom(current.room);
       return null;
     });
@@ -836,6 +842,20 @@ export default function App() {
       <MotionConfig reducedMotion={settings.reducedMotion ? 'always' : 'user'}>
         <TicTacToeGameScreen
           config={activeTicTacToeConfig}
+          profile={profile}
+          onRecordMatch={handleRecordMatch}
+          onExit={handleExitArena}
+        />
+        {renderDirectInvitePopup()}
+      </MotionConfig>
+    );
+  }
+
+  if (activeMemoryConfig) {
+    return (
+      <MotionConfig reducedMotion={settings.reducedMotion ? 'always' : 'user'}>
+        <MemoryGameScreen
+          config={activeMemoryConfig}
           profile={profile}
           onRecordMatch={handleRecordMatch}
           onExit={handleExitArena}
@@ -1141,6 +1161,26 @@ export default function App() {
                 cfg.mode === 'pass_and_play'
                   ? 'Player 2 (O)'
                   : (cfg.botOpponent?.displayName ?? 'Noah').replace(/\s+Bot$/i, ''),
+              opponentIsBot: cfg.mode === 'offline_ai',
+              aiDifficulty: cfg.mode === 'offline_ai' ? cfg.aiDifficulty : undefined,
+            },
+          });
+        }}
+        onStartMemory={(cfg) => {
+          setSelectedGameForMode(null);
+          setPendingLaunch({
+            kind: 'memory',
+            config: cfg,
+            launch: {
+              gameId: 'memory',
+              modeLabel: cfg.mode === 'pass_and_play' ? 'Pass & Play' : 'vs AI',
+              formatLabel: cfg.format === 'grand' ? '6×4 Grand' : '4×4 Standard',
+              playerName: profile.displayName,
+              playerCountryCode: profile.countryCode,
+              opponentName:
+                cfg.mode === 'pass_and_play'
+                  ? 'Player 2'
+                  : (cfg.botOpponent?.displayName ?? 'Aria').replace(/\s+Bot$/i, ''),
               opponentIsBot: cfg.mode === 'offline_ai',
               aiDifficulty: cfg.mode === 'offline_ai' ? cfg.aiDifficulty : undefined,
             },

@@ -53,6 +53,11 @@ const GAME_RULES_TIP: Record<GameId, readonly string[]> = {
     'Align three matching marks horizontally, vertically, or diagonally to win.',
     'Press keys 1–9 on keyboard for instant square placement.',
   ],
+  memory: [
+    'Flip two cards per turn to find matching pairs.',
+    'Matching a pair awards a point and allows you to take another turn.',
+    'Mismatched cards briefly reveal before flipping back face-down.',
+  ],
 };
 
 export function GamePauseModal({

@@ -104,6 +104,7 @@ export function OnlineHubScreen({
     connect4: 'standard',
     checkers: 'standard',
     tictactoe: 'standard',
+    memory: 'standard',
   });
   const [failedImages, setFailedImages] = useState<Record<string, boolean>>({});
 

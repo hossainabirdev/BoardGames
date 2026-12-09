@@ -1,4 +1,4 @@
-export type GameId = 'ludo' | 'chess' | 'carrom' | 'connect4' | 'checkers' | 'tictactoe';
+export type GameId = 'ludo' | 'chess' | 'carrom' | 'connect4' | 'checkers' | 'tictactoe' | 'memory';
 
 export type GameMode =
   | 'online_quick'
@@ -35,7 +35,7 @@ export interface GameFormatOption {
 
 export interface GameDefinition {
   id: GameId;
-  order: 1 | 2 | 3 | 4 | 5 | 6;
+  order: 1 | 2 | 3 | 4 | 5 | 6 | 7;
   name: string;
   tagline: string;
   description: string;

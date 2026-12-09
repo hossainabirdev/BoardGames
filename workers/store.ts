@@ -1764,6 +1764,7 @@ export class D1PersistenceStore {
             connect4: emptyGameBreakdown(),
             checkers: emptyGameBreakdown(),
             tictactoe: emptyGameBreakdown(),
+            memory: emptyGameBreakdown(),
           },
         };
         statsByUser.set(uid, agg);

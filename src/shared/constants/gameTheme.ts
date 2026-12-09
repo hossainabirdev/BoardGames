@@ -89,4 +89,17 @@ export const GAME_VISUAL_THEMES: Record<GameId, GameVisualTheme> = {
     barFill: 'bg-fuchsia-500 dark:shadow-[0_0_10px_rgba(217,70,239,0.55)]',
     subtitle: '3x3 Instant Duel',
   },
+  memory: {
+    accentButton:
+      'bg-gradient-to-b from-teal-500 to-teal-600 hover:from-teal-400 hover:to-teal-600 border border-teal-700 border-b-[3px] border-b-teal-900 dark:border-teal-400/55 dark:border-b-teal-900 active:border-b active:translate-y-[1px] text-white shadow-sm shadow-teal-600/25 dark:shadow-[0_0_18px_-2px_rgba(20,184,166,0.45)]',
+    hoverBorder:
+      'hover:border-teal-400 dark:hover:border-teal-400/75 dark:hover:shadow-[0_0_24px_-6px_rgba(20,184,166,0.42)]',
+    selectedCard:
+      'border-teal-500 ring-2 ring-teal-500/25 dark:border-teal-400 dark:ring-teal-400/40 shadow-md dark:shadow-[0_0_26px_-4px_rgba(20,184,166,0.5)]',
+    iconBox:
+      'bg-teal-500/12 text-teal-600 dark:bg-teal-500/20 dark:text-teal-300 border border-teal-500/25 dark:border-teal-400/40',
+    badgeText: 'text-teal-600 dark:text-teal-300',
+    barFill: 'bg-teal-500 dark:shadow-[0_0_10px_rgba(20,184,166,0.55)]',
+    subtitle: 'Card Flip Match',
+  },
 };

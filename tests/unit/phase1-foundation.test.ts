@@ -18,7 +18,7 @@ describe('BoardGames Phase 1 Foundation Invariants', () => {
     await localRepository.resetAllLocalData();
   });
 
-  it('maintains the exact official game ordering: ludo, chess, carrom, connect4, checkers, tictactoe', () => {
+  it('maintains the exact official game ordering: ludo, chess, carrom, connect4, checkers, tictactoe, memory', () => {
     expect(OFFICIAL_GAME_ORDER).toEqual([
       'ludo',
       'chess',
@@ -26,6 +26,7 @@ describe('BoardGames Phase 1 Foundation Invariants', () => {
       'connect4',
       'checkers',
       'tictactoe',
+      'memory',
     ]);
     expect(GAME_CATALOG.map((g) => g.id)).toEqual([
       'ludo',
@@ -34,11 +35,13 @@ describe('BoardGames Phase 1 Foundation Invariants', () => {
       'connect4',
       'checkers',
       'tictactoe',
+      'memory',
     ]);
-    expect(GAME_CATALOG.map((g) => g.order)).toEqual([1, 2, 3, 4, 5, 6]);
+    expect(GAME_CATALOG.map((g) => g.order)).toEqual([1, 2, 3, 4, 5, 6, 7]);
     expect(getGameById('carrom').order).toBe(3);
     expect(getGameById('checkers').order).toBe(5);
     expect(getGameById('tictactoe').order).toBe(6);
+    expect(getGameById('memory').order).toBe(7);
   });
 
   it('enforces explicit BOT identity labeling with human-like names ending in Bot', () => {

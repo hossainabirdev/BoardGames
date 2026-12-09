@@ -7,6 +7,7 @@ export const OFFICIAL_GAME_ORDER: readonly GameId[] = [
   'connect4',
   'checkers',
   'tictactoe',
+  'memory',
 ] as const;
 
 export const HOME_HERO_ART = '/src/assets/images/boardgames_home_hero_1796655421272.jpg';
@@ -175,6 +176,31 @@ export const GAME_CATALOG: readonly GameDefinition[] = [
         label: 'Standard 1v1',
         playerCount: 2,
         summary: '3×3 grid where X plays first against O.',
+      },
+    ],
+    enginePhaseLabel: 'Playable (1v1)',
+    isEngineAvailable: true,
+  },
+  {
+    id: 'memory',
+    order: 7,
+    name: 'Memory Match',
+    tagline: 'Classic card flip pair memory challenge',
+    description:
+      'Tactical card matching duel with 4×4 Standard and 6×4 Grand formats, rotating deck themes, and 4 AI bot tiers.',
+    imageUrl: '/src/assets/images/memory_play_art_1796815048620.jpg',
+    formats: [
+      {
+        id: 'standard',
+        label: '4×4 Standard',
+        playerCount: 2,
+        summary: '8 pairs on a 4×4 grid.',
+      },
+      {
+        id: 'grand',
+        label: '6×4 Grand',
+        playerCount: 2,
+        summary: '12 pairs on a 6×4 grid.',
       },
     ],
     enginePhaseLabel: 'Playable (1v1)',
