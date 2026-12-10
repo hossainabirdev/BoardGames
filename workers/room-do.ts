@@ -1,16 +1,19 @@
 // BoardGames Cloudflare version — Room & Realtime Hub Durable Object.
 //
 // Coordinates online matchmaking, private rooms, direct friend invites,
-// authoritative turn validation across Ludo/Chess/Carrom/Connect 4, bot
-// turns via Durable Object alarms, match settlement into D1, and real-time
-// WebSocket push via Cloudflare WebSocket Hibernation.
+// authoritative turn validation across Ludo/Chess/Carrom/Connect 4/Checkers/
+// Tic-Tac-Toe/Snakes & Ladders/UNO, bot turns via Durable Object alarms,
+// match settlement into D1, and real-time WebSocket push via Cloudflare
+// WebSocket Hibernation.
 
 import { chooseCarromShot } from '../src/ai/carrom/carromAi';
 import { chooseCheckersMove } from '../src/ai/checkers/checkersAi';
 import { chooseChessMove } from '../src/ai/chess/chessAi';
 import { chooseConnect4Column } from '../src/ai/connect4/connect4Ai';
 import { chooseLudoMove } from '../src/ai/ludo/ludoAi';
+import { chooseSnakesLaddersBotRoll } from '../src/ai/snakesladders/snakesLaddersAi';
 import { chooseTicTacToeCell } from '../src/ai/tictactoe/tictactoeAi';
+import { chooseUnoBotMove } from '../src/ai/uno/unoAi';
 import type { CarromFrameCoin } from '../src/engines/carrom/carromPhysics';
 import {
   applyCarromShot,
@@ -42,10 +45,27 @@ import {
   type LudoGameState,
 } from '../src/engines/ludo/ludoEngine';
 import {
+  applySnakesLaddersRoll,
+  createSnakesLaddersGame,
+  type SnakesLaddersFormat,
+  type SnakesLaddersGameState,
+} from '../src/engines/snakesladders/snakesLaddersEngine';
+import {
   createInitialTicTacToeState,
   placeTicTacToeMark,
   type TicTacToeGameState,
 } from '../src/engines/tictactoe/tictactoeEngine';
+import {
+  catchUno,
+  createUnoGame,
+  drawUnoCard,
+  getPlayableCardIds,
+  keepDrawnUnoCard,
+  playUnoCard,
+  shoutUno,
+  type UnoFormat,
+  type UnoGameState,
+} from '../src/engines/uno/unoEngine';
 import { pickRandomBotIdentity } from '../src/shared/constants/bots';
 import { COIN_ECONOMY } from '../src/shared/constants/economy';
 import { getGameById } from '../src/shared/constants/games';
@@ -125,6 +145,8 @@ interface PersistedRoom {
   connect4State: Connect4GameState | null;
   checkersState: CheckersGameState | null;
   tictactoeState: TicTacToeGameState | null;
+  snakesLaddersState: SnakesLaddersGameState | null;
+  unoState: UnoGameState | null;
   rematchVotes: string[];
   rematchCount: number;
   winnerSeatIndices: number[];
@@ -606,6 +628,29 @@ export class RoomDurableObject {
         room.tictactoeState = createInitialTicTacToeState(setups, now);
       }
     }
+
+    if (room.gameId === 'snakes_ladders') {
+      const validFormats: readonly SnakesLaddersFormat[] = ['2p', '3p', '4p'];
+      const format: SnakesLaddersFormat = validFormats.includes(
+        room.matchFormat as SnakesLaddersFormat,
+      )
+        ? (room.matchFormat as SnakesLaddersFormat)
+        : '2p';
+      room.snakesLaddersState = createSnakesLaddersGame(
+        format,
+        room.seats.map((s) => ({ name: s.displayName, isBot: s.isBot })),
+      );
+      return;
+    }
+
+    if (room.gameId === 'uno') {
+      const format: UnoFormat = room.matchFormat === '4p' ? '4p' : '2p';
+      room.unoState = createUnoGame(
+        format,
+        room.seats.map((s) => ({ name: s.displayName, isBot: s.isBot })),
+      );
+      return;
+    }
   }
 
   private buildEnvelope(room: PersistedRoom): ServerGameStateEnvelope | null {
@@ -637,6 +682,12 @@ export class RoomDurableObject {
     }
     if (room.gameId === 'tictactoe' && room.tictactoeState) {
       return { gameId: 'tictactoe', state: room.tictactoeState };
+    }
+    if (room.gameId === 'snakes_ladders' && room.snakesLaddersState) {
+      return { gameId: 'snakes_ladders', state: room.snakesLaddersState };
+    }
+    if (room.gameId === 'uno' && room.unoState) {
+      return { gameId: 'uno', state: room.unoState };
     }
     return null;
   }
@@ -687,6 +738,16 @@ export class RoomDurableObject {
     if (room.gameId === 'tictactoe' && room.tictactoeState && room.tictactoeState.phase === 'playing') {
       return room.tictactoeState.currentTurn - 1;
     }
+    if (
+      room.gameId === 'snakes_ladders' &&
+      room.snakesLaddersState &&
+      room.snakesLaddersState.winnerIndex === null
+    ) {
+      return room.snakesLaddersState.currentTurnIndex;
+    }
+    if (room.gameId === 'uno' && room.unoState && room.unoState.winnerIndex === null) {
+      return room.unoState.currentTurnIndex;
+    }
     return null;
   }
 
@@ -710,6 +771,12 @@ export class RoomDurableObject {
       return room.checkersState?.mustContinueFrom
         ? 450 + randomInt(0, 350)
         : 900 + randomInt(0, 900);
+    }
+    if (room.gameId === 'snakes_ladders') {
+      return 800 + randomInt(0, 800);
+    }
+    if (room.gameId === 'uno') {
+      return 900 + randomInt(0, 900);
     }
     return 1050 + randomInt(0, 1300);
   }
@@ -907,6 +974,8 @@ export class RoomDurableObject {
       connect4State: null,
       checkersState: null,
       tictactoeState: null,
+      snakesLaddersState: null,
+      unoState: null,
       rematchVotes: [],
       rematchCount: 0,
       winnerSeatIndices: [],
@@ -1168,6 +1237,8 @@ export class RoomDurableObject {
       connect4State: null,
       checkersState: null,
       tictactoeState: null,
+      snakesLaddersState: null,
+      unoState: null,
       rematchVotes: [],
       rematchCount: 0,
       winnerSeatIndices: [],
@@ -1795,6 +1866,110 @@ export class RoomDurableObject {
           else if (room.tictactoeState.winner === 2) room.winnerSeatIndices = [1];
           else room.winnerSeatIndices = [];
         }
+      } else if (room.gameId === 'snakes_ladders' && room.snakesLaddersState) {
+        if (room.snakesLaddersState.currentTurnIndex !== seatIndex) {
+          return {
+            error: { code: 'NOT_YOUR_TURN', message: 'Wait for your turn in Snakes & Ladders.' },
+          };
+        }
+        if (action.type !== 'snakes_ladders:roll') {
+          return {
+            error: { code: 'INVALID_ACTION', message: 'Action does not match Snakes & Ladders.' },
+          };
+        }
+        // The dice is always rolled server-side. Human rolls are random;
+        // a bot seat may carry its AI-chosen roll (see runSingleBotStep).
+        const actingSeat = room.seats[seatIndex];
+        const explicitRoll = actingSeat?.isBot ? action.roll : undefined;
+        room.snakesLaddersState = applySnakesLaddersRoll(room.snakesLaddersState, explicitRoll);
+        if (room.snakesLaddersState.winnerIndex !== null) {
+          room.status = 'finished';
+          room.endedAt = Date.now();
+          room.winnerSeatIndices = [room.snakesLaddersState.winnerIndex];
+        }
+      } else if (room.gameId === 'uno' && room.unoState) {
+        if (action.type === 'uno:shout') {
+          // Shouting UNO is not turn-bound: any seated player holding
+          // 1-2 cards may shout. The engine ignores shouts otherwise.
+          const player = room.unoState.players[seatIndex];
+          if (!player || player.hand.length > 2 || room.unoState.winnerIndex !== null) {
+            return {
+              error: { code: 'INVALID_ACTION', message: 'Nothing to shout UNO for right now.' },
+            };
+          }
+          room.unoState = shoutUno(room.unoState, seatIndex);
+        } else if (action.type === 'uno:catch') {
+          if (action.targetSeatIndex === seatIndex) {
+            return {
+              error: { code: 'INVALID_ACTION', message: 'You cannot catch yourself for UNO.' },
+            };
+          }
+          const target = room.unoState.players[action.targetSeatIndex];
+          if (
+            !target ||
+            room.unoState.vulnerableUnoSeatIndex !== action.targetSeatIndex ||
+            target.hand.length !== 1
+          ) {
+            return {
+              error: {
+                code: 'INVALID_ACTION',
+                message: 'That player is not vulnerable to an UNO catch.',
+              },
+            };
+          }
+          room.unoState = catchUno(room.unoState, seatIndex, action.targetSeatIndex);
+        } else {
+          if (room.unoState.currentTurnIndex !== seatIndex) {
+            return {
+              error: { code: 'NOT_YOUR_TURN', message: 'Wait for your turn in UNO.' },
+            };
+          }
+          if (action.type === 'uno:play') {
+            const playable = getPlayableCardIds(room.unoState, seatIndex);
+            if (!playable.has(action.cardId)) {
+              return {
+                error: {
+                  code: 'ILLEGAL_ACTION',
+                  message: 'That UNO card cannot be played right now.',
+                },
+              };
+            }
+            const next = playUnoCard(room.unoState, seatIndex, action.cardId, action.wildColor);
+            if (next === room.unoState) {
+              return {
+                error: {
+                  code: 'ILLEGAL_ACTION',
+                  message: 'That UNO card cannot be played right now.',
+                },
+              };
+            }
+            room.unoState = next;
+            if (room.unoState.winnerIndex !== null) {
+              room.status = 'finished';
+              room.endedAt = Date.now();
+              room.winnerSeatIndices = [room.unoState.winnerIndex];
+            }
+          } else if (action.type === 'uno:draw') {
+            if (room.unoState.drawnPlayableCardId !== null) {
+              return {
+                error: {
+                  code: 'INVALID_ACTION',
+                  message: 'Play the drawn card or keep it first.',
+                },
+              };
+            }
+            room.unoState = drawUnoCard(room.unoState, seatIndex);
+          } else if (action.type === 'uno:keep_drawn') {
+            if (room.unoState.drawnPlayableCardId === null) {
+              return {
+                error: { code: 'INVALID_ACTION', message: 'No drawn card to keep right now.' },
+              };
+            }
+            room.unoState = keepDrawnUnoCard(room.unoState, seatIndex);
+          } else {
+            return { error: { code: 'INVALID_ACTION', message: 'Action does not match UNO.' } };
+          }
+        }
       } else {
         return { error: { code: 'UNSUPPORTED_ENGINE', message: 'Game state not initialized.' } };
       }
@@ -1900,6 +2075,42 @@ export class RoomDurableObject {
         room.aiDifficulty,
       );
       await this.executeSeatAction(room, seatIdx, { type: 'tictactoe:place', cell });
+    }
+
+    if (room.gameId === 'snakes_ladders' && room.snakesLaddersState) {
+      if (room.snakesLaddersState.currentTurnIndex !== seatIdx) return;
+      const roll = chooseSnakesLaddersBotRoll(room.snakesLaddersState, room.aiDifficulty);
+      await this.executeSeatAction(room, seatIdx, { type: 'snakes_ladders:roll', roll });
+      return;
+    }
+
+    if (room.gameId === 'uno' && room.unoState) {
+      if (room.unoState.currentTurnIndex !== seatIdx) return;
+      const decision = chooseUnoBotMove(room.unoState, seatIdx, room.aiDifficulty);
+      if (decision.action === 'play') {
+        const played = await this.executeSeatAction(room, seatIdx, {
+          type: 'uno:play',
+          cardId: decision.cardId,
+          wildColor: decision.wildColor,
+        });
+        if (played.error) return;
+        // Call UNO when the bot is down to its last card. Easy bots
+        // sometimes forget, by design of the AI module.
+        if (
+          decision.shouldCallUno &&
+          room.status === 'active' &&
+          room.unoState &&
+          room.unoState.players[seatIdx]?.hand.length === 1
+        ) {
+          await this.executeSeatAction(room, seatIdx, { type: 'uno:shout' });
+        }
+        return;
+      }
+      if (decision.action === 'draw') {
+        await this.executeSeatAction(room, seatIdx, { type: 'uno:draw' });
+        return;
+      }
+      await this.executeSeatAction(room, seatIdx, { type: 'uno:keep_drawn' });
     }
   }
 

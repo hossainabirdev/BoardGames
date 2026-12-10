@@ -1907,6 +1907,8 @@ export class D1PersistenceStore {
       'connect4',
       'checkers',
       'tictactoe',
+      'snakes_ladders',
+      'uno',
     ];
     const stmts: D1PreparedStatement[] = [];
     for (const cat of categories) {
