@@ -27,7 +27,7 @@ import type {
   PlayerProfile,
 } from '../../shared/types/domain';
 import type { RecordMatchInput, RecordMatchResult } from '../../offline/repositories/localRepository';
-import { LudoBoard } from './LudoBoard';
+import { LudoBoard, LudoQuickMoveBar } from './LudoBoard';
 import { LudoDice } from './LudoDice';
 
 export interface LudoMatchConfig {
@@ -207,6 +207,33 @@ export function LudoGameScreen({
     executeMove,
     executeRoll,
     gameState,
+    isPaused,
+    isSettlingDice,
+    rolling,
+  ]);
+
+  // Auto-move immediately (after brief visual beat) when human player has only 1 legal piece to move
+  useEffect(() => {
+    if (
+      gameState.phase !== 'awaiting_move' ||
+      isPaused ||
+      rolling ||
+      isSettlingDice ||
+      activePlayer.isBot ||
+      gameState.legalPieceIndices.length !== 1
+    ) {
+      return;
+    }
+    const onlyPiece = gameState.legalPieceIndices[0];
+    const timer = window.setTimeout(() => {
+      executeMove(onlyPiece);
+    }, 260);
+    return () => window.clearTimeout(timer);
+  }, [
+    activePlayer.isBot,
+    executeMove,
+    gameState.legalPieceIndices,
+    gameState.phase,
     isPaused,
     isSettlingDice,
     rolling,
@@ -449,6 +476,13 @@ export function LudoGameScreen({
         </div>
       </div>
 
+      {/* Quick-Select Bar when multiple pawns are legal */}
+      <LudoQuickMoveBar
+        state={gameState}
+        isHumanTurn={isHumanTurn}
+        onSelectPiece={executeMove}
+      />
+
       {/* Bottom Thumb-Zone Dice & Turn Dock */}
       <div className="shrink-0 px-4 py-2.5 bg-white/95 dark:bg-[#0d1629]/95 backdrop-blur-md border-t sm:border border-slate-200/85 dark:border-cyan-400/20 shadow-sm dark:shadow-[0_-10px_30px_-14px_rgba(34,211,238,0.22)] flex items-center justify-between gap-4 max-w-2xl w-full mx-auto sm:rounded-t-2xl">
         <div className="min-w-0 flex-1">
@@ -472,8 +506,10 @@ export function LudoGameScreen({
                 ? `Rolled ${settlingDiceValue}`
                 : isHumanTurn && gameState.phase === 'awaiting_roll'
                   ? 'Tap Dice'
-                  : gameState.phase === 'awaiting_move'
-                    ? 'Tap Pawn'
+                  : isHumanTurn && gameState.phase === 'awaiting_move'
+                    ? gameState.legalPieceIndices.length === 1
+                      ? 'Auto-moving...'
+                      : 'Pick Pawn #1–#4'
                     : 'Thinking...'}
           </span>
           <LudoDice

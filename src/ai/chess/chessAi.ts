@@ -268,28 +268,29 @@ export function chooseChessMove(
     return legalMoves[0];
   }
 
-  // Immediate mate-in-1 detection for Medium/Hard/Expert (and avoid blatant blind miss on Easy most of the time)
+  // Immediate mate-in-1 detection for Medium/Hard/Expert (Easy notices occasionally)
   const immediateMate = legalMoves.find((m) => m.san.includes('#'));
-  if (immediateMate && (difficulty !== 'easy' || rng() < 0.7)) {
+  if (immediateMate && (difficulty !== 'easy' || rng() < 0.4)) {
     return immediateMate;
   }
 
   if (difficulty === 'easy') {
     const scored = legalMoves.map((move) => {
       chess.move(move);
-      const val = -evaluateBoardPerspective(chess) + (rng() - 0.5) * 140;
+      const val = -evaluateBoardPerspective(chess) + (rng() - 0.5) * 240;
       chess.undo();
       return { move, val };
     });
     scored.sort((a, b) => b.val - a.val);
-    const poolSize = Math.min(3, scored.length);
+    const poolSize = Math.min(5, scored.length);
     return scored[Math.floor(rng() * poolSize)].move;
   }
 
   const maxDepth =
     difficulty === 'medium' ? 2 : difficulty === 'hard' ? 3 : 4;
-  const qDepth = difficulty === 'expert' ? 3 : 2;
-  const deadlineMs = Date.now() + (difficulty === 'expert' ? 420 : 280);
+  const qDepth = difficulty === 'expert' ? 3 : difficulty === 'hard' ? 2 : 1;
+  const deadlineMs =
+    Date.now() + (difficulty === 'expert' ? 420 : difficulty === 'hard' ? 280 : 140);
 
   let overallBestMove = legalMoves[0];
 
@@ -310,7 +311,7 @@ export function chooseChessMove(
         break;
       }
       chess.move(move);
-      const score = -negamax(
+      const rawScore = -negamax(
         chess,
         depth - 1,
         -beta,
@@ -323,12 +324,17 @@ export function chooseChessMove(
       if (ctx.aborted) {
         break;
       }
+      // Gentle root variation on Medium so close alternatives are explored naturally
+      const score =
+        difficulty === 'medium' && Math.abs(rawScore) < 800_000
+          ? rawScore + (rng() - 0.5) * 26
+          : rawScore;
       if (score > depthBestScore) {
         depthBestScore = score;
         depthBestMove = move;
       }
-      if (score > alpha) {
-        alpha = score;
+      if (rawScore > alpha) {
+        alpha = rawScore;
       }
     }
 

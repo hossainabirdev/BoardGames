@@ -15,7 +15,6 @@ import {
   Sparkles,
   Trophy,
   UserPlus,
-  Users,
   WifiOff,
   X,
 } from 'lucide-react';
@@ -39,7 +38,6 @@ import { hapticService } from '../../services/haptics/hapticService';
 import { COIN_ECONOMY } from '../../shared/constants/economy';
 import {
   BADGE_MIXED_CROWN_CLASH,
-  BADGE_MIXED_GALLERY,
   BADGE_MIXED_GRANDMASTER_VAULT,
   BADGE_MIXED_NEON_ARENA,
   BADGE_MIXED_TABLETOP_MEDLEY,
@@ -75,6 +73,16 @@ interface OnlineHubScreenProps {
 
 const BOT_WAIT_TIMEOUT_SECONDS = 10;
 const ONLINE_ARENA_GAMES = GAME_CATALOG;
+
+function compactFormatLabel(label: string): string {
+  const playersMatch = label.match(/^(\d+)\s+Players$/i);
+  if (playersMatch) return `${playersMatch[1]}P`;
+  if (/^Singles/i.test(label)) return '1v1';
+  if (/^Doubles/i.test(label)) return '2v2';
+  if (/^4×4/i.test(label)) return '4×4';
+  if (/^6×4/i.test(label)) return '6×4';
+  return label;
+}
 
 function getCloudLeaderboardUnlockKey(profile: PlayerProfile): string {
   const sessionUser = backendAdapter.getSessionUser();
@@ -604,15 +612,13 @@ export function OnlineHubScreen({
             </div>
           )}
 
-          {/* Compact Matchmaking Cards with Inline Queue Radar (9 live online games) */}
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
-            {ONLINE_ARENA_GAMES.map((game, idx) => {
+          {/* Compact Horizontal Arcade Cards: Clear Game Artwork + Crisp Find Match Action (3x3 on desktop) */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5 sm:gap-3">
+            {ONLINE_ARENA_GAMES.map((game) => {
               const theme = GAME_VISUAL_THEMES[game.id];
               const activeFormat = selectedFormats[game.id] ?? game.formats[0]?.id ?? 'standard';
               const isHighlighted = initialGameId === game.id;
               const imgFailed = Boolean(failedImages[game.id]);
-              const bodyArtSrc = BADGE_MIXED_GALLERY[idx % BADGE_MIXED_GALLERY.length];
-              const bodyArtKey = `online_body_${game.id}`;
               const isSearchingThis =
                 activeTicket?.status === 'waiting' && activeTicket.gameId === game.id;
               const isLockedByOtherQueue =
@@ -626,17 +632,17 @@ export function OnlineHubScreen({
                 <motion.article
                   key={game.id}
                   whileHover={!isSearchingThis ? { y: -2 } : undefined}
-                  transition={{ duration: 0.15, ease: [0.16, 1, 0.3, 1] }}
-                  className={`rounded-2xl overflow-hidden bg-white dark:bg-[#0d1629] border game-card flex flex-col justify-between transition-all ${
+                  transition={{ duration: 0.14, ease: [0.16, 1, 0.3, 1] }}
+                  className={`group rounded-2xl overflow-hidden bg-white dark:bg-[#0d1629] border game-card flex items-stretch min-h-[114px] transition-all ${
                     isSearchingThis
-                      ? 'border-blue-500 dark:border-cyan-400 ring-2 ring-blue-500/20 dark:ring-cyan-400/25 shadow-lg'
+                      ? 'border-blue-500 dark:border-cyan-400 ring-2 ring-blue-500/20 dark:ring-cyan-400/25 shadow-md'
                       : isHighlighted
                         ? theme.selectedCard
                         : `border-slate-200/90 dark:border-cyan-400/15 ${theme.hoverBorder}`
                   }`}
                 >
-                  {/* Sleek Compact Visual Header */}
-                  <div className="relative h-24 w-full overflow-hidden bg-slate-900">
+                  {/* Left: Unobstructed Square-Style Game Artwork Thumbnail */}
+                  <div className="relative w-[104px] sm:w-[112px] shrink-0 overflow-hidden bg-slate-900">
                     {!imgFailed ? (
                       <img
                         src={game.imageUrl}
@@ -645,180 +651,129 @@ export function OnlineHubScreen({
                         onError={() =>
                           setFailedImages((prev) => ({ ...prev, [game.id]: true }))
                         }
-                        className="w-full h-full object-cover"
+                        className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-105"
                       />
                     ) : (
                       <div className="w-full h-full bg-slate-800 flex items-center justify-center">
-                        <span className="text-base font-display font-bold text-white">{game.name}</span>
+                        <CraftGameEmblem gameId={game.id} size={36} />
                       </div>
                     )}
-                    <div className="absolute inset-0 bg-gradient-to-t from-slate-950/92 via-slate-950/42 to-transparent" />
-                    <div className="absolute inset-x-3.5 bottom-2.5 flex items-center justify-between gap-2 text-white">
-                      <div className="flex items-center gap-2 min-w-0">
-                        <CraftGameEmblem gameId={game.id} size={28} className="shrink-0 drop-shadow-md" />
-                        <div className="min-w-0">
-                          <h3 className="text-base font-bold tracking-tight leading-tight truncate">
-                            0{game.order}. {game.name}
-                          </h3>
-                          <p className="text-[11px] text-white/75 truncate">{theme.subtitle}</p>
-                        </div>
-                      </div>
-                      <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-white/90 tabular-nums shrink-0">
-                        <Users size={12} />
-                        {isSearchingThis ? 'Searching...' : 'Quick Queue'}
-                      </span>
+                    <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-slate-950/65 via-transparent to-slate-950/20" />
+                    <div className="absolute top-1.5 left-1.5 flex items-center gap-1">
+                      <CraftGameEmblem gameId={game.id} size={22} className="drop-shadow-md" />
                     </div>
+                    <span className="absolute bottom-1.5 left-1.5 px-1.5 py-0.5 rounded-md bg-slate-950/80 border border-white/15 backdrop-blur-xs text-[9px] font-mono font-bold text-white/90">
+                      0{game.order}
+                    </span>
                   </div>
 
-                  {/* Dynamic Card Body with Subtle Corner Reveal */}
-                  <div className="relative overflow-hidden p-3.5 flex-1 flex flex-col justify-between">
-                    {!failedImages[bodyArtKey] && (
-                      <img
-                        src={bodyArtSrc}
-                        alt=""
-                        aria-hidden="true"
-                        referrerPolicy="no-referrer"
-                        onError={() =>
-                          setFailedImages((prev) => ({ ...prev, [bodyArtKey]: true }))
-                        }
-                        className="pointer-events-none select-none art-reveal-right absolute inset-0 w-full h-full object-cover object-right opacity-[0.14] dark:opacity-[0.26]"
-                      />
-                    )}
-                    <div
-                      aria-hidden="true"
-                      className="pointer-events-none absolute inset-0 bg-gradient-to-r from-white/96 via-white/85 to-white/45 dark:from-[#081020]/94 dark:via-[#0d1629]/82 dark:to-transparent"
-                    />
-                    <div className="relative z-10 flex-1 flex flex-col justify-between">
+                  {/* Right: Title + Coin Stake, Formats & Prominent Find Match Button */}
+                  <div className="flex-1 min-w-0 p-2.5 flex flex-col justify-between gap-1.5">
+                    <div className="flex items-start justify-between gap-1.5">
+                      <div className="min-w-0">
+                        <h3 className="text-sm font-extrabold tracking-tight text-slate-900 dark:text-slate-100 leading-tight truncate">
+                          {game.name}
+                        </h3>
+                        <p className="text-[10px] font-medium text-slate-500 dark:text-slate-400 truncate leading-tight">
+                          {theme.subtitle}
+                        </p>
+                      </div>
+                      <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-amber-500/12 dark:bg-amber-400/15 border border-amber-500/25 text-[10px] font-bold text-amber-700 dark:text-amber-300 tabular-nums shrink-0">
+                        <CraftCoinEmblem size={11} className="shrink-0" />
+                        {COIN_ECONOMY.ONLINE_MATCH_ENTRY_FEE}→+{COIN_ECONOMY.ONLINE_MATCH_WIN_PAYOUT}
+                      </span>
+                    </div>
+
                     <AnimatePresence mode="wait" initial={false}>
                       {isSearchingThis && activeTicket ? (
                         <motion.div
                           key="searching"
-                          initial={prefersReduced ? { opacity: 0 } : { opacity: 0, y: 6 }}
+                          initial={prefersReduced ? { opacity: 0 } : { opacity: 0, y: 4 }}
                           animate={{ opacity: 1, y: 0 }}
-                          exit={prefersReduced ? { opacity: 0 } : { opacity: 0, y: -6 }}
-                          transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
-                          className="space-y-3"
+                          exit={prefersReduced ? { opacity: 0 } : { opacity: 0, y: -4 }}
+                          transition={{ duration: 0.16, ease: [0.16, 1, 0.3, 1] }}
+                          className="space-y-1.5 pt-0.5"
                         >
-                          <div className="flex items-center justify-between gap-2.5">
-                            <div className="flex items-center gap-2.5 min-w-0">
-                              <div className="relative w-9 h-9 rounded-xl bg-blue-600/15 border border-blue-500/35 text-blue-600 dark:text-blue-400 flex items-center justify-center shrink-0">
-                                <Loader2 size={18} className="animate-spin" />
-                                {!prefersReduced && (
-                                  <motion.span
-                                    aria-hidden="true"
-                                    animate={{ scale: [1, 1.45], opacity: [0.55, 0] }}
-                                    transition={{ duration: 1.4, repeat: Infinity, ease: 'easeOut' }}
-                                    className="absolute inset-0 rounded-xl border border-blue-500 pointer-events-none"
-                                  />
-                                )}
-                              </div>
-                              <div className="min-w-0">
-                                <p className="text-xs font-bold text-slate-900 dark:text-slate-100 truncate">
-                                  Finding {game.name} ({activeTicket.matchFormat.toUpperCase()})
-                                </p>
-                                <p className="text-[11px] text-slate-500 dark:text-slate-400 tabular-nums">
-                                  Queue: {elapsedSeconds}s · {activeTicket.queuedPlayersForGame} searching
-                                </p>
-                              </div>
+                          <div className="flex items-center justify-between gap-1.5">
+                            <div className="flex items-center gap-1.5 min-w-0">
+                              <Loader2 size={13} className="animate-spin text-blue-600 dark:text-cyan-400 shrink-0" />
+                              <span className="text-[10px] font-bold text-slate-800 dark:text-slate-200 tabular-nums truncate">
+                                {activeTicket.matchFormat.toUpperCase()} · {elapsedSeconds}/{BOT_WAIT_TIMEOUT_SECONDS}s · {activeTicket.queuedPlayersForGame} waiting
+                              </span>
                             </div>
-
-                            <Button
-                              variant="secondary"
-                              size="sm"
+                            <button
+                              type="button"
                               onClick={() => void handleCancelMatchmaking()}
+                              className="h-6 px-2 rounded-md bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-[10px] font-bold text-slate-700 dark:text-slate-200 inline-flex items-center gap-0.5 cursor-pointer shrink-0"
                             >
-                              <X size={13} />
+                              <X size={11} />
                               Cancel
-                            </Button>
+                            </button>
                           </div>
 
-                          <div className="space-y-1.5">
-                            <div className="flex justify-between text-[10px] font-medium text-slate-500 dark:text-slate-400 tabular-nums">
-                              <span>
-                                {elapsedSeconds >= 7
-                                  ? 'Connecting to available table...'
-                                  : 'Searching online players nearby...'}
-                              </span>
-                              <span>
-                                {Math.min(elapsedSeconds, BOT_WAIT_TIMEOUT_SECONDS)}s / {BOT_WAIT_TIMEOUT_SECONDS}s
-                              </span>
-                            </div>
-                            <div className="h-1.5 w-full rounded-full bg-slate-200 dark:bg-slate-800 overflow-hidden">
-                              <div
-                                className="h-full rounded-full bg-blue-600 transition-all duration-500"
-                                style={{
-                                  width: `${Math.min(100, (elapsedSeconds / BOT_WAIT_TIMEOUT_SECONDS) * 100)}%`,
-                                }}
-                              />
-                            </div>
+                          <div className="h-1.5 w-full rounded-full bg-slate-200 dark:bg-slate-800 overflow-hidden">
+                            <div
+                              className="h-full rounded-full bg-blue-600 dark:bg-cyan-400 transition-all duration-500"
+                              style={{
+                                width: `${Math.min(100, (elapsedSeconds / BOT_WAIT_TIMEOUT_SECONDS) * 100)}%`,
+                              }}
+                            />
                           </div>
                         </motion.div>
                       ) : (
                         <motion.div
                           key="idle"
-                          initial={prefersReduced ? { opacity: 0 } : { opacity: 0, y: 4 }}
+                          initial={prefersReduced ? { opacity: 0 } : { opacity: 0, y: 3 }}
                           animate={{ opacity: 1, y: 0 }}
-                          exit={prefersReduced ? { opacity: 0 } : { opacity: 0, y: -4 }}
-                          transition={{ duration: 0.15 }}
-                          className="space-y-3"
+                          exit={prefersReduced ? { opacity: 0 } : { opacity: 0, y: -3 }}
+                          transition={{ duration: 0.14 }}
+                          className="space-y-1.5"
                         >
-                          <div className="flex flex-wrap items-center justify-between gap-2 min-h-[34px]">
-                            {game.formats.length > 1 ? (
-                              <div className="flex flex-wrap gap-1.5">
-                                {game.formats.map((f) => (
-                                  <button
-                                    key={f.id}
-                                    type="button"
-                                    onClick={() => {
-                                      soundService.playClick();
-                                      setSelectedFormats((prev) => ({
-                                        ...prev,
-                                        [game.id]: f.id,
-                                      }));
-                                    }}
-                                    className={`min-h-[32px] px-2.5 rounded-lg border text-[11px] font-semibold cursor-pointer transition-all ${
-                                      activeFormat === f.id
-                                        ? 'bg-slate-900 text-white border-slate-900 dark:bg-blue-600 dark:border-blue-600 shadow-2xs'
-                                        : 'bg-slate-50 dark:bg-slate-900 border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
-                                    }`}
-                                  >
-                                    {f.label}
-                                  </button>
-                                ))}
-                              </div>
-                            ) : (
-                              <span className="text-xs text-slate-500 dark:text-slate-400">
-                                {game.tagline}
-                              </span>
-                            )}
-                          </div>
-
-                          <div className="pt-2.5 border-t border-slate-200/70 dark:border-slate-800/80 flex items-center justify-between gap-2">
-                            <div className="flex items-center gap-1.5 text-xs tabular-nums">
-                              <CraftCoinEmblem size={18} className="shrink-0" />
-                              <span className="font-semibold text-slate-700 dark:text-slate-200">
-                                {COIN_ECONOMY.ONLINE_MATCH_ENTRY_FEE} → +{COIN_ECONOMY.ONLINE_MATCH_WIN_PAYOUT}
-                              </span>
+                          {game.formats.length > 1 ? (
+                            <div className="flex flex-wrap gap-1">
+                              {game.formats.map((f) => (
+                                <button
+                                  key={f.id}
+                                  type="button"
+                                  onClick={() => {
+                                    soundService.playClick();
+                                    setSelectedFormats((prev) => ({
+                                      ...prev,
+                                      [game.id]: f.id,
+                                    }));
+                                  }}
+                                  className={`h-6 px-2 rounded-md border text-[10px] font-bold cursor-pointer transition-all ${
+                                    activeFormat === f.id
+                                      ? 'bg-slate-900 text-white border-slate-900 dark:bg-blue-600 dark:border-blue-600 shadow-2xs'
+                                      : 'bg-slate-50 dark:bg-slate-900 border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
+                                  }`}
+                                >
+                                  {compactFormatLabel(f.label)}
+                                </button>
+                              ))}
                             </div>
+                          ) : (
+                            <p className="text-[10px] font-medium text-slate-500 dark:text-slate-400 truncate">
+                              1v1 · {game.tagline}
+                            </p>
+                          )}
 
-                            <button
-                              type="button"
-                              disabled={loadingGame === game.id || isLockedByOtherQueue}
-                              onClick={() => void handleFindMatch(game.id)}
-                              className={`min-h-[38px] px-3.5 rounded-xl inline-flex items-center justify-center gap-1.5 text-xs font-bold transition-all cursor-pointer active:scale-[0.98] disabled:opacity-45 disabled:cursor-not-allowed whitespace-nowrap shrink-0 ${theme.accentButton}`}
-                            >
-                              {loadingGame === game.id ? (
-                                <Loader2 size={13} className="animate-spin" />
-                              ) : (
-                                <Sparkles size={13} />
-                              )}
-                              <span>{loadingGame === game.id ? 'Joining...' : 'Find Match'}</span>
-                            </button>
-                          </div>
+                          <button
+                            type="button"
+                            disabled={loadingGame === game.id || isLockedByOtherQueue}
+                            onClick={() => void handleFindMatch(game.id)}
+                            className={`w-full h-8 px-3 rounded-lg inline-flex items-center justify-center gap-1.5 text-[11px] font-extrabold tracking-tight transition-all cursor-pointer active:scale-[0.98] disabled:opacity-45 disabled:cursor-not-allowed shadow-xs ${theme.accentButton}`}
+                          >
+                            {loadingGame === game.id ? (
+                              <Loader2 size={12} className="animate-spin" />
+                            ) : (
+                              <Sparkles size={12} />
+                            )}
+                            <span>{loadingGame === game.id ? 'Joining Queue...' : 'Find Match'}</span>
+                          </button>
                         </motion.div>
                       )}
                     </AnimatePresence>
-                    </div>
                   </div>
                 </motion.article>
               );

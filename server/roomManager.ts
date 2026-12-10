@@ -274,8 +274,8 @@ export class MultiplayerRoomManager {
       activeOnlinePlayers: gameId ? gameWaitingOrActive : presence.activeConnections,
       statusText:
         presence.activeConnections > 0
-          ? `${presence.activeConnections} live socket${presence.activeConnections === 1 ? '' : 's'} connected`
-          : 'Live server connected · Ready for matchmaking',
+          ? `${presence.activeConnections} live connected`
+          : 'Live connected · Ready for matchmaking',
     };
   }
 

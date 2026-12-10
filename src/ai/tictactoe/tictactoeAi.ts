@@ -108,8 +108,8 @@ export function chooseTicTacToeCell(
   const immediateBlock = findImmediateWinningCell(board, opponent);
 
   if (difficulty === 'easy') {
-    if (immediateWin !== null && rng() < 0.5) return immediateWin;
-    if (immediateBlock !== null && rng() < 0.35) return immediateBlock;
+    if (immediateWin !== null && rng() < 0.45) return immediateWin;
+    if (immediateBlock !== null && rng() < 0.3) return immediateBlock;
     return legal[Math.floor(rng() * legal.length)];
   }
 
@@ -118,7 +118,7 @@ export function chooseTicTacToeCell(
   if (immediateBlock !== null) return immediateBlock;
 
   if (difficulty === 'medium') {
-    if (rng() < 0.5) {
+    if (rng() < 0.45) {
       const optimal = pickOptimalMinimaxCells(board, aiMark);
       return optimal[Math.floor(rng() * optimal.length)];
     }
@@ -126,7 +126,7 @@ export function chooseTicTacToeCell(
   }
 
   if (difficulty === 'hard') {
-    if (rng() < 0.85) {
+    if (rng() < 0.82) {
       const optimal = pickOptimalMinimaxCells(board, aiMark);
       return optimal[Math.floor(rng() * optimal.length)];
     }

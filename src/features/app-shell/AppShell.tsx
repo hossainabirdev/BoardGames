@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { Bell, CheckCheck, Cloud, Crown, Moon, Sun, UserCheck } from 'lucide-react';
+import { Bell, CheckCheck, Cloud, Crown, Moon, Sun, UserCheck, X } from 'lucide-react';
 import { Avatar } from '../../design-system/components/Avatar';
 import { CountryFlag } from '../../design-system/components/CountryFlag';
 import {
@@ -200,66 +200,98 @@ export function AppShell({
     };
   }, [notifOpen]);
 
-  const renderNotificationPopover = () => {
+  const renderNotificationPopover = (mode: 'desktop' | 'mobile') => {
     if (!notifOpen) return null;
+    const isMobile = mode === 'mobile';
     return (
-      <div
-        role="dialog"
-        aria-label="Notifications"
-        className="absolute right-0 mt-2 w-80 max-w-[calc(100vw-1.5rem)] rounded-2xl bg-white dark:bg-[#0d1629] border border-slate-200 dark:border-cyan-400/25 shadow-2xl z-50 overflow-hidden"
-      >
-        <div className="px-3.5 py-2.5 border-b border-slate-200/80 dark:border-slate-800 flex items-center justify-between gap-2">
-          <span className="text-xs font-bold text-slate-900 dark:text-slate-100">
-            Notifications{unreadNotificationCount > 0 ? ` (${unreadNotificationCount})` : ''}
-          </span>
-          {(notifications.length > 0 || unreadNotificationCount > 0) && onMarkAllNotificationsRead && (
-            <button
-              type="button"
-              onClick={() => {
-                onMarkAllNotificationsRead();
-              }}
-              className="text-[11px] font-semibold text-blue-600 dark:text-cyan-400 hover:underline inline-flex items-center gap-1 cursor-pointer"
+      <>
+        {isMobile && (
+          <div
+            aria-hidden="true"
+            onClick={() => setNotifOpen(false)}
+            className="lg:hidden fixed inset-0 bg-slate-950/30 z-40"
+          />
+        )}
+        <div
+          role="dialog"
+          aria-label="Notifications"
+          className={
+            isMobile
+              ? 'fixed left-3 right-3 top-[calc(env(safe-area-inset-top,0px)+62px)] max-h-[calc(100dvh-144px)] flex flex-col rounded-2xl bg-white dark:bg-[#0d1629] border border-slate-200 dark:border-cyan-400/25 shadow-2xl z-50 overflow-hidden'
+              : 'absolute right-0 mt-2 w-80 max-w-[calc(100vw-1.5rem)] rounded-2xl bg-white dark:bg-[#0d1629] border border-slate-200 dark:border-cyan-400/25 shadow-2xl z-50 overflow-hidden'
+          }
+        >
+          <div className="shrink-0 px-3.5 py-2.5 border-b border-slate-200/80 dark:border-slate-800 flex items-center justify-between gap-2">
+            <span className="text-xs font-bold text-slate-900 dark:text-slate-100">
+              Notifications{unreadNotificationCount > 0 ? ` (${unreadNotificationCount})` : ''}
+            </span>
+            <div className="flex items-center gap-2.5">
+              {(notifications.length > 0 || unreadNotificationCount > 0) && onMarkAllNotificationsRead && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    onMarkAllNotificationsRead();
+                  }}
+                  className="text-[11px] font-semibold text-blue-600 dark:text-cyan-400 hover:underline inline-flex items-center gap-1 cursor-pointer"
+                >
+                  <CheckCheck size={12} />
+                  <span>Mark all read</span>
+                </button>
+              )}
+              {isMobile && (
+                <button
+                  type="button"
+                  onClick={() => setNotifOpen(false)}
+                  aria-label="Close notifications"
+                  className="w-6 h-6 rounded-lg inline-flex items-center justify-center text-slate-500 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+                >
+                  <X size={14} />
+                </button>
+              )}
+            </div>
+          </div>
+          {notifications.length === 0 ? (
+            <div className="px-4 py-6 text-center text-xs text-slate-500 dark:text-slate-400">
+              No unread notifications
+            </div>
+          ) : (
+            <div
+              className={
+                isMobile
+                  ? 'flex-1 min-h-0 overflow-y-auto divide-y divide-slate-100 dark:divide-slate-800/80'
+                  : 'max-h-72 overflow-y-auto divide-y divide-slate-100 dark:divide-slate-800/80'
+              }
             >
-              <CheckCheck size={12} />
-              <span>Mark all read</span>
-            </button>
+              {notifications.map((notif) => (
+                <button
+                  key={notif.notificationId}
+                  type="button"
+                  onClick={() => {
+                    setNotifOpen(false);
+                    onNotificationClick?.(notif);
+                  }}
+                  className="w-full text-left px-3.5 py-2.5 hover:bg-slate-50 dark:hover:bg-slate-800/60 transition-colors flex items-start gap-2.5 cursor-pointer"
+                >
+                  <span className="mt-0.5 w-7 h-7 rounded-xl bg-emerald-500/12 border border-emerald-500/25 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0">
+                    <UserCheck size={14} />
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <p className="text-xs font-bold text-slate-900 dark:text-slate-100 truncate">
+                      {notif.title}
+                    </p>
+                    <p className="text-[11px] text-slate-600 dark:text-slate-300 leading-snug line-clamp-2">
+                      {notif.body}
+                    </p>
+                  </div>
+                  {!notif.isRead && (
+                    <span className="mt-1.5 w-2 h-2 rounded-full bg-blue-500 dark:bg-cyan-400 shrink-0" />
+                  )}
+                </button>
+              ))}
+            </div>
           )}
         </div>
-        {notifications.length === 0 ? (
-          <div className="px-4 py-6 text-center text-xs text-slate-500 dark:text-slate-400">
-            No unread notifications
-          </div>
-        ) : (
-          <div className="max-h-72 overflow-y-auto divide-y divide-slate-100 dark:divide-slate-800/80">
-            {notifications.map((notif) => (
-              <button
-                key={notif.notificationId}
-                type="button"
-                onClick={() => {
-                  setNotifOpen(false);
-                  onNotificationClick?.(notif);
-                }}
-                className="w-full text-left px-3.5 py-2.5 hover:bg-slate-50 dark:hover:bg-slate-800/60 transition-colors flex items-start gap-2.5 cursor-pointer"
-              >
-                <span className="mt-0.5 w-7 h-7 rounded-xl bg-emerald-500/12 border border-emerald-500/25 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0">
-                  <UserCheck size={14} />
-                </span>
-                <div className="min-w-0 flex-1">
-                  <p className="text-xs font-bold text-slate-900 dark:text-slate-100 truncate">
-                    {notif.title}
-                  </p>
-                  <p className="text-[11px] text-slate-600 dark:text-slate-300 leading-snug line-clamp-2">
-                    {notif.body}
-                  </p>
-                </div>
-                {!notif.isRead && (
-                  <span className="mt-1.5 w-2 h-2 rounded-full bg-blue-500 dark:bg-cyan-400 shrink-0" />
-                )}
-              </button>
-            ))}
-          </div>
-        )}
-      </div>
+      </>
     );
   };
 
@@ -412,7 +444,7 @@ export function AppShell({
                     </span>
                   )}
                 </button>
-                {renderNotificationPopover()}
+                {renderNotificationPopover('desktop')}
               </div>
             )}
             {onToggleTheme && (
@@ -462,25 +494,6 @@ export function AppShell({
 
           <div className="flex items-center gap-1 shrink-0">
             <PWAInstallButton compact />
-            {isCloudUser && (
-              <div ref={mobileNotifRef} className="relative">
-                <button
-                  type="button"
-                  onClick={() => setNotifOpen((prev) => !prev)}
-                  aria-label="Notifications"
-                  title="Notifications"
-                  className="relative min-h-[32px] min-w-[32px] inline-flex items-center justify-center rounded-xl bg-white dark:bg-[#101a30] border border-slate-200 border-b-2 border-b-slate-300 dark:border-cyan-400/25 dark:border-b-slate-950 text-slate-700 dark:text-cyan-300 cursor-pointer active:translate-y-[1px] transition-all"
-                >
-                  <Bell size={14} />
-                  {unreadNotificationCount > 0 && (
-                    <span className="absolute -top-1 -right-1 min-w-[15px] h-[15px] px-0.5 rounded-full bg-rose-500 text-white text-[9px] font-extrabold leading-none flex items-center justify-center shadow-xs">
-                      {unreadNotificationCount > 9 ? '9+' : unreadNotificationCount}
-                    </span>
-                  )}
-                </button>
-                {renderNotificationPopover()}
-              </div>
-            )}
             {onToggleTheme && (
               <button
                 type="button"
@@ -524,6 +537,26 @@ export function AppShell({
             >
               <Avatar avatarKey={profile.avatarKey} size="sm" />
             </button>
+
+            {isCloudUser && (
+              <div ref={mobileNotifRef} className="relative">
+                <button
+                  type="button"
+                  onClick={() => setNotifOpen((prev) => !prev)}
+                  aria-label="Notifications"
+                  title="Notifications"
+                  className="relative min-h-[32px] min-w-[32px] inline-flex items-center justify-center rounded-xl bg-white dark:bg-[#101a30] border border-slate-200 border-b-2 border-b-slate-300 dark:border-cyan-400/25 dark:border-b-slate-950 text-slate-700 dark:text-cyan-300 cursor-pointer active:translate-y-[1px] transition-all"
+                >
+                  <Bell size={14} />
+                  {unreadNotificationCount > 0 && (
+                    <span className="absolute -top-1 -right-1 min-w-[15px] h-[15px] px-0.5 rounded-full bg-rose-500 text-white text-[9px] font-extrabold leading-none flex items-center justify-center shadow-xs">
+                      {unreadNotificationCount > 9 ? '9+' : unreadNotificationCount}
+                    </span>
+                  )}
+                </button>
+                {renderNotificationPopover('mobile')}
+              </div>
+            )}
 
             <button
               type="button"

@@ -115,7 +115,7 @@ export function MemoryGameScreen({
     }
 
     setAiThinking(true);
-    const delayMs = gameState.firstPick !== null ? 540 : 620;
+    const delayMs = gameState.firstPick !== null ? 700 : 780;
     const timer = window.setTimeout(() => {
       try {
         const cardIndex = chooseMemoryCard(gameState, config.aiDifficulty);

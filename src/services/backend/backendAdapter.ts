@@ -262,7 +262,7 @@ class HttpBackendAdapter implements IBackendAdapter {
     }
     return this.currentUser && !this.currentUser.isGuest
       ? `Cloud Connected (${this.currentUser.email ?? this.currentUser.username})`
-      : 'Live Server Connected (Online Multiplayer Active)';
+      : 'Live Connected (Online Multiplayer Active)';
   }
 
   getSessionToken(): string | null {
@@ -787,7 +787,13 @@ class HttpBackendAdapter implements IBackendAdapter {
       false,
     );
     if (res.ok && res.data) {
-      return res.data;
+      const normalizedStatus = res.data.statusText
+        .replace(/\blive sockets?\s+connected\b/gi, 'live connected')
+        .replace(/\bLive server connected\b/gi, 'Live connected');
+      return {
+        ...res.data,
+        statusText: normalizedStatus,
+      };
     }
     return {
       isBackendConnected: false,

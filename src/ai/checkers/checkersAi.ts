@@ -212,8 +212,8 @@ export function chooseCheckersMove(
   }
 
   if (difficulty === 'easy') {
-    // Forgiving casual AI: mostly random legal moves, slight bias for center/promotion 30% of the time
-    if (rng() < 0.7) {
+    // Forgiving casual AI: mostly random legal moves, shallow 1-ply lookahead 25% of the time
+    if (rng() < 0.75) {
       return legal[Math.floor(rng() * legal.length)];
     }
   }
@@ -221,6 +221,7 @@ export function chooseCheckersMove(
   const maxDepth = DIFFICULTY_DEPTH[difficulty];
   const deadlineMs = Date.now() + TIME_BUDGET_MS[difficulty];
   const ordered = orderMoves(legal);
+  const tieBand = difficulty === 'medium' ? 14 : 0.01;
 
   let bestScore = -Infinity;
   let bestMoves: CheckersLegalMove[] = [];
@@ -239,10 +240,10 @@ export function chooseCheckersMove(
       deadlineMs,
     );
 
-    if (score > bestScore + 0.01) {
+    if (score > bestScore + tieBand) {
       bestScore = score;
       bestMoves = [mv];
-    } else if (Math.abs(score - bestScore) <= 0.01) {
+    } else if (Math.abs(score - bestScore) <= tieBand) {
       bestMoves.push(mv);
     }
   }

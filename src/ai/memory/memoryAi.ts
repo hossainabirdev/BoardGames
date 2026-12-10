@@ -12,24 +12,24 @@ interface DifficultyMemoryProfile {
 
 const MEMORY_AI_PROFILES: Record<AiDifficulty, DifficultyMemoryProfile> = {
   easy: {
-    memoryWindow: 6,
-    recallAccuracy: 0.68,
-    smartProbeChance: 0.55,
+    memoryWindow: 3,
+    recallAccuracy: 0.3,
+    smartProbeChance: 0.25,
   },
   medium: {
-    memoryWindow: 14,
-    recallAccuracy: 0.90,
-    smartProbeChance: 0.85,
+    memoryWindow: 7,
+    recallAccuracy: 0.6,
+    smartProbeChance: 0.5,
   },
   hard: {
-    memoryWindow: 28,
-    recallAccuracy: 0.99,
-    smartProbeChance: 0.99,
+    memoryWindow: 14,
+    recallAccuracy: 0.82,
+    smartProbeChance: 0.78,
   },
   expert: {
-    memoryWindow: Number.POSITIVE_INFINITY,
-    recallAccuracy: 1,
-    smartProbeChance: 1,
+    memoryWindow: 22,
+    recallAccuracy: 0.92,
+    smartProbeChance: 0.9,
   },
 };
 
@@ -37,11 +37,55 @@ function randomElement<T>(items: readonly T[], rng: () => number): T {
   return items[Math.floor(rng() * items.length)];
 }
 
+export interface SanitizedMemoryCard {
+  index: number;
+  matchedBy: 0 | 1 | 2;
+  /** Present ONLY when the card is already matched or is the currently face-up firstPick. */
+  visibleSymbolId: MemorySymbolId | null;
+}
+
+export interface SanitizedMemoryView {
+  cards: SanitizedMemoryCard[];
+  firstPick: number | null;
+  firstPickSymbolId: MemorySymbolId | null;
+  moveHistory: MemoryGameState['moveHistory'];
+}
+
 /**
- * Super-smart, fair Memory Match bot that relies exclusively on visible `moveHistory`
- * (cards previously flipped during this match) with optimized exploration heuristics:
- * - On pick #1, immediately captures any known pair in memory.
- * - Prioritizes exploring strictly unseen cards over already-seen single cards.
+ * Strips all hidden face-down card identities so the bot physically cannot
+ * peek at unrevealed cards — only matched cards, the active face-up `firstPick`,
+ * and previously flipped `moveHistory` entries are visible.
+ */
+export function sanitizeMemoryStateForAi(
+  state: MemoryGameState,
+): SanitizedMemoryView {
+  const cards: SanitizedMemoryCard[] = state.cards.map((card) => {
+    const isRevealed = card.matchedBy !== 0 || card.index === state.firstPick;
+    return {
+      index: card.index,
+      matchedBy: card.matchedBy,
+      visibleSymbolId: isRevealed ? card.symbolId : null,
+    };
+  });
+
+  const firstPickSymbolId =
+    state.firstPick !== null
+      ? (cards[state.firstPick]?.visibleSymbolId ?? null)
+      : null;
+
+  return {
+    cards,
+    firstPick: state.firstPick,
+    firstPickSymbolId,
+    moveHistory: state.moveHistory,
+  };
+}
+
+/**
+ * Fair, human-paced Memory Match bot that relies exclusively on visible `moveHistory`
+ * (cards previously flipped during this match) with difficulty-scaled memory window & recall:
+ * - On pick #1, captures a remembered pair based on difficulty recall accuracy.
+ * - Explores unseen cards probabilistically rather than playing with perfect memory.
  * - Never peeks at face-down unrevealed cards on the board.
  */
 export function chooseMemoryCard(
@@ -49,8 +93,9 @@ export function chooseMemoryCard(
   difficulty: AiDifficulty,
   rng: () => number = Math.random,
 ): number {
-  const unmatchedIndices = state.cards
-    .filter((card) => card.matchedBy === 0 && card.index !== state.firstPick)
+  const view = sanitizeMemoryStateForAi(state);
+  const unmatchedIndices = view.cards
+    .filter((card) => card.matchedBy === 0 && card.index !== view.firstPick)
     .map((card) => card.index);
 
   if (unmatchedIndices.length === 0) {
@@ -60,8 +105,8 @@ export function chooseMemoryCard(
   const profile = MEMORY_AI_PROFILES[difficulty];
   const visibleSlice =
     profile.memoryWindow === Number.POSITIVE_INFINITY
-      ? state.moveHistory
-      : state.moveHistory.slice(-profile.memoryWindow);
+      ? view.moveHistory
+      : view.moveHistory.slice(-profile.memoryWindow);
 
   // Latest remembered symbol per card index (filtered to still-unmatched cards)
   const unmatchedSet = new Set(unmatchedIndices);
@@ -75,8 +120,8 @@ export function chooseMemoryCard(
   const unseenIndices = unmatchedIndices.filter((idx) => !rememberedMap.has(idx));
 
   // Case 1: Pick #2 of the current turn — firstPick card is currently face-up!
-  if (state.firstPick !== null) {
-    const faceUpSymbol = state.cards[state.firstPick].symbolId;
+  if (view.firstPick !== null && view.firstPickSymbolId !== null) {
+    const faceUpSymbol = view.firstPickSymbolId;
     const matchingPartner = unmatchedIndices.find(
       (idx) => rememberedMap.get(idx) === faceUpSymbol,
     );

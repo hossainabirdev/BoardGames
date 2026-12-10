@@ -57,7 +57,7 @@ import { CarromBoardCanvas } from '../carrom/CarromBoardCanvas';
 import { CheckersBoard } from '../checkers/CheckersBoard';
 import { ChessBoard } from '../chess/ChessBoard';
 import { Connect4Board } from '../connect4/Connect4Board';
-import { LudoBoard } from '../ludo/LudoBoard';
+import { LudoBoard, LudoQuickMoveBar } from '../ludo/LudoBoard';
 import { LudoDice } from '../ludo/LudoDice';
 import { MemoryBoard } from '../memory/MemoryBoard';
 import { SnakesLaddersBoard } from '../snakesladders/SnakesLaddersBoard';
@@ -520,6 +520,29 @@ export function OnlineGameArena({
     },
     [room.roomId],
   );
+
+  // Auto-move in online Ludo when the active human player has only 1 legal piece to move
+  useEffect(() => {
+    if (room.status !== 'active' || submitting) return;
+    const env = room.gameEnvelope;
+    if (!env || env.gameId !== 'ludo') return;
+    const seatIdx = mySeat?.seatIndex ?? 0;
+    if (
+      env.state.phase !== 'awaiting_move' ||
+      env.state.currentTurnIndex !== seatIdx ||
+      env.state.legalPieceIndices.length !== 1
+    ) {
+      return;
+    }
+
+    const onlyPiece = env.state.legalPieceIndices[0];
+    const timer = window.setTimeout(() => {
+      soundService.playTokenMove();
+      hapticService.move();
+      void dispatchAction({ type: 'ludo:move', pieceIndex: onlyPiece });
+    }, 260);
+    return () => window.clearTimeout(timer);
+  }, [dispatchAction, mySeat?.seatIndex, room.gameEnvelope, room.status, submitting]);
 
   const handleManualResync = useCallback(async () => {
     soundService.playClick();
@@ -1138,11 +1161,11 @@ export function OnlineGameArena({
       {/* Main Board Canvas */}
       <main className="flex-1 min-h-0 flex flex-col items-center justify-center p-3 pb-16 sm:p-5 overflow-hidden">
         {envelope?.gameId === 'ludo' && (
-          <div className="w-full max-w-[min(92vw,520px)] flex flex-col items-center gap-3">
+          <div className="w-full max-w-[min(92vw,520px)] flex flex-col items-center gap-2.5">
             <p className="text-xs font-medium text-slate-600 dark:text-slate-300 text-center">
               {envelope.state.lastActionSummary}
             </p>
-            <div className="w-full aspect-square max-h-[62dvh]">
+            <div className="w-full aspect-square max-h-[56dvh]">
               <LudoBoard
                 state={envelope.state}
                 isHumanTurn={
@@ -1158,6 +1181,20 @@ export function OnlineGameArena({
                 }}
               />
             </div>
+            <LudoQuickMoveBar
+              state={envelope.state}
+              isHumanTurn={
+                !isFinished &&
+                envelope.state.currentTurnIndex === mySeatIdx &&
+                envelope.state.phase === 'awaiting_move' &&
+                !submitting
+              }
+              onSelectPiece={(pieceIndex) => {
+                soundService.playClick();
+                hapticService.move();
+                void dispatchAction({ type: 'ludo:move', pieceIndex });
+              }}
+            />
             <div className="flex items-center gap-3">
               <LudoDice
                 value={envelope.state.diceValue}
@@ -1178,7 +1215,9 @@ export function OnlineGameArena({
                 {envelope.state.currentTurnIndex === mySeatIdx
                   ? envelope.state.phase === 'awaiting_roll'
                     ? 'Your Roll'
-                    : 'Pick a Highlighted Pawn'
+                    : envelope.state.legalPieceIndices.length === 1
+                      ? 'Auto-moving pawn...'
+                      : 'Pick Pawn #1–#4'
                   : `${envelope.state.players[envelope.state.currentTurnIndex].name}'s Turn`}
               </span>
             </div>

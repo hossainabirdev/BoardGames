@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { motion, useReducedMotion } from 'motion/react';
 import { AlertCircle, Check, RotateCcw, RotateCw, Sparkles } from 'lucide-react';
 import {
   UNO_COLORS,
@@ -7,6 +8,7 @@ import {
   type UnoCard,
   type UnoColor,
   type UnoGameState,
+  type UnoLastAction,
   type UnoPlayer,
 } from '../../engines/uno/unoEngine';
 import { UnoCardBack, UnoCardView } from './UnoCardView';
@@ -22,11 +24,36 @@ interface UnoBoardProps {
   onCatchUno: (targetSeatIndex: number) => void;
 }
 
+interface FlyingUnoCard {
+  id: string;
+  actionSeq: number;
+  kind: 'play' | 'draw';
+  card: UnoCard | null;
+  actorSeatIndex: number;
+  actorName: string;
+  fromX: number;
+  fromY: number;
+  toX: number;
+  toY: number;
+  fromScale: number;
+  toScale: number;
+  fromRotate: number;
+  delaySec: number;
+  durationSec: number;
+  badgeText?: string;
+}
+
 const SEAT_DOT_COLORS = ['bg-rose-500', 'bg-sky-500', 'bg-emerald-500', 'bg-amber-500'] as const;
+
+function getCleanPlayerName(name: string): string {
+  return name.replace(/\s+Bot$/i, '').trim() || name;
+}
 
 function OpponentSeatBadge({
   player,
   isCurrentTurn,
+  isRecentActor = false,
+  recentBadgeText = null,
   isVulnerable,
   onCatch,
   vertical = false,
@@ -34,29 +61,40 @@ function OpponentSeatBadge({
 }: {
   player: UnoPlayer;
   isCurrentTurn: boolean;
+  isRecentActor?: boolean;
+  recentBadgeText?: string | null;
   isVulnerable: boolean;
   onCatch: (() => void) | null;
   vertical?: boolean;
   compact?: boolean;
 }) {
   const miniCount = Math.min(compact ? 4 : 5, player.hand.length);
-  const cleanName = player.name.replace(/\s+Bot$/i, '').trim() || player.name;
+  const cleanName = getCleanPlayerName(player.name);
   const seatDot = SEAT_DOT_COLORS[player.index % SEAT_DOT_COLORS.length];
 
   return (
     <div
-      className={`flex ${
+      data-uno-seat={player.index}
+      className={`relative flex ${
         compact
           ? 'flex-col w-full min-w-0 px-1.5 py-1 gap-0.5 rounded-xl'
           : vertical
             ? 'flex-col min-w-[88px] max-w-[108px] px-2.5 py-1.5 gap-1 rounded-2xl'
             : 'flex-col sm:flex-row sm:gap-2.5 px-2.5 py-1.5 gap-1 rounded-2xl'
-      } items-center border transition-colors ${
-        isCurrentTurn
-          ? 'bg-amber-50 dark:bg-amber-950/90 border-amber-400 ring-2 ring-amber-400/60 shadow-md shadow-amber-500/15'
-          : 'bg-white/96 dark:bg-[#13233b]/95 border-slate-200/90 dark:border-white/15 shadow-sm'
+      } items-center border transition-all duration-200 ${
+        isRecentActor
+          ? 'bg-cyan-50 dark:bg-cyan-950/90 border-cyan-400 ring-2 ring-cyan-400/75 shadow-lg shadow-cyan-500/20 scale-[1.03]'
+          : isCurrentTurn
+            ? 'bg-amber-50 dark:bg-amber-950/90 border-amber-400 ring-2 ring-amber-400/60 shadow-md shadow-amber-500/15'
+            : 'bg-white/96 dark:bg-[#13233b]/95 border-slate-200/90 dark:border-white/15 shadow-sm'
       }`}
     >
+      {recentBadgeText && (
+        <span className="pointer-events-none absolute -top-2 left-1/2 -translate-x-1/2 z-10 px-1.5 py-[1px] rounded-full bg-slate-900 dark:bg-cyan-400 text-white dark:text-slate-950 text-[9px] font-black tracking-wide whitespace-nowrap shadow-md">
+          {recentBadgeText}
+        </span>
+      )}
+
       <div className="flex items-center justify-center gap-1 min-w-0 max-w-full">
         <span className={`w-2 h-2 rounded-full shrink-0 ${seatDot}`} />
         <span
@@ -142,6 +180,37 @@ export function UnoBoard({
   onCatchUno,
 }: UnoBoardProps) {
   const [pendingWildCard, setPendingWildCard] = useState<UnoCard | null>(null);
+  const [flyingCards, setFlyingCards] = useState<FlyingUnoCard[]>([]);
+  const [recentActor, setRecentActor] = useState<{
+    seatIndex: number;
+    label: string;
+  } | null>(null);
+
+  const shouldReduceMotion = useReducedMotion();
+  const boardRef = useRef<HTMLDivElement | null>(null);
+  const drawSlotRef = useRef<HTMLDivElement | null>(null);
+  const discardSlotRef = useRef<HTMLDivElement | null>(null);
+  const viewerDockRef = useRef<HTMLDivElement | null>(null);
+  const prevLastActionRef = useRef<UnoLastAction | null>(gameState.lastAction);
+  const actionSeqRef = useRef(0);
+  const flightTimersRef = useRef<Map<string, number>>(new Map());
+  const actorTimerRef = useRef<number | null>(null);
+  const playersRef = useRef(gameState.players);
+  playersRef.current = gameState.players;
+
+  useEffect(() => {
+    const flightTimers = flightTimersRef.current;
+    return () => {
+      for (const timerId of flightTimers.values()) {
+        window.clearTimeout(timerId);
+      }
+      flightTimers.clear();
+      if (actorTimerRef.current !== null) {
+        window.clearTimeout(actorTimerRef.current);
+        actorTimerRef.current = null;
+      }
+    };
+  }, []);
 
   const playerCount = gameState.players.length;
   const bottomPlayer = gameState.players[viewerSeatIndex] ?? gameState.players[0];
@@ -153,6 +222,14 @@ export function UnoBoard({
   const rightOpponent = playerCount === 4 ? relativeSeat(3) : null;
 
   const topDiscard = gameState.discardPile[gameState.discardPile.length - 1];
+  const prevDiscard =
+    gameState.discardPile.length >= 2
+      ? gameState.discardPile[gameState.discardPile.length - 2]
+      : null;
+  const isPlayFlightInAir = flyingCards.some((f) => f.kind === 'play');
+  const visibleDiscardCard =
+    isPlayFlightInAir && prevDiscard ? prevDiscard : topDiscard;
+
   const colorMeta = UNO_COLOR_META[gameState.activeColor];
   const playableIds = interactive
     ? getPlayableCardIds(gameState, viewerSeatIndex)
@@ -167,6 +244,185 @@ export function UnoBoard({
     !(bottomPlayer.hand.length === 2 && bottomPlayer.unoArmed) &&
     !(bottomPlayer.hand.length === 1 && bottomPlayer.unoCalled);
 
+  useLayoutEffect(() => {
+    const action = gameState.lastAction;
+    if (!action || action === prevLastActionRef.current) {
+      prevLastActionRef.current = action;
+      return;
+    }
+    prevLastActionRef.current = action;
+
+    const players = playersRef.current;
+    const actor = players[action.playerIndex];
+    if (!actor) return;
+
+    actionSeqRef.current += 1;
+    const seq = actionSeqRef.current;
+
+    const badgeLabel =
+      action.type === 'play'
+        ? action.drawAmount > 0
+          ? `Played +${action.drawAmount}`
+          : 'Played'
+        : action.type === 'draw'
+          ? `Drew +${action.drawAmount}`
+          : action.type === 'uno_shout'
+            ? 'UNO!'
+            : action.type === 'uno_catch'
+              ? 'Caught!'
+              : null;
+
+    if (badgeLabel) {
+      if (actorTimerRef.current !== null) {
+        window.clearTimeout(actorTimerRef.current);
+      }
+      setRecentActor({ seatIndex: action.playerIndex, label: badgeLabel });
+      actorTimerRef.current = window.setTimeout(() => {
+        setRecentActor(null);
+        actorTimerRef.current = null;
+      }, 920);
+    }
+
+    if (shouldReduceMotion) {
+      return;
+    }
+
+    const boardEl = boardRef.current;
+    if (!boardEl) {
+      return;
+    }
+
+    const boardRect = boardEl.getBoundingClientRect();
+
+    const getCenter = (el: HTMLElement | null) => {
+      if (!el) return null;
+      const rect = el.getBoundingClientRect();
+      if (rect.width === 0 || rect.height === 0) return null;
+      return {
+        x: rect.left - boardRect.left + rect.width / 2,
+        y: rect.top - boardRect.top + rect.height / 2,
+      };
+    };
+
+    const getSeatCenter = (seatIdx: number) => {
+      if (seatIdx === viewerSeatIndex) {
+        const dockEl = viewerDockRef.current;
+        if (!dockEl) return null;
+        const rect = dockEl.getBoundingClientRect();
+        if (rect.width === 0 || rect.height === 0) return null;
+        return {
+          x: rect.left - boardRect.left + rect.width / 2,
+          y: rect.top - boardRect.top + Math.min(44, rect.height * 0.42),
+        };
+      }
+      const candidates = boardEl.querySelectorAll<HTMLElement>(
+        `[data-uno-seat="${seatIdx}"]`,
+      );
+      for (const el of candidates) {
+        const pt = getCenter(el);
+        if (pt) return pt;
+      }
+      return null;
+    };
+
+    const nextFlights: FlyingUnoCard[] = [];
+
+    if (action.type === 'play' && action.card) {
+      const fromPt = getSeatCenter(action.playerIndex);
+      const toPt = getCenter(discardSlotRef.current);
+      if (fromPt && toPt) {
+        const dx = toPt.x - fromPt.x;
+        const isViewer = action.playerIndex === viewerSeatIndex;
+        nextFlights.push({
+          id: `play-${seq}`,
+          actionSeq: seq,
+          kind: 'play',
+          card: action.card,
+          actorSeatIndex: action.playerIndex,
+          actorName: getCleanPlayerName(actor.name),
+          fromX: fromPt.x,
+          fromY: fromPt.y,
+          toX: toPt.x,
+          toY: toPt.y,
+          fromScale: isViewer ? 0.72 : 0.46,
+          toScale: 1,
+          fromRotate: Math.max(-14, Math.min(14, -dx * 0.04)),
+          delaySec: 0,
+          durationSec: isViewer ? 0.28 : 0.4,
+        });
+      }
+
+      if (action.targetSeatIndex !== null && action.drawAmount > 0) {
+        const drawPt = getCenter(drawSlotRef.current);
+        const targetPt = getSeatCenter(action.targetSeatIndex);
+        const targetPlayer = players[action.targetSeatIndex];
+        if (drawPt && targetPt && targetPlayer) {
+          const dx = targetPt.x - drawPt.x;
+          nextFlights.push({
+            id: `penalty-${seq}`,
+            actionSeq: seq,
+            kind: 'draw',
+            card: null,
+            actorSeatIndex: action.targetSeatIndex,
+            actorName: getCleanPlayerName(targetPlayer.name),
+            fromX: drawPt.x,
+            fromY: drawPt.y,
+            toX: targetPt.x,
+            toY: targetPt.y,
+            fromScale: 0.92,
+            toScale: action.targetSeatIndex === viewerSeatIndex ? 0.68 : 0.44,
+            fromRotate: Math.max(-10, Math.min(10, dx * 0.03)),
+            delaySec: 0.14,
+            durationSec: 0.34,
+            badgeText: `+${action.drawAmount}`,
+          });
+        }
+      }
+    } else if (action.type === 'draw') {
+      const drawPt = getCenter(drawSlotRef.current);
+      const toPt = getSeatCenter(action.playerIndex);
+      if (drawPt && toPt) {
+        const dx = toPt.x - drawPt.x;
+        const isViewer = action.playerIndex === viewerSeatIndex;
+        nextFlights.push({
+          id: `draw-${seq}`,
+          actionSeq: seq,
+          kind: 'draw',
+          card: null,
+          actorSeatIndex: action.playerIndex,
+          actorName: getCleanPlayerName(actor.name),
+          fromX: drawPt.x,
+          fromY: drawPt.y,
+          toX: toPt.x,
+          toY: toPt.y,
+          fromScale: 0.96,
+          toScale: isViewer ? 0.7 : 0.45,
+          fromRotate: Math.max(-10, Math.min(10, dx * 0.03)),
+          delaySec: 0,
+          durationSec: isViewer ? 0.26 : 0.35,
+          badgeText: `+${action.drawAmount}`,
+        });
+      }
+    }
+
+    if (nextFlights.length > 0) {
+      for (const timerId of flightTimersRef.current.values()) {
+        window.clearTimeout(timerId);
+      }
+      flightTimersRef.current.clear();
+
+      setFlyingCards(nextFlights);
+      for (const flight of nextFlights) {
+        const totalMs = Math.round((flight.delaySec + flight.durationSec) * 1000) + 60;
+        const timerId = window.setTimeout(() => {
+          flightTimersRef.current.delete(flight.id);
+          setFlyingCards((prev) => prev.filter((item) => item.id !== flight.id));
+        }, totalMs);
+        flightTimersRef.current.set(flight.id, timerId);
+      }
+    }
+  }, [gameState.lastAction, shouldReduceMotion, viewerSeatIndex]);
+
   const handleCardClick = (card: UnoCard) => {
     if (!isViewerTurn || !playableIds.has(card.id)) return;
     if (card.color === 'wild') {
@@ -177,7 +433,10 @@ export function UnoBoard({
   };
 
   return (
-    <div className="relative w-full h-full flex flex-col justify-between gap-2 max-w-4xl mx-auto px-2 sm:px-4 py-1.5 select-none">
+    <div
+      ref={boardRef}
+      className="relative w-full h-full flex flex-col justify-between gap-2 max-w-4xl mx-auto px-2 sm:px-4 py-1.5 select-none"
+    >
       {/* Top Opponent Seat(s) — On mobile 4P, place all 3 opponents across top so center cards have full width */}
       <div className="flex flex-col items-center gap-1 shrink-0">
         {playerCount === 4 && leftOpponent && topOpponent && rightOpponent ? (
@@ -191,6 +450,10 @@ export function UnoBoard({
                   isCurrentTurn={
                     gameState.winnerIndex === null &&
                     gameState.currentTurnIndex === opp.index
+                  }
+                  isRecentActor={recentActor?.seatIndex === opp.index}
+                  recentBadgeText={
+                    recentActor?.seatIndex === opp.index ? recentActor.label : null
                   }
                   isVulnerable={gameState.vulnerableUnoSeatIndex === opp.index}
                   onCatch={
@@ -208,6 +471,10 @@ export function UnoBoard({
                   gameState.winnerIndex === null &&
                   gameState.currentTurnIndex === topOpponent.index
                 }
+                isRecentActor={recentActor?.seatIndex === topOpponent.index}
+                recentBadgeText={
+                  recentActor?.seatIndex === topOpponent.index ? recentActor.label : null
+                }
                 isVulnerable={gameState.vulnerableUnoSeatIndex === topOpponent.index}
                 onCatch={
                   gameState.vulnerableUnoSeatIndex === topOpponent.index
@@ -224,6 +491,10 @@ export function UnoBoard({
               isCurrentTurn={
                 gameState.winnerIndex === null &&
                 gameState.currentTurnIndex === topOpponent.index
+              }
+              isRecentActor={recentActor?.seatIndex === topOpponent.index}
+              recentBadgeText={
+                recentActor?.seatIndex === topOpponent.index ? recentActor.label : null
               }
               isVulnerable={gameState.vulnerableUnoSeatIndex === topOpponent.index}
               onCatch={
@@ -247,6 +518,10 @@ export function UnoBoard({
               isCurrentTurn={
                 gameState.winnerIndex === null &&
                 gameState.currentTurnIndex === leftOpponent.index
+              }
+              isRecentActor={recentActor?.seatIndex === leftOpponent.index}
+              recentBadgeText={
+                recentActor?.seatIndex === leftOpponent.index ? recentActor.label : null
               }
               isVulnerable={gameState.vulnerableUnoSeatIndex === leftOpponent.index}
               onCatch={
@@ -288,13 +563,15 @@ export function UnoBoard({
           {/* Draw Pile + Discard Pile */}
           <div className="flex items-center justify-center gap-5 sm:gap-8">
             <div className="flex flex-col items-center gap-1">
-              <UnoCardBack
-                size="md"
-                countBadge={gameState.drawPile.length}
-                interactive={canDrawFromPile}
-                pulse={canDrawFromPile && playableIds.size === 0}
-                onClick={canDrawFromPile ? onDrawCard : undefined}
-              />
+              <div ref={drawSlotRef} className="inline-flex">
+                <UnoCardBack
+                  size="md"
+                  countBadge={gameState.drawPile.length}
+                  interactive={canDrawFromPile}
+                  pulse={canDrawFromPile && playableIds.size === 0}
+                  onClick={canDrawFromPile ? onDrawCard : undefined}
+                />
+              </div>
               <span className="text-[10px] font-semibold text-white/90 drop-shadow-xs">
                 {canDrawFromPile
                   ? playableIds.size === 0
@@ -304,12 +581,13 @@ export function UnoBoard({
               </span>
             </div>
 
-            {topDiscard && (
+            {visibleDiscardCard && (
               <div className="flex flex-col items-center gap-1">
                 <div
+                  ref={discardSlotRef}
                   className={`p-1 rounded-2xl ring-3 ${colorMeta.ringClass} transition-all bg-white/10`}
                 >
-                  <UnoCardView card={topDiscard} size="md" />
+                  <UnoCardView card={visibleDiscardCard} size="md" />
                 </div>
                 <span className="text-[10px] font-semibold text-white/90 drop-shadow-xs">
                   Discard
@@ -375,6 +653,10 @@ export function UnoBoard({
                 gameState.winnerIndex === null &&
                 gameState.currentTurnIndex === rightOpponent.index
               }
+              isRecentActor={recentActor?.seatIndex === rightOpponent.index}
+              recentBadgeText={
+                recentActor?.seatIndex === rightOpponent.index ? recentActor.label : null
+              }
               isVulnerable={gameState.vulnerableUnoSeatIndex === rightOpponent.index}
               onCatch={
                 gameState.vulnerableUnoSeatIndex === rightOpponent.index
@@ -389,7 +671,14 @@ export function UnoBoard({
       </div>
 
       {/* Viewer Playable Hand Dock */}
-      <div className="shrink-0 rounded-2xl bg-white/92 dark:bg-[#122238]/90 border border-slate-200/90 dark:border-white/15 backdrop-blur-md px-3 py-2.5 shadow-lg">
+      <div
+        ref={viewerDockRef}
+        className={`shrink-0 rounded-2xl bg-white/92 dark:bg-[#122238]/90 border backdrop-blur-md px-3 py-2.5 shadow-lg transition-all duration-200 ${
+          recentActor?.seatIndex === viewerSeatIndex
+            ? 'border-cyan-400 ring-2 ring-cyan-400/50'
+            : 'border-slate-200/90 dark:border-white/15'
+        }`}
+      >
         <div className="flex items-center justify-between gap-2 mb-1">
           <div className="flex items-center gap-2 min-w-0">
             <span className="text-xs font-bold text-slate-900 dark:text-white truncate">
@@ -484,6 +773,70 @@ export function UnoBoard({
               Cancel
             </button>
           </div>
+        </div>
+      )}
+
+      {/* Animated Flying Card Layer (Shows exactly who played or drew each card) */}
+      {flyingCards.length > 0 && (
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 z-30 overflow-visible"
+        >
+          {flyingCards.map((flight) => {
+            const seatDot = SEAT_DOT_COLORS[flight.actorSeatIndex % SEAT_DOT_COLORS.length];
+            return (
+              <motion.div
+                key={flight.id}
+                initial={{
+                  x: flight.fromX,
+                  y: flight.fromY,
+                  scale: flight.fromScale,
+                  rotate: flight.fromRotate,
+                  opacity: 0.92,
+                }}
+                animate={{
+                  x: flight.toX,
+                  y: flight.toY,
+                  scale: flight.toScale,
+                  rotate: 0,
+                  opacity: 1,
+                }}
+                transition={{
+                  delay: flight.delaySec,
+                  duration: flight.durationSec,
+                  ease: [0.22, 1, 0.36, 1],
+                }}
+                onAnimationComplete={() => {
+                  const timerId = flightTimersRef.current.get(flight.id);
+                  if (timerId !== undefined) {
+                    window.clearTimeout(timerId);
+                    flightTimersRef.current.delete(flight.id);
+                  }
+                  setFlyingCards((prev) => prev.filter((item) => item.id !== flight.id));
+                }}
+                className="absolute top-0 left-0 w-0 h-0 will-change-transform"
+              >
+                <div className="absolute top-0 left-0 -translate-x-1/2 -translate-y-1/2 flex flex-col items-center">
+                  <div className="relative rounded-[14px] shadow-[0_16px_32px_rgba(15,23,42,0.42)]">
+                    {flight.card ? (
+                      <UnoCardView card={flight.card} size="md" />
+                    ) : (
+                      <UnoCardBack size="md" />
+                    )}
+                    {flight.badgeText && (
+                      <span className="absolute -top-2 -right-2 px-1.5 py-0.5 rounded-full bg-rose-600 text-white border-2 border-white text-[10px] font-black shadow-md tabular-nums">
+                        {flight.badgeText}
+                      </span>
+                    )}
+                  </div>
+                  <span className="mt-1 inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-slate-900/90 text-white border border-white/25 text-[10px] font-extrabold whitespace-nowrap shadow-md">
+                    <span className={`w-1.5 h-1.5 rounded-full ${seatDot}`} />
+                    <span>{flight.actorName}</span>
+                  </span>
+                </div>
+              </motion.div>
+            );
+          })}
         </div>
       )}
     </div>

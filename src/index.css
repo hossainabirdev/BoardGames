@@ -31,6 +31,17 @@
     touch-action: manipulation;
   }
 
+  html, body, #root {
+    -webkit-user-select: none;
+    user-select: none;
+    -webkit-touch-callout: none;
+  }
+
+  input, textarea, [contenteditable="true"] {
+    -webkit-user-select: text;
+    user-select: text;
+  }
+
   .dark body {
     background-color: #050814;
     background-image:

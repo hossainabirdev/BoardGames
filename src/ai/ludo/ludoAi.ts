@@ -203,7 +203,7 @@ export function chooseLudoMove(
   }
 
   if (difficulty === 'easy') {
-    if (rng() < 0.4) {
+    if (rng() < 0.6) {
       return legal[Math.floor(rng() * legal.length)];
     }
     let bestPiece = legal[0];
@@ -233,7 +233,11 @@ export function chooseLudoMove(
   let bestPiece = legal[0];
   let bestScore = -Infinity;
   for (const pieceIdx of legal) {
-    const score = evaluator(state, pieceIdx);
+    const baseScore = evaluator(state, pieceIdx);
+    const score =
+      difficulty === 'medium' && baseScore < 90_000
+        ? baseScore + (rng() - 0.5) * 14
+        : baseScore;
     if (score > bestScore) {
       bestScore = score;
       bestPiece = pieceIdx;

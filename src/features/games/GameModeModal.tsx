@@ -1133,7 +1133,7 @@ export function GameModeModal({
                                 : 'text-amber-500'
                             }
                           />
-                          {availability ? availability.statusText : 'Connecting live server...'}
+                          {availability ? availability.statusText : 'Connecting live...'}
                         </span>
                         <span className="font-bold text-emerald-600 dark:text-emerald-400 shrink-0">
                           {COIN_ECONOMY.ONLINE_MATCH_ENTRY_FEE} → +{COIN_ECONOMY.ONLINE_MATCH_WIN_PAYOUT}

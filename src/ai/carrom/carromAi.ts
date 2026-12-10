@@ -348,14 +348,14 @@ export function chooseCarromShot(
   }
 
   if (difficulty === 'easy') {
-    const poolSize = Math.min(4, candidates.length);
+    const poolSize = Math.min(6, candidates.length);
     for (let attempt = 0; attempt < 3; attempt++) {
       const chosen = candidates[Math.floor(rng() * poolSize)];
       const shot: CarromShotParams = {
         strikerX: chosen.shot.strikerX,
         strikerY: chosen.shot.strikerY,
-        angleRad: chosen.shot.angleRad + (rng() - 0.5) * 0.14,
-        power: clampPower(chosen.shot.power + (rng() - 0.5) * 0.18),
+        angleRad: chosen.shot.angleRad + (rng() - 0.5) * 0.18,
+        power: clampPower(chosen.shot.power + (rng() - 0.5) * 0.22),
       };
       const checkSim = simulateCarromShot(state.coins, shot, false);
       const isFoul = checkSim.pocketedThisShot.some((p) => p.kind === 'striker');
@@ -399,16 +399,16 @@ export function chooseCarromShot(
   if (difficulty === 'medium') {
     return {
       ...bestShot,
-      angleRad: bestShot.angleRad + (rng() - 0.5) * 0.06,
-      power: clampPower(bestShot.power + (rng() - 0.5) * 0.1),
+      angleRad: bestShot.angleRad + (rng() - 0.5) * 0.09,
+      power: clampPower(bestShot.power + (rng() - 0.5) * 0.12),
     };
   }
 
   if (difficulty === 'hard') {
     return {
       ...bestShot,
-      angleRad: bestShot.angleRad + (rng() - 0.5) * 0.02,
-      power: clampPower(bestShot.power + (rng() - 0.5) * 0.04),
+      angleRad: bestShot.angleRad + (rng() - 0.5) * 0.03,
+      power: clampPower(bestShot.power + (rng() - 0.5) * 0.05),
     };
   }
 

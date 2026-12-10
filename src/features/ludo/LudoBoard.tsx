@@ -1,9 +1,14 @@
 import { useId } from 'react';
 import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Crown, Star } from 'lucide-react';
 import {
+  applyLudoMove,
+  getGoalProgress,
   getHexBoardSvgPoint,
+  getHomeColumnStart,
+  getOuterTrackIndex,
   getPieceBoardCoord,
   isHexLudoFormat,
+  isSafeOuterTrackIndex,
   LUDO_HEX_COLORS,
   LUDO_HEX_OUTER_TRACK,
   LUDO_HEX_STAR_TRACK_INDICES,
@@ -13,6 +18,7 @@ import {
   LUDO_STAR_TRACK_INDICES,
   type LudoColor,
   type LudoGameState,
+  type LudoMoveOutcome,
 } from '../../engines/ludo/ludoEngine';
 
 interface LudoBoardProps {
@@ -141,12 +147,133 @@ const STATIC_LUDO_GRID_CELLS = Array.from({ length: 15 * 15 }, (_, idx) => {
   return hidden ? null : getStaticCellMeta(row, col);
 });
 
+interface LudoMoveHint {
+  pieceIndex: 0 | 1 | 2 | 3;
+  label: string;
+  tone: 'rose' | 'emerald' | 'amber' | 'sky';
+  outcome: LudoMoveOutcome;
+}
+
+function getLudoLegalMoveHints(state: LudoGameState): LudoMoveHint[] {
+  if (state.phase !== 'awaiting_move' || state.diceValue === null) return [];
+  const player = state.players[state.currentTurnIndex];
+  if (!player) return [];
+  const homeStart = getHomeColumnStart(state.format);
+
+  return state.legalPieceIndices.map((pieceIndex) => {
+    const { outcome } = applyLudoMove(state, pieceIndex);
+    const landedTrack = getOuterTrackIndex(
+      player.color,
+      outcome.toProgress,
+      state.format,
+    );
+    const isSafe =
+      outcome.toProgress >= homeStart ||
+      (landedTrack !== null && isSafeOuterTrackIndex(state.format, landedTrack));
+
+    if (outcome.capturedPieces.length > 0) {
+      return {
+        pieceIndex,
+        label: 'Capture!',
+        tone: 'rose',
+        outcome,
+      };
+    }
+    if (outcome.reachedGoal) {
+      return {
+        pieceIndex,
+        label: 'Home!',
+        tone: 'emerald',
+        outcome,
+      };
+    }
+    if (outcome.enteredFromBase) {
+      return {
+        pieceIndex,
+        label: 'Enter',
+        tone: 'sky',
+        outcome,
+      };
+    }
+    if (isSafe) {
+      return {
+        pieceIndex,
+        label: 'Safe ★',
+        tone: 'amber',
+        outcome,
+      };
+    }
+    return {
+      pieceIndex,
+      label: `+${state.diceValue}`,
+      tone: 'sky',
+      outcome,
+    };
+  });
+}
+
+export function LudoQuickMoveBar({
+  state,
+  isHumanTurn,
+  onSelectPiece,
+}: LudoBoardProps) {
+  if (
+    !isHumanTurn ||
+    state.phase !== 'awaiting_move' ||
+    state.legalPieceIndices.length <= 1
+  ) {
+    return null;
+  }
+
+  const activePlayer = state.players[state.currentTurnIndex];
+  const style = COLOR_STYLES[activePlayer.color];
+  const hints = getLudoLegalMoveHints(state);
+
+  return (
+    <div className="shrink-0 w-full max-w-2xl mx-auto px-2 sm:px-3">
+      <div className="rounded-xl bg-white/95 dark:bg-[#0d1629]/95 border border-amber-400/50 dark:border-cyan-400/35 px-2.5 py-1.5 shadow-sm flex items-center justify-center flex-wrap gap-1.5">
+        <span className="text-[11px] font-bold text-slate-600 dark:text-slate-300 mr-0.5 whitespace-nowrap">
+          Pick Pawn:
+        </span>
+        {hints.map((hint) => {
+          const toneClass =
+            hint.tone === 'rose'
+              ? 'bg-rose-500/15 text-rose-700 dark:text-rose-300 border-rose-400/50'
+              : hint.tone === 'emerald'
+                ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-400/50'
+                : hint.tone === 'amber'
+                  ? 'bg-amber-500/15 text-amber-800 dark:text-amber-300 border-amber-400/50'
+                  : 'bg-sky-500/12 text-sky-700 dark:text-cyan-300 border-sky-400/40';
+
+          return (
+            <button
+              key={hint.pieceIndex}
+              type="button"
+              onClick={() => onSelectPiece(hint.pieceIndex)}
+              className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border text-[11px] font-extrabold transition-transform active:scale-95 hover:scale-[1.03] cursor-pointer ${toneClass}`}
+            >
+              <span
+                className="w-2.5 h-2.5 rounded-full border border-slate-900/30 shrink-0"
+                style={{ backgroundColor: style.hexFill }}
+              />
+              <span>#{hint.pieceIndex + 1}</span>
+              <span className="opacity-85 font-bold">{hint.label}</span>
+            </button>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
 function Ludo3DPawnSvg({
   color,
   isMovable,
+  badgeNumber,
 }: {
   color: LudoColor;
   isMovable: boolean;
+  badgeNumber?: number;
 }) {
   const uid = useId().replace(/:/g, '');
   const s = COLOR_STYLES[color];
@@ -154,7 +281,9 @@ function Ludo3DPawnSvg({
   return (
     <svg
       viewBox="0 0 40 50"
-      className="w-full h-full overflow-visible drop-shadow-[0_3px_3px_rgba(15,23,42,0.45)]"
+      className={`w-full h-full overflow-visible drop-shadow-[0_3px_3px_rgba(15,23,42,0.45)] ${
+        isMovable ? 'animate-bounce' : ''
+      }`}
       aria-hidden="true"
     >
       <defs>
@@ -175,20 +304,20 @@ function Ludo3DPawnSvg({
           <ellipse
             cx="20"
             cy="43"
-            rx="17.5"
-            ry="6.8"
-            fill="rgba(250,204,21,0.22)"
-            stroke="rgba(253,224,71,0.65)"
-            strokeWidth="1.5"
+            rx="19"
+            ry="7.6"
+            fill="rgba(255,255,255,0.65)"
+            stroke="#0f172a"
+            strokeWidth="2"
             className="animate-pulse"
           />
           <ellipse
             cx="20"
             cy="43"
-            rx="15.2"
-            ry="5.6"
-            fill="rgba(250,204,21,0.38)"
-            stroke="#fde047"
+            rx="15.8"
+            ry="6"
+            fill="rgba(250,204,21,0.55)"
+            stroke="#facc15"
             strokeWidth="2.4"
           />
         </>
@@ -267,6 +396,23 @@ function Ludo3DPawnSvg({
         strokeWidth="1.1"
       />
       <circle cx="17.4" cy="8.5" r="2.1" fill="rgba(255,255,255,0.72)" />
+
+      {badgeNumber !== undefined && (
+        <g transform="translate(31, 4)">
+          <circle cx="0" cy="0" r="8.2" fill="#0f172a" stroke="#ffffff" strokeWidth="1.8" />
+          <text
+            x="0"
+            y="3.4"
+            textAnchor="middle"
+            fill="#fde047"
+            fontSize="10.5"
+            fontWeight="900"
+            fontFamily="system-ui, sans-serif"
+          >
+            {badgeNumber}
+          </text>
+        </g>
+      )}
     </svg>
   );
 }
@@ -500,6 +646,41 @@ function LudoHexBoard({
 
           {/* Glossy 3D Pawns Layer */}
           <div className="absolute inset-0 pointer-events-none">
+            {isHumanTurn &&
+              state.phase === 'awaiting_move' &&
+              state.legalPieceIndices.length > 1 &&
+              getLudoLegalMoveHints(state).map((hint) => {
+                const destPt = getHexBoardSvgPoint(
+                  activePlayer.color,
+                  hint.pieceIndex,
+                  hint.outcome.toProgress,
+                );
+                const topPct = (destPt.y / 680) * 100;
+                const leftPct = (destPt.x / 680) * 100;
+                const ringStyle =
+                  hint.tone === 'rose'
+                    ? 'border-rose-500 bg-rose-500/25 text-rose-950'
+                    : hint.tone === 'emerald'
+                      ? 'border-emerald-500 bg-emerald-500/25 text-emerald-950'
+                      : 'border-amber-500 bg-amber-400/25 text-slate-950';
+                return (
+                  <button
+                    key={`hex-target-${hint.pieceIndex}`}
+                    type="button"
+                    onClick={() => onSelectPiece(hint.pieceIndex)}
+                    aria-label={`Move pawn ${hint.pieceIndex + 1} (${hint.label})`}
+                    style={{
+                      top: `${topPct}%`,
+                      left: `${leftPct}%`,
+                      transform: 'translate(-50%, -50%)',
+                    }}
+                    className={`pointer-events-auto absolute z-20 w-[4.4%] h-[4.4%] min-w-[14px] min-h-[14px] rounded-full border-2 shadow-sm flex items-center justify-center text-[8px] font-black cursor-pointer animate-pulse ${ringStyle}`}
+                  >
+                    {hint.pieceIndex + 1}
+                  </button>
+                );
+              })}
+
             {positionedPieces.map(({ player, piece, pt, key }) => {
               const stack = groupedByKey.get(key) ?? [];
               const stackIndex = stack.findIndex(
@@ -509,19 +690,24 @@ function LudoHexBoard({
               );
               const stackCount = stack.length;
 
-              let offsetX = 0;
-              let offsetY = 0;
-              if (stackCount > 1) {
-                const angle = (stackIndex / stackCount) * Math.PI * 2;
-                offsetX = Math.cos(angle) * 1.1;
-                offsetY = Math.sin(angle) * 1.1;
-              }
-
+              const isMultiChoice =
+                isHumanTurn &&
+                state.phase === 'awaiting_move' &&
+                state.legalPieceIndices.length > 1;
               const isMovable =
                 isHumanTurn &&
                 state.phase === 'awaiting_move' &&
                 player.seatIndex === activePlayer.seatIndex &&
                 state.legalPieceIndices.includes(piece.index);
+
+              let offsetX = 0;
+              let offsetY = 0;
+              if (stackCount > 1) {
+                const angle = (stackIndex / stackCount) * Math.PI * 2;
+                const spread = isMovable && isMultiChoice ? 1.75 : 1.1;
+                offsetX = Math.cos(angle) * spread;
+                offsetY = Math.sin(angle) * spread;
+              }
 
               const topPct = (pt.y / 680) * 100 + offsetY;
               const leftPct = (pt.x / 680) * 100 + offsetX;
@@ -536,18 +722,24 @@ function LudoHexBoard({
                   style={{
                     top: `${topPct}%`,
                     left: `${leftPct}%`,
-                    transform: `translate(-50%, ${isMovable ? '-66%' : '-58%'}) scale(${
-                      isMovable ? 1.16 : stackCount > 1 ? 0.8 : 1.02
+                    transform: `translate(-50%, ${isMovable ? '-68%' : '-58%'}) scale(${
+                      isMovable ? 1.18 : stackCount > 1 ? 0.8 : 1.02
                     })`,
                     zIndex: isMovable ? 35 : 12 + Math.round(pt.y / 40),
                   }}
-                  className={`absolute pointer-events-auto w-[6.2%] h-[7.8%] min-w-[19px] min-h-[24px] transition-[top,left,transform] duration-200 flex items-center justify-center ${
+                  className={`absolute pointer-events-auto w-[6.2%] h-[7.8%] min-w-[19px] min-h-[24px] transition-[top,left,transform,opacity] duration-200 flex items-center justify-center ${
                     isMovable
-                      ? 'cursor-pointer drop-shadow-[0_0_10px_rgba(250,204,21,0.9)]'
-                      : 'cursor-default'
+                      ? 'cursor-pointer drop-shadow-[0_0_12px_rgba(250,204,21,0.95)]'
+                      : isMultiChoice && player.seatIndex === activePlayer.seatIndex
+                        ? 'opacity-65 cursor-default'
+                        : 'cursor-default'
                   }`}
                 >
-                  <Ludo3DPawnSvg color={player.color} isMovable={isMovable} />
+                  <Ludo3DPawnSvg
+                    color={player.color}
+                    isMovable={isMovable}
+                    badgeNumber={isMovable && isMultiChoice ? piece.index + 1 : undefined}
+                  />
                 </button>
               );
             })}
@@ -690,6 +882,41 @@ export function LudoBoard({
 
           {/* Glossy 3D Sculpted Pawns Layer */}
           <div className="absolute inset-0 pointer-events-none">
+            {isHumanTurn &&
+              state.phase === 'awaiting_move' &&
+              state.legalPieceIndices.length > 1 &&
+              getLudoLegalMoveHints(state).map((hint) => {
+                const destCoord = getPieceBoardCoord(
+                  activePlayer.color,
+                  hint.pieceIndex,
+                  hint.outcome.toProgress,
+                );
+                const topPct = ((destCoord.row + 0.5) / 15) * 100;
+                const leftPct = ((destCoord.col + 0.5) / 15) * 100;
+                const ringStyle =
+                  hint.tone === 'rose'
+                    ? 'border-rose-500 bg-rose-500/25 text-rose-950'
+                    : hint.tone === 'emerald'
+                      ? 'border-emerald-500 bg-emerald-500/25 text-emerald-950'
+                      : 'border-amber-500 bg-amber-400/25 text-slate-950';
+                return (
+                  <button
+                    key={`target-${hint.pieceIndex}`}
+                    type="button"
+                    onClick={() => onSelectPiece(hint.pieceIndex)}
+                    aria-label={`Move pawn ${hint.pieceIndex + 1} (${hint.label})`}
+                    style={{
+                      top: `${topPct}%`,
+                      left: `${leftPct}%`,
+                      transform: 'translate(-50%, -50%)',
+                    }}
+                    className={`pointer-events-auto absolute z-20 w-[4.8%] h-[4.8%] min-w-[16px] min-h-[16px] rounded-full border-2 shadow-sm flex items-center justify-center text-[9px] font-black cursor-pointer animate-pulse ${ringStyle}`}
+                  >
+                    {hint.pieceIndex + 1}
+                  </button>
+                );
+              })}
+
             {positionedPieces.map(({ player, piece, coord, key }) => {
               const stack = groupedByKey.get(key) ?? [];
               const stackIndex = stack.findIndex(
@@ -699,19 +926,24 @@ export function LudoBoard({
               );
               const stackCount = stack.length;
 
-              let offsetX = 0;
-              let offsetY = 0;
-              if (stackCount > 1) {
-                const angle = (stackIndex / stackCount) * Math.PI * 2;
-                offsetX = Math.cos(angle) * 1.15;
-                offsetY = Math.sin(angle) * 1.15;
-              }
-
+              const isMultiChoice =
+                isHumanTurn &&
+                state.phase === 'awaiting_move' &&
+                state.legalPieceIndices.length > 1;
               const isMovable =
                 isHumanTurn &&
                 state.phase === 'awaiting_move' &&
                 player.seatIndex === activePlayer.seatIndex &&
                 state.legalPieceIndices.includes(piece.index);
+
+              let offsetX = 0;
+              let offsetY = 0;
+              if (stackCount > 1) {
+                const angle = (stackIndex / stackCount) * Math.PI * 2;
+                const spread = isMovable && isMultiChoice ? 1.85 : 1.15;
+                offsetX = Math.cos(angle) * spread;
+                offsetY = Math.sin(angle) * spread;
+              }
 
               const topPct = ((coord.row + 0.5) / 15) * 100 + offsetY;
               const leftPct = ((coord.col + 0.5) / 15) * 100 + offsetX;
@@ -726,18 +958,24 @@ export function LudoBoard({
                   style={{
                     top: `${topPct}%`,
                     left: `${leftPct}%`,
-                    transform: `translate(-50%, ${isMovable ? '-66%' : '-58%'}) scale(${
-                      isMovable ? 1.16 : stackCount > 1 ? 0.8 : 1.04
+                    transform: `translate(-50%, ${isMovable ? '-68%' : '-58%'}) scale(${
+                      isMovable ? 1.18 : stackCount > 1 ? 0.8 : 1.04
                     })`,
                     zIndex: isMovable ? 35 : 12 + Math.round(coord.row),
                   }}
-                  className={`absolute pointer-events-auto w-[7.2%] h-[8.8%] min-w-[22px] min-h-[26px] transition-[top,left,transform] duration-200 flex items-center justify-center ${
+                  className={`absolute pointer-events-auto w-[7.2%] h-[8.8%] min-w-[22px] min-h-[26px] transition-[top,left,transform,opacity] duration-200 flex items-center justify-center ${
                     isMovable
-                      ? 'cursor-pointer drop-shadow-[0_0_10px_rgba(250,204,21,0.9)]'
-                      : 'cursor-default'
+                      ? 'cursor-pointer drop-shadow-[0_0_12px_rgba(250,204,21,0.95)]'
+                      : isMultiChoice && player.seatIndex === activePlayer.seatIndex
+                        ? 'opacity-65 cursor-default'
+                        : 'cursor-default'
                   }`}
                 >
-                  <Ludo3DPawnSvg color={player.color} isMovable={isMovable} />
+                  <Ludo3DPawnSvg
+                    color={player.color}
+                    isMovable={isMovable}
+                    badgeNumber={isMovable && isMultiChoice ? piece.index + 1 : undefined}
+                  />
                 </button>
               );
             })}
