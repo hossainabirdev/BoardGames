@@ -6,18 +6,104 @@ import './index.css';
 
 if (typeof window !== 'undefined' && 'serviceWorker' in navigator) {
   if (import.meta.env.PROD) {
+    let updateDispatched = false;
+    const triggerUpdateOnce = (applyUpdate: () => void) => {
+      if (updateDispatched) return;
+      updateDispatched = true;
+      window.dispatchEvent(
+        new CustomEvent('boardgames_update_available', {
+          detail: applyUpdate,
+        }),
+      );
+    };
+
+    const getBundleScriptSrc = (htmlText?: string): string | null => {
+      if (typeof htmlText === 'string') {
+        const match = htmlText.match(/<script[^>]+type=["']module["'][^>]+src=["']([^"']*\/assets\/[^"']+)["']/i)
+          ?? htmlText.match(/src=["']([^"']*\/assets\/index[^"']+\.js)["']/i);
+        return match ? match[1] : null;
+      }
+      const el = document.querySelector<HTMLScriptElement>('script[type="module"][src*="/assets/"]');
+      return el?.getAttribute('src') ?? null;
+    };
+
+    const initialBundleSrc = getBundleScriptSrc();
+
     void import('virtual:pwa-register').then(({ registerSW }) => {
+      let lastCheckAt = 0;
       const updateSW = registerSW({
         immediate: true,
         onOfflineReady() {
           // Service worker cached app shell for offline mobile play
         },
         onNeedRefresh() {
-          window.dispatchEvent(
-            new CustomEvent('boardgames_update_available', {
-              detail: () => updateSW(true),
-            })
-          );
+          triggerUpdateOnce(() => {
+            void updateSW(true);
+          });
+        },
+        onRegisteredSW(_swUrl, registration) {
+          if (!registration) return;
+
+          if (registration.waiting) {
+            triggerUpdateOnce(() => {
+              void updateSW(true);
+            });
+            return;
+          }
+
+          const checkForUpdates = async () => {
+            if (updateDispatched || !navigator.onLine) return;
+            const now = Date.now();
+            if (now - lastCheckAt < 45_000) return;
+            lastCheckAt = now;
+
+            try {
+              await registration.update();
+              if (registration.waiting) {
+                triggerUpdateOnce(() => {
+                  void updateSW(true);
+                });
+                return;
+              }
+            } catch {
+              // Ignore transient network errors during SW check
+            }
+
+            if (initialBundleSrc && !updateDispatched) {
+              try {
+                const res = await fetch(`/index.html?v=${now}`, {
+                  cache: 'no-store',
+                  headers: { 'Cache-Control': 'no-cache' },
+                });
+                if (!res.ok) return;
+                const html = await res.text();
+                const latestSrc = getBundleScriptSrc(html);
+                if (latestSrc && latestSrc !== initialBundleSrc) {
+                  triggerUpdateOnce(() => {
+                    if (registration.waiting) {
+                      void updateSW(true);
+                    } else {
+                      window.location.reload();
+                    }
+                  });
+                }
+              } catch {
+                // Ignore offline or blocked fetch errors
+              }
+            }
+          };
+
+          window.addEventListener('focus', () => {
+            void checkForUpdates();
+          });
+          document.addEventListener('visibilitychange', () => {
+            if (document.visibilityState === 'visible') {
+              void checkForUpdates();
+            }
+          });
+          window.setInterval(() => {
+            void checkForUpdates();
+          }, 3 * 60_000);
         },
       });
     });

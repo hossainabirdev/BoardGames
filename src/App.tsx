@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { RefreshCw, X } from 'lucide-react';
 import { AnimatePresence, MotionConfig } from 'motion/react';
 import { Button } from './design-system/components/Button';
 import { ErrorState, LoadingState } from './design-system/components/StateViews';
@@ -46,6 +47,7 @@ import {
   getOfflineSyncStatus,
   type SyncStatusSummary,
 } from './offline/sync/syncEngine';
+import { GuestInstallBanner } from './pwa/GuestInstallBanner';
 import { OfflineIndicator } from './pwa/OfflineIndicator';
 import { soundService } from './services/audio/soundService';
 import { socialAuthProvider } from './services/auth/socialAuthProvider';
@@ -150,14 +152,19 @@ export default function App() {
     lastCheckedAt: Date.now(),
   });
   const [updateTrigger, setUpdateTrigger] = useState<(() => void) | null>(null);
+  const [updateDismissed, setUpdateDismissed] = useState(false);
+  const [updatingApp, setUpdatingApp] = useState(false);
+  const updateShownOnceRef = useRef(false);
   const [rejoinCandidate, setRejoinCandidate] = useState<RejoinCandidate | null>(null);
   const [rejoinBusyAction, setRejoinBusyAction] = useState<'rejoin' | 'resign' | null>(null);
   const [rejoinError, setRejoinError] = useState<string | null>(null);
 
   useEffect(() => {
     const handleUpdateAvailable = (e: Event) => {
+      if (updateShownOnceRef.current) return;
       const customEvent = e as CustomEvent<() => void>;
       if (customEvent.detail) {
+        updateShownOnceRef.current = true;
         setUpdateTrigger(() => customEvent.detail);
       }
     };
@@ -1030,20 +1037,63 @@ export default function App() {
   };
 
   const renderUpdateBanner = () => {
-    if (!updateTrigger) return null;
+    if (!updateTrigger || updateDismissed) return null;
     return (
-      <div className="fixed bottom-4 left-1/2 -translate-x-1/2 z-[100] flex items-center gap-3 px-4 py-3 rounded-2xl bg-slate-900/95 dark:bg-cyan-950/95 border border-cyan-400/40 text-white shadow-2xl backdrop-blur-md">
-        <span className="text-xs font-medium">New version available!</span>
-        <Button
-          size="sm"
-          variant="primary"
-          onClick={() => {
-            soundService.playClick();
-            updateTrigger();
-          }}
-        >
-          Update
-        </Button>
+      <div
+        role="status"
+        aria-live="polite"
+        className="fixed bottom-20 lg:bottom-6 left-1/2 -translate-x-1/2 z-[120] w-[calc(100%-1.5rem)] max-w-md rounded-2xl bg-slate-900/95 dark:bg-[#0d192e]/95 border border-cyan-400/45 text-white p-3.5 shadow-2xl backdrop-blur-md"
+      >
+        <div className="flex items-start gap-3">
+          <div className="w-9 h-9 rounded-xl bg-cyan-500/20 border border-cyan-400/35 flex items-center justify-center text-cyan-300 shrink-0 mt-0.5">
+            <RefreshCw size={17} className={updatingApp ? 'animate-spin' : ''} />
+          </div>
+          <div className="min-w-0 flex-1">
+            <div className="flex items-center justify-between gap-2">
+              <p className="text-sm font-bold text-white leading-tight">App Update Available</p>
+              <button
+                type="button"
+                aria-label="Close update notification"
+                onClick={() => {
+                  soundService.playClick();
+                  setUpdateDismissed(true);
+                }}
+                className="p-1 rounded-lg text-slate-400 hover:text-white hover:bg-white/10 transition-colors cursor-pointer"
+              >
+                <X size={14} />
+              </button>
+            </div>
+            <p className="mt-0.5 text-xs text-slate-300 leading-snug">
+              A new update is ready. Reload once to get the latest fixes and improvements.
+            </p>
+            <div className="mt-2.5 flex items-center gap-2">
+              <Button
+                size="sm"
+                variant="primary"
+                disabled={updatingApp}
+                onClick={() => {
+                  soundService.playClick();
+                  setUpdatingApp(true);
+                  updateTrigger();
+                }}
+              >
+                {updatingApp ? 'Updating...' : 'Update Now'}
+              </Button>
+              <Button
+                size="sm"
+                variant="ghost"
+                className="text-slate-300 hover:text-white hover:bg-white/10"
+                disabled={updatingApp}
+                onClick={() => {
+                  soundService.playClick();
+                  setUpdateDismissed(true);
+                }}
+              >
+                Later
+              </Button>
+            </div>
+          </div>
+        </div>
       </div>
     );
   };
@@ -1277,6 +1327,8 @@ export default function App() {
         onNotificationClick={handleNotificationClick}
         onMarkAllNotificationsRead={handleMarkAllNotificationsRead}
       >
+        <GuestInstallBanner isGuest={profile.accountType === 'local_guest'} />
+
         {postSignupCustomizePending &&
           profile.accountType === 'cloud_authenticated' &&
           !profile.onboardingCompleted &&

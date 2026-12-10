@@ -493,7 +493,7 @@ export function AppShell({
           </button>
 
           <div className="flex items-center gap-1 shrink-0">
-            <PWAInstallButton compact />
+            <PWAInstallButton compact iconOnlyOnXs />
             {onToggleTheme && (
               <button
                 type="button"
