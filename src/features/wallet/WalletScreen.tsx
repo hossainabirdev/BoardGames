@@ -710,109 +710,121 @@ export function WalletScreen({ profile, wallet: externalWallet, onOpenAuth }: Wa
       </section>
 
       {/* 2b. Daily Missions & Win Streak Bonus (+5 Coins Each) */}
-      <section className="space-y-3">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div>
-            <h2 className="text-base sm:text-lg font-bold text-slate-900 dark:text-slate-100">
-              Daily Missions &amp; Win Streak Bonus
+      <section className="space-y-2">
+        <div className="flex items-center justify-between gap-2">
+          <div className="min-w-0">
+            <h2 className="text-sm sm:text-base font-bold text-slate-900 dark:text-slate-100 leading-tight">
+              Daily Missions &amp; Streak Bonus
             </h2>
-            <p className="text-xs text-slate-600 dark:text-slate-400">
-              Complete today&apos;s missions or build a 3-win streak to claim +{COIN_ECONOMY.DAILY_QUEST_REWARD} coins each · Resets daily (UTC).
+            <p className="text-[11px] text-slate-600 dark:text-slate-400 truncate">
+              +{COIN_ECONOMY.DAILY_QUEST_REWARD} coins each · Resets daily (UTC)
             </p>
           </div>
-          <span className="text-xs font-bold tabular-nums text-amber-600 dark:text-amber-400">
-            {(wallet.claimedDailyQuestIds ?? []).length}/{DAILY_QUEST_CATALOG.length} claimed today
+          <span className="text-[11px] sm:text-xs font-bold tabular-nums text-amber-600 dark:text-amber-400 whitespace-nowrap shrink-0">
+            {(wallet.claimedDailyQuestIds ?? []).length}/{DAILY_QUEST_CATALOG.length} claimed
           </span>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-3">
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-2 sm:gap-2.5">
           {DAILY_QUEST_CATALOG.map((quest) => {
             const current = Math.min(quest.target, questProgress[quest.id] ?? 0);
             const pct = Math.round((current / Math.max(1, quest.target)) * 100);
             const claimed = (wallet.claimedDailyQuestIds ?? []).includes(quest.id);
             const ready = current >= quest.target && !claimed;
             const isStreak = quest.kind === 'streak';
+            const isBusy = busyAction === `quest_${quest.id}`;
 
             return (
               <div
                 key={quest.id}
-                className={`p-3.5 sm:p-4 rounded-2xl border game-card flex flex-col justify-between gap-3 transition-colors ${
+                className={`p-2.5 sm:p-3 rounded-xl border game-card flex flex-col justify-between gap-2 transition-colors ${
                   ready
-                    ? 'bg-amber-50/70 dark:bg-amber-950/20 border-amber-400/60 dark:border-amber-400/40'
+                    ? 'bg-amber-50/75 dark:bg-amber-950/25 border-amber-400/60 dark:border-amber-400/45'
                     : claimed
-                      ? 'bg-emerald-50/50 dark:bg-emerald-950/15 border-emerald-500/30'
+                      ? 'bg-emerald-50/55 dark:bg-emerald-950/15 border-emerald-500/35'
                       : 'bg-white dark:bg-[#0d1629] border-slate-200 dark:border-cyan-400/15'
                 }`}
               >
-                <div className="space-y-2">
-                  <div className="flex items-start justify-between gap-2">
-                    <div className="flex items-center gap-2 min-w-0">
-                      <span
-                        className={`w-7 h-7 rounded-lg flex items-center justify-center shrink-0 ${
-                          isStreak
-                            ? 'bg-orange-500/15 text-orange-600 dark:text-orange-400'
-                            : 'bg-blue-500/15 text-blue-600 dark:text-blue-400'
-                        }`}
-                      >
-                        {isStreak ? <Flame size={15} /> : <Target size={15} />}
-                      </span>
-                      <div className="min-w-0">
-                        <h3 className="text-sm font-bold leading-tight text-slate-900 dark:text-slate-100 truncate">
-                          {quest.title}
-                        </h3>
-                        <p className="text-[11px] font-semibold text-amber-600 dark:text-amber-400 tabular-nums">
-                          +{quest.rewardCoins} Coins
-                        </p>
-                      </div>
-                    </div>
-                    <span className="text-xs font-mono font-bold text-slate-700 dark:text-slate-200 tabular-nums shrink-0">
-                      {current}/{quest.target}
+                <div className="space-y-1.5">
+                  <div className="flex items-center gap-1.5 min-w-0">
+                    <span
+                      className={`w-5 h-5 rounded-md flex items-center justify-center shrink-0 ${
+                        isStreak
+                          ? 'bg-orange-500/15 text-orange-600 dark:text-orange-400'
+                          : 'bg-blue-500/15 text-blue-600 dark:text-blue-400'
+                      }`}
+                    >
+                      {isStreak ? <Flame size={12} /> : <Target size={12} />}
                     </span>
+                    <h3
+                      title={quest.title}
+                      className="text-xs sm:text-[13px] font-bold leading-tight text-slate-900 dark:text-slate-100 truncate"
+                    >
+                      {quest.title}
+                    </h3>
                   </div>
 
-                  <p className="text-[11px] text-slate-600 dark:text-slate-300 leading-snug">
+                  <p
+                    title={quest.description}
+                    className="text-[10.5px] text-slate-500 dark:text-slate-300 leading-tight line-clamp-1"
+                  >
                     {quest.description}
                   </p>
 
-                  <div className="h-1.5 w-full rounded-full bg-slate-200 dark:bg-slate-800 overflow-hidden">
-                    <div
-                      className={`h-full rounded-full transition-all duration-300 ${
-                        claimed
-                          ? 'bg-emerald-500'
-                          : ready
-                            ? 'bg-amber-500'
-                            : isStreak
-                              ? 'bg-orange-500'
-                              : 'bg-blue-500'
-                      }`}
-                      style={{ width: `${pct}%` }}
-                    />
+                  <div className="space-y-1">
+                    <div className="flex items-center justify-between gap-1 text-[10.5px] font-bold tabular-nums leading-none">
+                      <span className="text-amber-600 dark:text-amber-400">
+                        +{quest.rewardCoins} Coins
+                      </span>
+                      <span className="font-mono text-slate-600 dark:text-slate-300">
+                        {current}/{quest.target}
+                      </span>
+                    </div>
+                    <div className="h-1 w-full rounded-full bg-slate-200 dark:bg-slate-800 overflow-hidden">
+                      <div
+                        className={`h-full rounded-full transition-all duration-300 ${
+                          claimed
+                            ? 'bg-emerald-500'
+                            : ready
+                              ? 'bg-amber-500'
+                              : isStreak
+                                ? 'bg-orange-500'
+                                : 'bg-blue-500'
+                        }`}
+                        style={{ width: `${pct}%` }}
+                      />
+                    </div>
                   </div>
                 </div>
 
-                <Button
-                  variant={ready ? 'gold' : 'secondary'}
-                  size="sm"
-                  fullWidth
-                  disabled={!ready || busyAction === `quest_${quest.id}`}
+                <button
+                  type="button"
+                  disabled={!ready || isBusy}
                   onClick={() => void handleClaimQuest(quest.id)}
+                  className={`w-full min-h-[36px] px-2 py-1 rounded-lg text-[11px] font-bold inline-flex items-center justify-center gap-1 whitespace-nowrap transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${
+                    ready
+                      ? 'bg-amber-500 hover:bg-amber-600 text-slate-950 shadow-xs cursor-pointer'
+                      : claimed
+                        ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 cursor-default'
+                        : 'bg-slate-100 dark:bg-slate-800/80 text-slate-500 dark:text-slate-400 cursor-not-allowed'
+                  }`}
                 >
                   {claimed ? (
                     <>
-                      <Check size={14} />
-                      Claimed Today
+                      <Check size={12} />
+                      Claimed
                     </>
-                  ) : busyAction === `quest_${quest.id}` ? (
+                  ) : isBusy ? (
                     'Claiming...'
                   ) : ready ? (
                     <>
-                      <Coins size={14} />
+                      <Coins size={12} />
                       Claim +{quest.rewardCoins}
                     </>
                   ) : (
                     `${current}/${quest.target} Progress`
                   )}
-                </Button>
+                </button>
               </div>
             );
           })}
