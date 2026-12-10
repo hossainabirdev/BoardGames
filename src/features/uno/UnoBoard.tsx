@@ -17,6 +17,7 @@ interface UnoBoardProps {
   gameState: UnoGameState;
   viewerSeatIndex: number;
   interactive: boolean;
+  hideBotBadges?: boolean;
   onPlayCard: (cardId: string, chosenColor?: UnoColor) => void;
   onDrawCard: () => void;
   onKeepDrawnCard: () => void;
@@ -58,6 +59,7 @@ function OpponentSeatBadge({
   onCatch,
   vertical = false,
   compact = false,
+  hideBotBadge = false,
 }: {
   player: UnoPlayer;
   isCurrentTurn: boolean;
@@ -67,6 +69,7 @@ function OpponentSeatBadge({
   onCatch: (() => void) | null;
   vertical?: boolean;
   compact?: boolean;
+  hideBotBadge?: boolean;
 }) {
   const miniCount = Math.min(compact ? 4 : 5, player.hand.length);
   const cleanName = getCleanPlayerName(player.name);
@@ -104,7 +107,7 @@ function OpponentSeatBadge({
         >
           {cleanName}
         </span>
-        {player.isBot && (
+        {player.isBot && !hideBotBadge && (
           <span className="text-[9px] font-bold uppercase tracking-wider text-slate-400 dark:text-cyan-300/80 shrink-0">
             Bot
           </span>
@@ -173,6 +176,7 @@ export function UnoBoard({
   gameState,
   viewerSeatIndex,
   interactive,
+  hideBotBadges = false,
   onPlayCard,
   onDrawCard,
   onKeepDrawnCard,
@@ -447,6 +451,7 @@ export function UnoBoard({
                   key={opp.index}
                   player={opp}
                   compact
+                  hideBotBadge={hideBotBadges}
                   isCurrentTurn={
                     gameState.winnerIndex === null &&
                     gameState.currentTurnIndex === opp.index
@@ -467,6 +472,7 @@ export function UnoBoard({
             <div className="hidden sm:flex justify-center">
               <OpponentSeatBadge
                 player={topOpponent}
+                hideBotBadge={hideBotBadges}
                 isCurrentTurn={
                   gameState.winnerIndex === null &&
                   gameState.currentTurnIndex === topOpponent.index
@@ -488,6 +494,7 @@ export function UnoBoard({
           topOpponent && (
             <OpponentSeatBadge
               player={topOpponent}
+              hideBotBadge={hideBotBadges}
               isCurrentTurn={
                 gameState.winnerIndex === null &&
                 gameState.currentTurnIndex === topOpponent.index
@@ -515,6 +522,7 @@ export function UnoBoard({
             <OpponentSeatBadge
               player={leftOpponent}
               vertical
+              hideBotBadge={hideBotBadges}
               isCurrentTurn={
                 gameState.winnerIndex === null &&
                 gameState.currentTurnIndex === leftOpponent.index
@@ -668,6 +676,7 @@ export function UnoBoard({
             <OpponentSeatBadge
               player={rightOpponent}
               vertical
+              hideBotBadge={hideBotBadges}
               isCurrentTurn={
                 gameState.winnerIndex === null &&
                 gameState.currentTurnIndex === rightOpponent.index

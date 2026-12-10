@@ -323,6 +323,45 @@ class SoundService {
     });
   }
 
+  playCardPlay() {
+    this.withAudio((ctx, dest, now) => {
+      // Crisp card snap transient + warm tabletop pop
+      this.scheduleTone(ctx, dest, {
+        type: 'triangle',
+        startTime: now,
+        duration: 0.055,
+        freqStart: 780,
+        freqEnd: 320,
+        gainPeak: 0.19,
+        attack: 0.002,
+      });
+      this.scheduleTone(ctx, dest, {
+        type: 'sine',
+        startTime: now + 0.018,
+        duration: 0.085,
+        freqStart: 440,
+        freqEnd: 660,
+        gainPeak: 0.14,
+        attack: 0.004,
+      });
+    });
+  }
+
+  playCardDraw() {
+    this.withAudio((ctx, dest, now) => {
+      // Quick soft card slide sound
+      this.scheduleTone(ctx, dest, {
+        type: 'triangle',
+        startTime: now,
+        duration: 0.055,
+        freqStart: 480,
+        freqEnd: 740,
+        gainPeak: 0.14,
+        attack: 0.003,
+      });
+    });
+  }
+
   playCapture() {
     this.withAudio((ctx, dest, now) => {
       this.scheduleTone(ctx, dest, {

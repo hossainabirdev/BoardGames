@@ -14,6 +14,7 @@ import {
   type UnoColor,
   type UnoFormat,
   type UnoGameState,
+  type UnoLastAction,
 } from '../../engines/uno/unoEngine';
 import type {
   RecordMatchInput,
@@ -85,6 +86,7 @@ export function UnoGameScreen({
   const [startedAt, setStartedAt] = useState(() => Date.now());
   const [passShieldSeat, setPassShieldSeat] = useState<number | null>(null);
   const recordedRef = useRef(false);
+  const prevSoundActionRef = useRef<UnoLastAction | null>(gameState.lastAction);
 
   const activePlayer = gameState.players[gameState.currentTurnIndex];
   const viewerSeatIndex =
@@ -112,7 +114,7 @@ export function UnoGameScreen({
 
   const handlePlayCard = useCallback(
     (cardId: string, chosenColor?: UnoColor) => {
-      soundService.playTokenMove();
+      soundService.playCardPlay();
       hapticService.move();
       setGameState((prev) => {
         const next = playUnoCard(prev, prev.currentTurnIndex, cardId, chosenColor);
@@ -123,7 +125,7 @@ export function UnoGameScreen({
   );
 
   const handleDrawCard = useCallback(() => {
-    soundService.playClick();
+    soundService.playCardDraw();
     hapticService.tap();
     setGameState((prev) => {
       const next = drawUnoCard(prev, prev.currentTurnIndex);
@@ -170,24 +172,16 @@ export function UnoGameScreen({
 
         const decision = chooseUnoBotMove(prev, botIdx, config.aiDifficulty);
         if (decision.action === 'draw') {
-          soundService.playClick();
-          hapticService.tap();
           return drawUnoCard(prev, botIdx);
         }
         if (decision.action === 'keep_drawn') {
-          soundService.playClick();
-          hapticService.tap();
           return keepDrawnUnoCard(prev, botIdx);
         }
 
         let working = prev;
         if (decision.shouldCallUno) {
-          soundService.playCapture();
-          hapticService.success();
           working = shoutUno(working, botIdx);
         }
-        soundService.playTokenMove();
-        hapticService.move();
         return playUnoCard(working, botIdx, decision.cardId, decision.wildColor);
       });
     }, delay);
@@ -202,6 +196,35 @@ export function UnoGameScreen({
     gameState.winnerIndex,
     isPaused,
   ]);
+
+  // Play UNO bot audio reliably outside state updaters
+  useEffect(() => {
+    const action = gameState.lastAction;
+    if (!action || action === prevSoundActionRef.current) {
+      prevSoundActionRef.current = action;
+      return;
+    }
+    prevSoundActionRef.current = action;
+
+    const actor = gameState.players[action.playerIndex];
+    if (!actor?.isBot) return;
+
+    if (action.type === 'play') {
+      if (actor.hand.length === 1 && actor.unoCalled) {
+        soundService.playCapture();
+      }
+      soundService.playCardPlay();
+      hapticService.move();
+    } else if (action.type === 'draw') {
+      soundService.playCardDraw();
+      hapticService.tap();
+    } else if (action.type === 'pass') {
+      soundService.playClick();
+    } else if (action.type === 'penalty' || action.type === 'uno_shout' || action.type === 'uno_catch') {
+      soundService.playCapture();
+      hapticService.success();
+    }
+  }, [gameState.lastAction, gameState.players]);
 
   // Persist Match Completion
   useEffect(() => {

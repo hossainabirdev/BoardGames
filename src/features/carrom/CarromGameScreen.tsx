@@ -638,7 +638,7 @@ export function CarromGameScreen({
             </div>
 
             <span className="text-[11px] font-semibold text-blue-600 dark:text-cyan-300 whitespace-nowrap shrink-0">
-              {isHumanTurn ? 'Pull striker to shoot' : ''}
+              {isHumanTurn ? 'Pull back from striker to shoot' : ''}
             </span>
           </div>
 

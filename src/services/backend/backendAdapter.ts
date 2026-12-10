@@ -7,7 +7,9 @@ import type {
   FriendEntry,
   FriendRequestEntry,
   GameId,
+  GameStatsRecord,
   LeaderboardResponse,
+  MatchHistoryRecord,
   OnlineAvailabilityStatus,
   PaidPassId,
   PaymentMethodKind,
@@ -235,6 +237,9 @@ export interface IBackendAdapter {
     action: 'accept' | 'decline',
   ): Promise<ApiResponse<{ room?: OnlineRoomSnapshot; invite?: DirectRoomInvite }>>;
   syncOfflineEvents(events: SyncQueueItem[]): Promise<ApiResponse<{ acceptedIds: string[] }>>;
+  getProfileStats(): Promise<
+    ApiResponse<{ matches: MatchHistoryRecord[]; stats: GameStatsRecord[] }>
+  >;
   submitBugReport(input: {
     category: 'gameplay' | 'wallet' | 'account' | 'online' | 'other';
     subject: string;
@@ -1317,6 +1322,15 @@ class HttpBackendAdapter implements IBackendAdapter {
       },
       true,
     );
+  }
+
+  async getProfileStats(): Promise<
+    ApiResponse<{ matches: MatchHistoryRecord[]; stats: GameStatsRecord[] }>
+  > {
+    return this.requestJson<{
+      matches: MatchHistoryRecord[];
+      stats: GameStatsRecord[];
+    }>('/api/profile/stats', { method: 'GET' }, true);
   }
 
   async submitBugReport(input: {

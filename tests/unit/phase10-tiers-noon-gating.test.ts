@@ -6,6 +6,7 @@ import { loginCloudAccount, registerCloudAccount } from '../../server/authServic
 import { persistenceStore } from '../../server/persistenceStore';
 import { chooseConnect4Column } from '../../src/ai/connect4/connect4Ai';
 import { createEmptyConnect4Board } from '../../src/engines/connect4/connect4Engine';
+import { pickWeightedAiDifficulty } from '../../src/shared/constants/bots';
 import { COIN_ECONOMY, getAiBotWinReward } from '../../src/shared/constants/economy';
 import { buildShareUrl, getShareableBaseUrl } from '../../src/shared/utils/appUrl';
 
@@ -102,7 +103,7 @@ describe('Phase 10: Tiered AI Rewards, Username Login, Daily Noon Leaderboard, G
     expect(loginWithHandle.user.email).toBe(email);
   });
 
-  it('updates daily leaderboard snapshots once per 12:00 PM noon cycle', async () => {
+  it('updates leaderboard snapshots per 3-hour cycle', async () => {
     const uniq = `${Date.now()}_${Math.floor(Math.random() * 10000)}`;
     const acc = await registerCloudAccount({
       email: `noon_${uniq}@boardgames.app`,
@@ -112,7 +113,7 @@ describe('Phase 10: Tiered AI Rewards, Username Login, Daily Noon Leaderboard, G
       countryCode: 'BD',
     });
 
-    // Day 1 at 13:00 Asia/Dhaka (+06:00) -> 07:00 UTC
+    // Day 1 at 13:00 Asia/Dhaka (+06:00) -> 07:00 UTC (within 12:00-15:00 window)
     const day1Afternoon = Date.UTC(2026, 11, 8, 7, 0, 0);
     const snap1 = await persistenceStore.getLeaderboard('all', null, {
       useDailyNoonSnapshot: true,
@@ -120,7 +121,7 @@ describe('Phase 10: Tiered AI Rewards, Username Login, Daily Noon Leaderboard, G
     });
     const beforePts = snap1.entries.find((e) => e.userId === acc.user.userId)?.points ?? 0;
 
-    // Record AI win during the afternoon -> frozen snapshot for the current 12:00 PM cycle must NOT change yet
+    // Record AI win during the afternoon -> frozen snapshot for the current 3-hour cycle must NOT change yet
     await persistenceStore.creditAiBotWin(
       acc.user.userId,
       false,
@@ -130,7 +131,7 @@ describe('Phase 10: Tiered AI Rewards, Username Login, Daily Noon Leaderboard, G
     );
     const snapSameAfternoon = await persistenceStore.getLeaderboard('all', null, {
       useDailyNoonSnapshot: true,
-      nowMs: day1Afternoon + 2 * 3600_000,
+      nowMs: day1Afternoon + 1 * 3600_000,
     });
     const sameCyclePts =
       snapSameAfternoon.entries.find((e) => e.userId === acc.user.userId)?.points ?? 0;
@@ -213,7 +214,7 @@ describe('Phase 10: Tiered AI Rewards, Username Login, Daily Noon Leaderboard, G
     }
   });
 
-  it('unlocks and auto-syncs leaderboard on first completed online match and rolls over on 12h windows', async () => {
+  it('unlocks and auto-syncs leaderboard on first completed online match and rolls over on 3h windows', async () => {
     const uniq = `${Date.now()}_${Math.floor(Math.random() * 10000)}`;
     const player = await registerCloudAccount({
       email: `firstmatch_${uniq}@boardgames.app`,
@@ -238,7 +239,7 @@ describe('Phase 10: Tiered AI Rewards, Username Login, Daily Noon Leaderboard, G
       isGuest: false,
     };
 
-    // Afternoon cycle (13:00 Asia/Dhaka -> 07:00 UTC): 0-match player is hidden and gated
+    // Afternoon cycle (13:00 Asia/Dhaka -> 07:00 UTC, within 12:00-15:00 window): 0-match player is hidden and gated
     const cycle1Afternoon = Date.UTC(2026, 11, 10, 7, 0, 0);
     const beforeBoard = await persistenceStore.getLeaderboard('all', currentUser, {
       useDailyNoonSnapshot: true,
@@ -247,7 +248,7 @@ describe('Phase 10: Tiered AI Rewards, Username Login, Daily Noon Leaderboard, G
     expect(beforeBoard.hasCompletedOnlineMatch).toBe(false);
     expect(beforeBoard.entries.some((e) => e.userId === player.user.userId)).toBe(false);
 
-    // Completing 1st online match immediately upserts into active cached 12h snapshot
+    // Completing 1st online match immediately upserts into active cached 3h snapshot
     await persistenceStore.recordCompletedOnlineMatch({
       matchId: `online_first_${uniq}`,
       gameId: 'connect4',
@@ -270,9 +271,9 @@ describe('Phase 10: Tiered AI Rewards, Username Login, Daily Noon Leaderboard, G
     );
     expect(syncedEntry).toBeDefined();
     expect(syncedEntry?.points).toBe(25);
-    expect(rightAfterFirstMatch.scheduleLabel).toContain('12');
+    expect(rightAfterFirstMatch.scheduleLabel).toContain('3');
 
-    // Subsequent AI win stays frozen until the next 12h slot (00:00 Asia/Dhaka = 18:00 UTC)
+    // Subsequent AI win stays frozen until the next 3h slot (15:00 Asia/Dhaka = 09:00 UTC)
     await persistenceStore.creditAiBotWin(
       player.user.userId,
       false,
@@ -282,21 +283,31 @@ describe('Phase 10: Tiered AI Rewards, Username Login, Daily Noon Leaderboard, G
     );
     const stillSameCycle = await persistenceStore.getLeaderboard('all', currentUser, {
       useDailyNoonSnapshot: true,
-      nowMs: cycle1Afternoon + 3 * 3600_000,
+      nowMs: cycle1Afternoon + 1 * 3600_000,
     });
     expect(
       stillSameCycle.entries.find((e) => e.userId === player.user.userId)?.points,
     ).toBe(25);
 
-    // Next 12-hour window (00:05 Asia/Dhaka -> 18:05 UTC) refreshes score cleanly
-    const midnightCycle = Date.UTC(2026, 11, 10, 18, 5, 0);
+    // Next 3-hour window (15:05 Asia/Dhaka -> 09:05 UTC) refreshes score cleanly
+    const nextCycle = Date.UTC(2026, 11, 10, 9, 5, 0);
     const refreshedCycle = await persistenceStore.getLeaderboard('all', currentUser, {
       useDailyNoonSnapshot: true,
-      nowMs: midnightCycle,
+      nowMs: nextCycle,
     });
     expect(
       refreshedCycle.entries.find((e) => e.userId === player.user.userId)?.points,
     ).toBe(35);
+  });
+
+  it('never picks expert difficulty in weighted Memory Match matchmaking', () => {
+    for (let i = 0; i <= 100; i += 1) {
+      const r = i === 100 ? 0.9999 : i / 100;
+      const diff = pickWeightedAiDifficulty('memory', r);
+      expect(diff).not.toBe('expert');
+      expect(['easy', 'medium', 'hard']).toContain(diff);
+    }
+    expect(pickWeightedAiDifficulty('chess', 0.95)).toBe('expert');
   });
 
   it('normalizes /boardgames/api/* routes and accepts Cloud Run origin headers', async () => {

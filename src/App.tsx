@@ -268,8 +268,23 @@ export default function App() {
               countryCode: sessionRes.data.user.countryCode,
             });
             setProfile(linked);
+            await flushOfflineSyncQueue();
+            const statsRes = await backendAdapter.getProfileStats();
+            if (statsRes.ok && statsRes.data) {
+              await localRepository.hydrateFromCloudStats(
+                statsRes.data.matches,
+                statsRes.data.stats,
+              );
+              const [hydratedStats, hydratedAchievements] = await Promise.all([
+                localRepository.getGameStats(),
+                localRepository.getAchievementsState(),
+              ]);
+              setGameStats(hydratedStats);
+              setAchievements(hydratedAchievements);
+            }
+          } else {
+            await flushOfflineSyncQueue();
           }
-          await flushOfflineSyncQueue();
           const nextSync = await getOfflineSyncStatus();
           setSyncStatus(nextSync);
         } else {
@@ -424,6 +439,17 @@ export default function App() {
           setUnreadNotificationCount(res.data.unreadCount);
         }
       });
+      void (async () => {
+        await flushOfflineSyncQueue();
+        const statsRes = await backendAdapter.getProfileStats();
+        if (statsRes.ok && statsRes.data) {
+          await localRepository.hydrateFromCloudStats(
+            statsRes.data.matches,
+            statsRes.data.stats,
+          );
+          await refreshStatsAndSync();
+        }
+      })();
     });
 
     const unsubConn = realtimeClient.onConnectionStateChange((nextState) => {
@@ -745,6 +771,13 @@ export default function App() {
         }
       }
 
+      if (
+        (typeof navigator === 'undefined' || navigator.onLine !== false) &&
+        backendAdapter.getSessionUser() &&
+        !backendAdapter.getSessionUser()?.isGuest
+      ) {
+        await flushOfflineSyncQueue();
+      }
     }
 
     await refreshStatsAndSync();
@@ -909,9 +942,14 @@ export default function App() {
           playerName: mySeat?.displayName ?? profile.displayName,
           playerCountryCode: mySeat?.countryCode ?? profile.countryCode,
           opponentName: oppSeat?.displayName ?? 'Opponent',
-          opponentCountryCode: oppSeat?.isBot ? undefined : oppSeat?.countryCode,
-          opponentIsBot: Boolean(oppSeat?.isBot),
-          aiDifficulty: room.aiDifficulty,
+          opponentCountryCode:
+            room.mode === 'online_quick'
+              ? oppSeat?.countryCode
+              : oppSeat?.isBot
+                ? undefined
+                : oppSeat?.countryCode,
+          opponentIsBot: room.mode === 'online_quick' ? false : Boolean(oppSeat?.isBot),
+          aiDifficulty: room.mode === 'online_quick' ? undefined : room.aiDifficulty,
         },
       });
     },

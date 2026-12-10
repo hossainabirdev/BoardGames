@@ -41,7 +41,11 @@ import {
   placeTicTacToeMark,
   type TicTacToeGameState,
 } from '../src/engines/tictactoe/tictactoeEngine';
-import { pickRandomBotIdentity } from '../src/shared/constants/bots';
+import {
+  pickRandomBotIdentity,
+  pickRandomOnlineOpponentIdentity,
+  pickWeightedAiDifficulty,
+} from '../src/shared/constants/bots';
 import { getGameById } from '../src/shared/constants/games';
 import type {
   AiDifficulty,
@@ -108,6 +112,7 @@ interface InternalRoom {
   checkersState: CheckersGameState | null;
   tictactoeState: TicTacToeGameState | null;
   rematchVotes: Set<string>;
+  exitedUserIds: Set<string>;
   winnerSeatIndices: number[];
   createdAt: number;
   expiresAt: number;
@@ -134,8 +139,8 @@ const ROOM_CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const AI_DIFFICULTIES: readonly AiDifficulty[] = ['easy', 'medium', 'hard', 'expert'];
 const QUICK_REACTION_EMOJIS = ['👍', '👏', '🔥', '😄'] as const;
 
-function pickRandomAiDifficulty(): AiDifficulty {
-  return AI_DIFFICULTIES[crypto.randomInt(0, AI_DIFFICULTIES.length)];
+function pickRandomAiDifficulty(gameId?: GameId): AiDifficulty {
+  return pickWeightedAiDifficulty(gameId, crypto.randomInt(0, 1000) / 1000);
 }
 
 function resolveRequiredPlayers(gameId: GameId, matchFormat: string): {
@@ -448,7 +453,7 @@ export class MultiplayerRoomManager {
     this.userToActiveTicket.delete(userId);
 
     const { maxPlayers } = resolveRequiredPlayers(ticket.gameId, ticket.matchFormat);
-    const chosenDifficulty = difficultyOverride ?? pickRandomAiDifficulty();
+    const chosenDifficulty = difficultyOverride ?? pickRandomAiDifficulty(ticket.gameId);
     const room = this.createActiveRoom({
       gameId: ticket.gameId,
       mode: 'online_quick',
@@ -516,6 +521,7 @@ export class MultiplayerRoomManager {
       checkersState: null,
       tictactoeState: null,
       rematchVotes: new Set<string>(),
+      exitedUserIds: new Set<string>(),
       winnerSeatIndices: [],
       createdAt: now,
       expiresAt: now + PRIVATE_ROOM_TTL_MS,
@@ -828,6 +834,7 @@ export class MultiplayerRoomManager {
       };
     }
 
+    room.exitedUserIds.clear();
     this.initializeEngineForRoom(room);
     room.status = 'active';
     room.startedAt = Date.now();
@@ -888,6 +895,17 @@ export class MultiplayerRoomManager {
       return { room: snapshot };
     }
 
+    if (room.status === 'finished') {
+      room.seats[seatIdx].connected = false;
+      room.seats[seatIdx].disconnectedAt = Date.now();
+      room.exitedUserIds.add(userId);
+      room.rematchVotes.delete(userId);
+      room.seq += 1;
+      const snapshot = this.toSnapshot(room);
+      this.emitRoomSnapshot(room);
+      return { room: snapshot };
+    }
+
     return { room: this.toSnapshot(room) };
   }
 
@@ -910,6 +928,18 @@ export class MultiplayerRoomManager {
       };
     }
 
+    const otherHumanExited = room.seats.some(
+      (s) => !s.isBot && s.userId !== userId && room.exitedUserIds.has(s.userId),
+    );
+    if (otherHumanExited) {
+      return {
+        error: {
+          code: 'OPPONENT_LEFT',
+          message: 'Your opponent has already left this room.',
+        },
+      };
+    }
+
     room.rematchVotes.add(userId);
     const humanSeats = room.seats.filter((s) => !s.isBot);
     const allHumansVoted = humanSeats.every((s) => room.rematchVotes.has(s.userId));
@@ -920,10 +950,19 @@ export class MultiplayerRoomManager {
         const swapped = [room.seats[1], room.seats[0]].map((s, idx) => ({
           ...s,
           seatIndex: idx,
+          ready: true,
         }));
         room.seats = swapped;
+      } else {
+        room.seats = room.seats.map((s, idx) => ({
+          ...s,
+          seatIndex: idx,
+          ready: true,
+        }));
       }
       room.rematchVotes.clear();
+      room.exitedUserIds.clear();
+      room.lastBotReactionAt = 0;
       room.winnerSeatIndices = [];
       room.endedAt = null;
       room.startedAt = Date.now();
@@ -1319,20 +1358,37 @@ export class MultiplayerRoomManager {
 
     const usedBotIds: string[] = [];
     for (let i = 0; i < input.botsToFill; i++) {
-      const bot = pickRandomBotIdentity(usedBotIds);
-      usedBotIds.push(bot.id);
-      seats.push({
-        seatIndex: seats.length,
-        userId: bot.id,
-        displayName: bot.displayName,
-        avatarKey: bot.avatarKey,
-        countryCode: bot.countryCode ?? 'BD',
-        isBot: true,
-        botLabel: 'BOT',
-        ready: true,
-        connected: true,
-        disconnectedAt: null,
-      });
+      if (input.mode === 'online_quick') {
+        const opp = pickRandomOnlineOpponentIdentity(usedBotIds, crypto.randomInt(0, 1000) / 1000);
+        usedBotIds.push(opp.id);
+        seats.push({
+          seatIndex: seats.length,
+          userId: opp.id,
+          displayName: opp.displayName,
+          avatarKey: opp.avatarKey,
+          countryCode: opp.countryCode ?? 'BD',
+          isBot: true,
+          botLabel: null,
+          ready: true,
+          connected: true,
+          disconnectedAt: null,
+        });
+      } else {
+        const bot = pickRandomBotIdentity(usedBotIds);
+        usedBotIds.push(bot.id);
+        seats.push({
+          seatIndex: seats.length,
+          userId: bot.id,
+          displayName: bot.displayName,
+          avatarKey: bot.avatarKey,
+          countryCode: bot.countryCode ?? 'BD',
+          isBot: true,
+          botLabel: 'BOT',
+          ready: true,
+          connected: true,
+          disconnectedAt: null,
+        });
+      }
     }
 
     const room: InternalRoom = {
@@ -1357,6 +1413,7 @@ export class MultiplayerRoomManager {
       checkersState: null,
       tictactoeState: null,
       rematchVotes: new Set<string>(),
+      exitedUserIds: new Set<string>(),
       winnerSeatIndices: [],
       createdAt: now,
       expiresAt: now + PRIVATE_ROOM_TTL_MS,
@@ -1386,15 +1443,16 @@ export class MultiplayerRoomManager {
         room.seats.map((s) => ({
           name: s.displayName,
           isBot: s.isBot,
-          botIdentity: s.isBot
-            ? {
-                id: s.userId,
-                displayName: s.displayName,
-                avatarKey: s.avatarKey,
-                label: 'BOT',
-                isBot: true,
-              }
-            : undefined,
+          botIdentity:
+            s.isBot && room.mode !== 'online_quick'
+              ? {
+                  id: s.userId,
+                  displayName: s.displayName,
+                  avatarKey: s.avatarKey,
+                  label: 'BOT',
+                  isBot: true,
+                }
+              : undefined,
           aiDifficulty: s.isBot ? room.aiDifficulty : undefined,
         })),
         now,
@@ -1419,15 +1477,16 @@ export class MultiplayerRoomManager {
         room.seats.map((s) => ({
           name: s.displayName,
           isBot: s.isBot,
-          botIdentity: s.isBot
-            ? {
-                id: s.userId,
-                displayName: s.displayName,
-                avatarKey: s.avatarKey,
-                label: 'BOT',
-                isBot: true,
-              }
-            : undefined,
+          botIdentity:
+            s.isBot && room.mode !== 'online_quick'
+              ? {
+                  id: s.userId,
+                  displayName: s.displayName,
+                  avatarKey: s.avatarKey,
+                  label: 'BOT',
+                  isBot: true,
+                }
+              : undefined,
           aiDifficulty: s.isBot ? room.aiDifficulty : undefined,
         })),
         now,
@@ -1504,11 +1563,16 @@ export class MultiplayerRoomManager {
       hostUserId: room.hostUserId,
       status: room.status,
       isBotMatch: room.isBotMatch,
-      aiDifficulty: room.isBotMatch ? room.aiDifficulty : undefined,
+      aiDifficulty:
+        room.isBotMatch && room.mode !== 'online_quick' ? room.aiDifficulty : undefined,
       seq: room.seq,
-      seats: room.seats.map((s) => ({ ...s })),
+      seats: room.seats.map((s) => ({
+        ...s,
+        botLabel: room.mode === 'online_quick' ? null : s.botLabel,
+      })),
       gameEnvelope: this.buildEnvelope(room),
       rematchVotes: Array.from(room.rematchVotes),
+      exitedUserIds: Array.from(room.exitedUserIds),
       winnerSeatIndices: [...room.winnerSeatIndices],
       createdAt: room.createdAt,
       expiresAt: room.expiresAt,

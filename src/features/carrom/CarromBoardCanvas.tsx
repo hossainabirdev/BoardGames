@@ -712,12 +712,13 @@ function drawBoard(
     ctx.lineWidth = 2.5;
     ctx.stroke();
 
-    const badgeX = Math.max(50, Math.min(BOARD_SIZE - 50, aim.pullX));
+    const badgeX = Math.max(54, Math.min(BOARD_SIZE - 54, aim.pullX));
     const badgeY = Math.max(24, Math.min(BOARD_SIZE - 24, aim.pullY + (aim.pullY > BOARD_SIZE - 85 ? -28 : 28)));
     const pct = Math.round(aim.power * 100);
+    const pillHalfW = aim.isValidShot ? 35 : 44;
     ctx.fillStyle = 'rgba(15, 23, 42, 0.92)';
     ctx.beginPath();
-    ctx.roundRect(badgeX - 35, badgeY - 11, 70, 22, 8);
+    ctx.roundRect(badgeX - pillHalfW, badgeY - 11, pillHalfW * 2, 22, 8);
     ctx.fill();
     ctx.strokeStyle = aim.isValidShot ? powerColor : '#94a3b8';
     ctx.lineWidth = 1.5;
@@ -726,7 +727,7 @@ function drawBoard(
     ctx.font = 'bold 10.5px "JetBrains Mono", monospace';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText(aim.isValidShot ? `${pct}% PWR` : 'CANCEL', badgeX, badgeY);
+    ctx.fillText(aim.isValidShot ? `${pct}% PWR` : 'PULL BACK', badgeX, badgeY);
   }
 
   // 9. Metallic-Blue Pearl Tournament Striker
@@ -737,6 +738,73 @@ function drawBoard(
       ctx.beginPath();
       ctx.arc(sx, sy, STRIKER_RADIUS + 8, 0, Math.PI * 2);
       ctx.stroke();
+
+      // Pull-back directional vector & 'Pull back to shoot' hint
+      const pullVec =
+        activeSide === 'top'
+          ? { x: 0, y: -1 }
+          : activeSide === 'left'
+            ? { x: -1, y: 0 }
+            : activeSide === 'right'
+              ? { x: 1, y: 0 }
+              : { x: 0, y: 1 };
+
+      const lineStartX = sx + pullVec.x * (STRIKER_RADIUS + 10);
+      const lineStartY = sy + pullVec.y * (STRIKER_RADIUS + 10);
+      const lineEndX = Math.max(24, Math.min(BOARD_SIZE - 24, sx + pullVec.x * (STRIKER_RADIUS + 34)));
+      const lineEndY = Math.max(24, Math.min(BOARD_SIZE - 24, sy + pullVec.y * (STRIKER_RADIUS + 34)));
+
+      ctx.save();
+      ctx.strokeStyle = 'rgba(250, 204, 21, 0.92)';
+      ctx.lineWidth = 2.6;
+      ctx.lineCap = 'round';
+      ctx.setLineDash([4, 4]);
+      ctx.beginPath();
+      ctx.moveTo(lineStartX, lineStartY);
+      ctx.lineTo(lineEndX, lineEndY);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      // Chevron arrowhead pointing in pull-back direction
+      const angle = Math.atan2(pullVec.y, pullVec.x);
+      const headLen = 8;
+      ctx.fillStyle = 'rgba(250, 204, 21, 0.96)';
+      ctx.beginPath();
+      ctx.moveTo(lineEndX, lineEndY);
+      ctx.lineTo(
+        lineEndX - headLen * Math.cos(angle - Math.PI / 6),
+        lineEndY - headLen * Math.sin(angle - Math.PI / 6),
+      );
+      ctx.lineTo(
+        lineEndX - headLen * Math.cos(angle + Math.PI / 6),
+        lineEndY - headLen * Math.sin(angle + Math.PI / 6),
+      );
+      ctx.closePath();
+      ctx.fill();
+
+      // Compact 'Pull back to shoot' hint pill placed opposite pull side so it's never clipped
+      const hintX = Math.max(78, Math.min(BOARD_SIZE - 78, sx - pullVec.x * 58));
+      const hintY = Math.max(
+        26,
+        Math.min(
+          BOARD_SIZE - 26,
+          sy - (pullVec.y !== 0 ? pullVec.y * (STRIKER_RADIUS + 26) : STRIKER_RADIUS + 26),
+        ),
+      );
+      ctx.fillStyle = 'rgba(15, 23, 42, 0.86)';
+      ctx.beginPath();
+      ctx.roundRect(hintX - 64, hintY - 11, 128, 22, 8);
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(250, 204, 21, 0.72)';
+      ctx.lineWidth = 1.25;
+      ctx.stroke();
+
+      ctx.fillStyle = '#fef08a';
+      ctx.font = 'bold 10.5px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('Pull back to shoot', hintX, hintY);
+      ctx.restore();
     }
 
     ctx.fillStyle = 'rgba(15, 7, 3, 0.36)';

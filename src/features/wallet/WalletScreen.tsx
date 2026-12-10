@@ -30,6 +30,7 @@ import {
 import { Modal } from '../../design-system/components/Modal';
 import { EmptyState, LoadingState } from '../../design-system/components/StateViews';
 import { localRepository } from '../../offline/repositories/localRepository';
+import { flushOfflineSyncQueue } from '../../offline/sync/syncEngine';
 import { soundService } from '../../services/audio/soundService';
 import {
   backendAdapter,
@@ -265,6 +266,7 @@ export function WalletScreen({ profile, wallet: externalWallet, onOpenAuth }: Wa
     setBusyAction(`quest_${questId}`);
     try {
       await backendAdapter.ensureOnlineSession(profile);
+      await flushOfflineSyncQueue();
       const res = await backendAdapter.claimDailyQuest(questId);
       if (res.ok && res.data) {
         walletRevisionRef.current += 1;

@@ -88,6 +88,10 @@ export interface ILocalRepository {
   ): Promise<PaginatedMatchHistory>;
   getAchievementsState(): Promise<UserAchievementState[]>;
   recordCompletedMatch(input: RecordMatchInput): Promise<RecordMatchResult>;
+  hydrateFromCloudStats(
+    cloudMatches: MatchHistoryRecord[],
+    cloudStats: GameStatsRecord[],
+  ): Promise<void>;
   getSyncQueue(): Promise<SyncQueueItem[]>;
   markSyncEventsSynced(acceptedIds: string[]): Promise<void>;
   enqueueSyncEvent(
@@ -583,12 +587,117 @@ class LocalRepository implements ILocalRepository {
       gameId: input.gameId,
       mode: input.mode,
       matchFormat: input.matchFormat,
-      outcome: input.outcome,
+      opponentName: input.opponentName,
       opponentIsBot: input.opponentIsBot,
+      aiDifficulty: input.aiDifficulty,
+      outcome: input.outcome,
+      durationSeconds: input.durationSeconds,
+      coinsSpent: input.coinsSpent ?? 0,
+      coinsEarned: input.coinsEarned ?? 0,
+      ludoCapturesMade: input.ludoCapturesMade,
       endedAt,
     });
 
     return { matchRecord, newlyUnlockedAchievementIds };
+  }
+
+  async hydrateFromCloudStats(
+    cloudMatches: MatchHistoryRecord[],
+    cloudStats: GameStatsRecord[],
+  ): Promise<void> {
+    const existingMatches = await indexedDbClient.getAll<MatchHistoryRecord>('match_history');
+    const existingIds = new Set(existingMatches.map((m) => m.id));
+
+    for (const cm of cloudMatches) {
+      if (existingIds.has(cm.id)) continue;
+      const isOnline = cm.mode === 'online_quick' || cm.mode === 'online_private';
+      const hasCloseLocalOnlineMatch =
+        isOnline &&
+        existingMatches.some(
+          (lm) =>
+            (lm.mode === 'online_quick' || lm.mode === 'online_private') &&
+            lm.gameId === cm.gameId &&
+            Math.abs(lm.endedAt - cm.endedAt) <= 30_000,
+        );
+      if (hasCloseLocalOnlineMatch) continue;
+
+      const normalized: MatchHistoryRecord = {
+        ...cm,
+        opponentIsBot: cm.mode === 'online_quick' ? false : cm.opponentIsBot,
+      };
+      await indexedDbClient.put('match_history', normalized);
+      existingIds.add(normalized.id);
+      existingMatches.push(normalized);
+    }
+
+    const existingStats = await this.getGameStats();
+    const existingStatsMap = new Map(existingStats.map((s) => [s.id, s]));
+
+    for (const cs of cloudStats) {
+      const normalizedStat: GameStatsRecord =
+        cs.opponentCategory === 'ai_fallback'
+          ? {
+              ...cs,
+              id: `${cs.gameId}:human_online:${cs.matchFormat}`,
+              opponentCategory: 'human_online',
+            }
+          : cs;
+      const cur = existingStatsMap.get(normalizedStat.id);
+      if (!cur) {
+        await indexedDbClient.put('game_stats', normalizedStat);
+        existingStatsMap.set(normalizedStat.id, normalizedStat);
+      } else {
+        const merged: GameStatsRecord = {
+          ...cur,
+          matchesPlayed: Math.max(cur.matchesPlayed, normalizedStat.matchesPlayed),
+          wins: Math.max(cur.wins, normalizedStat.wins),
+          losses: Math.max(cur.losses, normalizedStat.losses),
+          draws: Math.max(cur.draws, normalizedStat.draws),
+          currentStreak:
+            cur.updatedAt >= normalizedStat.updatedAt
+              ? cur.currentStreak
+              : normalizedStat.currentStreak,
+          bestStreak: Math.max(cur.bestStreak, normalizedStat.bestStreak),
+          updatedAt: Math.max(cur.updatedAt, normalizedStat.updatedAt),
+        };
+        await indexedDbClient.put('game_stats', merged);
+        existingStatsMap.set(merged.id, merged);
+      }
+    }
+
+    const mergedStats = await this.getGameStats();
+    const totalMatches = mergedStats.reduce((sum, s) => sum + s.matchesPlayed, 0);
+    const totalWins = mergedStats.reduce((sum, s) => sum + s.wins, 0);
+    const bestOverallStreak = mergedStats.reduce((m, s) => Math.max(m, s.bestStreak), 0);
+    const distinctGamesPlayed = new Set(
+      mergedStats.filter((s) => s.matchesPlayed > 0).map((s) => s.gameId),
+    ).size;
+    const humanOnlineTotalWins = mergedStats
+      .filter((s) => s.opponentCategory === 'human_online')
+      .reduce((sum, s) => sum + s.wins, 0);
+
+    const currentStates = await this.getAchievementsState();
+    const stateMap = new Map(currentStates.map((s) => [s.achievementId, s]));
+    const syncAchievement = async (achievementId: string, value: number) => {
+      const def = ACHIEVEMENT_CATALOG.find((a) => a.id === achievementId);
+      const st = stateMap.get(achievementId);
+      if (!def || !st || value <= st.currentValue) return;
+      const clamped = Math.min(def.targetValue, value);
+      await indexedDbClient.put('achievements', {
+        ...st,
+        currentValue: clamped,
+        unlockedAt: st.unlockedAt ?? (clamped >= def.targetValue ? Date.now() : null),
+      });
+    };
+
+    await syncAchievement('general_first_victory', totalWins >= 1 ? 1 : 0);
+    await syncAchievement('general_10_matches', totalMatches);
+    await syncAchievement('general_10_wins', totalWins);
+    await syncAchievement('general_50_wins', totalWins);
+    await syncAchievement('general_100_wins', humanOnlineTotalWins);
+    await syncAchievement('general_winning_streak', bestOverallStreak);
+    await syncAchievement('general_consistent_player', distinctGamesPlayed);
+    await syncAchievement('general_dedicated_champion', humanOnlineTotalWins);
   }
 
   async getSyncQueue(): Promise<SyncQueueItem[]> {

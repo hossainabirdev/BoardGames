@@ -63,6 +63,7 @@ export interface OnlineRoomSnapshot {
   seats: OnlineSeatPlayer[];
   gameEnvelope: ServerGameStateEnvelope | null;
   rematchVotes: string[];
+  exitedUserIds?: string[];
   winnerSeatIndices: number[];
   createdAt: number;
   expiresAt: number;

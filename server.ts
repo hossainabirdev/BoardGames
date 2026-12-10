@@ -23,6 +23,7 @@ import {
 import { persistenceStore, WalletMutationError } from './server/persistenceStore';
 import { roomManager, type PlayerIdentity } from './server/roomManager';
 import { verifyGoogleIdToken } from './server/socialTokenVerifier';
+import { pickWeightedAiDifficulty } from './src/shared/constants/bots';
 import {
   COIN_ECONOMY,
   SUPPORTED_CURRENCIES,
@@ -1119,6 +1120,12 @@ export async function createBoardGamesServer() {
     }
   });
 
+  app.get('/api/profile/stats', requireAuth, asyncHandler(async (req: AuthedRequest, res) => {
+    const user = req.sessionUser!;
+    const data = await persistenceStore.getProfileStats(user.userId);
+    res.json({ ok: true, data });
+  }));
+
   // Per-User Friends List Routes (Cloud Account Required)
   app.get('/api/friends', requireAuth, requireCloudAccount, asyncHandler(async (req: AuthedRequest, res) => {
     const user = req.sessionUser!;
@@ -1236,7 +1243,7 @@ export async function createBoardGamesServer() {
       )
       .filter(Boolean);
 
-    const acceptedIds = await persistenceStore.acceptSyncEvents(user.userId, clientEventIds);
+    const acceptedIds = await persistenceStore.acceptSyncEvents(user.userId, clientEventIds, events);
     res.json({ ok: true, data: { acceptedIds } });
   }));
 
@@ -1244,7 +1251,7 @@ export async function createBoardGamesServer() {
   app.post('/api/matchmaking/join', requireAuth, requireCloudAccount, asyncHandler(async (req: AuthedRequest, res) => {
     const user = req.sessionUser!;
     const gameId = req.body?.gameId as GameId;
-    if (!VALID_GAMES.has(gameId)) {
+    if (!ALL_VALID_GAMES.has(gameId)) {
       res.status(400).json({
         ok: false,
         error: { code: 'INVALID_GAME', message: 'Invalid gameId requested.' },
@@ -1256,10 +1263,9 @@ export async function createBoardGamesServer() {
       typeof req.body?.matchFormat === 'string' ? req.body.matchFormat : 'standard';
     const allowBotFallback = req.body?.allowBotFallback !== false;
     const rawDiff = req.body?.preferredBotDifficulty;
-    const allDiffs: AiDifficulty[] = ['easy', 'medium', 'hard', 'expert'];
     const preferredBotDifficulty: AiDifficulty = VALID_DIFFICULTIES.has(rawDiff)
       ? rawDiff
-      : allDiffs[crypto.randomInt(0, allDiffs.length)];
+      : pickWeightedAiDifficulty(gameId, crypto.randomInt(0, 1000) / 1000);
 
     // Refund any previous waiting ticket before placing a fresh entry reservation
     const priorCancelled = roomManager.leaveMatchmaking(user.userId);
@@ -1373,7 +1379,7 @@ export async function createBoardGamesServer() {
       return;
     }
     const gameId = req.body?.gameId as GameId;
-    if (!VALID_GAMES.has(gameId)) {
+    if (!ALL_VALID_GAMES.has(gameId)) {
       res.status(400).json({
         ok: false,
         error: { code: 'INVALID_GAME', message: 'Invalid gameId requested.' },

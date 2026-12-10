@@ -427,7 +427,122 @@ describe('Phase 8: Coin Wallet Economy, Ads, Subscriptions, Referrals & Flags', 
       expect(dupRes.ok).toBe(true);
       expect(dupRes.data.wallet.authoritativeBalance).toBe(initialBal + 300);
 
-      // 5. Daily Quests & Win Streak Bonus award +5 coins once per UTC day
+      // 5. Daily Quests reject unearned claims (403 QUEST_REQUIREMENTS_NOT_MET), then unlock after real synced matches
+      const prematureQuestRes = await fetch(`${baseUrl}/api/wallet/quest-claim`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-Requested-With': 'BoardGames',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({ questId: 'quest_win_2' }),
+      });
+      expect(prematureQuestRes.status).toBe(403);
+      const prematureJson = (await prematureQuestRes.json()) as {
+        ok: boolean;
+        error?: { code: string };
+      };
+      expect(prematureJson.ok).toBe(false);
+      expect(prematureJson.error?.code).toBe('QUEST_REQUIREMENTS_NOT_MET');
+
+      const nowMs = Date.now();
+      const syncRes = await fetch(`${baseUrl}/api/sync/events`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-Requested-With': 'BoardGames',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({
+          events: [
+            {
+              clientEventId: `evt_q1_${crypto.randomUUID()}`,
+              eventType: 'match_completed',
+              schemaVersion: 1,
+              payloadJson: JSON.stringify({
+                matchId: `m_q1_${crypto.randomUUID()}`,
+                gameId: 'connect4',
+                mode: 'offline_ai',
+                matchFormat: 'standard',
+                opponentName: 'Maya Bot',
+                opponentIsBot: true,
+                aiDifficulty: 'medium',
+                outcome: 'win',
+                durationSeconds: 45,
+                endedAt: nowMs - 30_000,
+              }),
+              createdAt: nowMs - 30_000,
+              status: 'pending',
+              retryCount: 0,
+            },
+            {
+              clientEventId: `evt_q2_${crypto.randomUUID()}`,
+              eventType: 'match_completed',
+              schemaVersion: 1,
+              payloadJson: JSON.stringify({
+                matchId: `m_q2_${crypto.randomUUID()}`,
+                gameId: 'tictactoe',
+                mode: 'offline_ai',
+                matchFormat: 'standard',
+                opponentName: 'Leo Bot',
+                opponentIsBot: true,
+                aiDifficulty: 'medium',
+                outcome: 'win',
+                durationSeconds: 25,
+                endedAt: nowMs - 20_000,
+              }),
+              createdAt: nowMs - 20_000,
+              status: 'pending',
+              retryCount: 0,
+            },
+            {
+              clientEventId: `evt_q3_${crypto.randomUUID()}`,
+              eventType: 'match_completed',
+              schemaVersion: 1,
+              payloadJson: JSON.stringify({
+                matchId: `m_q3_${crypto.randomUUID()}`,
+                gameId: 'uno',
+                mode: 'offline_ai',
+                matchFormat: '2p',
+                opponentName: 'Sofia Bot',
+                opponentIsBot: true,
+                aiDifficulty: 'medium',
+                outcome: 'win',
+                durationSeconds: 60,
+                endedAt: nowMs - 10_000,
+              }),
+              createdAt: nowMs - 10_000,
+              status: 'pending',
+              retryCount: 0,
+            },
+          ],
+        }),
+      }).then((r) => r.json());
+      expect(syncRes.ok).toBe(true);
+      expect(syncRes.data.acceptedIds).toHaveLength(3);
+
+      const profileStatsRes = await fetch(`${baseUrl}/api/profile/stats`, {
+        headers: { Authorization: `Bearer ${token}` },
+      }).then((r) => r.json());
+      expect(profileStatsRes.ok).toBe(true);
+      expect(profileStatsRes.data.matches.length).toBeGreaterThanOrEqual(3);
+      const totalSyncedMatches = (
+        profileStatsRes.data.stats as Array<{ matchesPlayed: number }>
+      ).reduce((sum, s) => sum + s.matchesPlayed, 0);
+      expect(totalSyncedMatches).toBeGreaterThanOrEqual(3);
+
+      // Ludo capture quest remains locked because no Ludo captures were recorded
+      const ludoQuestBlocked = await fetch(`${baseUrl}/api/wallet/quest-claim`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-Requested-With': 'BoardGames',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({ questId: 'quest_ludo_cap_3' }),
+      });
+      expect(ludoQuestBlocked.status).toBe(403);
+
       const questRes = await fetch(`${baseUrl}/api/wallet/quest-claim`, {
         method: 'POST',
         headers: {

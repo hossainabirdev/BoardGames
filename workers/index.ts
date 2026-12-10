@@ -15,6 +15,7 @@
 //   - Noon leaderboard refresh runs on the cron trigger (wrangler.toml)
 //     instead of a Node setTimeout.
 
+import { pickWeightedAiDifficulty } from '../src/shared/constants/bots';
 import {
   COIN_ECONOMY,
   SUPPORTED_CURRENCIES,
@@ -884,6 +885,14 @@ route('POST', '/api/profile/update', async (ctx, req, _params, body) => {
   }
 });
 
+route('GET', '/api/profile/stats', async (ctx, req) => {
+  const authed = await requireAuth(ctx, req);
+  if ('response' in authed) return authed.response;
+  const user = authed.session;
+  const data = await ctx.store.getProfileStats(user.userId);
+  return json({ ok: true, data });
+});
+
 // ----------------------------------------------------------------- friends
 
 route('GET', '/api/friends', async (ctx, req) => {
@@ -1117,7 +1126,7 @@ route('POST', '/api/sync/events', async (ctx, req, _params, body) => {
       return typeof ev?.clientEventId === 'string' ? ev.clientEventId : '';
     })
     .filter(Boolean);
-  const acceptedIds = await ctx.store.acceptSyncEvents(user.userId, clientEventIds);
+  const acceptedIds = await ctx.store.acceptSyncEvents(user.userId, clientEventIds, events);
   return json({ ok: true, data: { acceptedIds } });
 });
 
@@ -1145,10 +1154,9 @@ route('POST', '/api/matchmaking/join', async (ctx, req, _params, body) => {
   const matchFormat = typeof b.matchFormat === 'string' ? b.matchFormat : 'standard';
   const allowBotFallback = b.allowBotFallback !== false;
   const rawDiff = b.preferredBotDifficulty;
-  const allDiffs: AiDifficulty[] = ['easy', 'medium', 'hard', 'expert'];
   const preferredBotDifficulty: AiDifficulty = VALID_DIFFICULTIES.has(rawDiff as AiDifficulty)
     ? (rawDiff as AiDifficulty)
-    : (allDiffs[randomInt(0, allDiffs.length)] as AiDifficulty);
+    : pickWeightedAiDifficulty(gameId, randomInt(0, 1000) / 1000);
 
   // Refund any previous waiting ticket before placing a fresh entry reservation
   const priorCancelled = await ctx.rooms.leaveMatchmaking(user.userId);

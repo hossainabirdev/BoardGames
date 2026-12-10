@@ -749,8 +749,9 @@ describe('Phase 9: Leaderboard, Forgot Password, Google Account Bridge & Ephemer
 
     const room = roomManager.acceptBotFallback(player.user.userId, ticket.ticketId);
     expect(room).not.toBeNull();
-    expect(room?.aiDifficulty).toMatch(/^(easy|medium|hard|expert)$/);
+    expect(room?.aiDifficulty).toBeUndefined();
     const oppSeat = room?.seats.find((s) => s.userId !== player.user.userId);
+    expect(oppSeat?.botLabel).toBeNull();
     expect(oppSeat?.countryCode).toBeTruthy();
     expect(oppSeat?.countryCode).not.toBe('GLOBAL');
 

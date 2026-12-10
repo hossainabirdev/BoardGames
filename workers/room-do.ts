@@ -74,7 +74,11 @@ import {
   type UnoFormat,
   type UnoGameState,
 } from '../src/engines/uno/unoEngine';
-import { pickRandomBotIdentity } from '../src/shared/constants/bots';
+import {
+  pickRandomBotIdentity,
+  pickRandomOnlineOpponentIdentity,
+  pickWeightedAiDifficulty,
+} from '../src/shared/constants/bots';
 import { COIN_ECONOMY } from '../src/shared/constants/economy';
 import { getGameById } from '../src/shared/constants/games';
 import type {
@@ -158,6 +162,7 @@ interface PersistedRoom {
   unoState: UnoGameState | null;
   memoryState: MemoryGameState | null;
   rematchVotes: string[];
+  exitedUserIds?: string[];
   rematchCount: number;
   winnerSeatIndices: number[];
   createdAt: number;
@@ -199,8 +204,8 @@ const KEY_INVITES = 'meta:invites';
 const KEY_BOT_DEADLINES = 'meta:botDeadlines';
 const KEY_SETTLED_MATCHES = 'meta:settledMatches';
 
-function pickRandomAiDifficulty(): AiDifficulty {
-  return AI_DIFFICULTIES[randomInt(0, AI_DIFFICULTIES.length)] as AiDifficulty;
+function pickRandomAiDifficulty(gameId?: GameId): AiDifficulty {
+  return pickWeightedAiDifficulty(gameId, randomInt(0, 1000) / 1000);
 }
 
 function resolveRequiredPlayers(gameId: GameId, matchFormat: string): {
@@ -564,15 +569,16 @@ export class RoomDurableObject {
         room.seats.map((s) => ({
           name: s.displayName,
           isBot: s.isBot,
-          botIdentity: s.isBot
-            ? {
-                id: s.userId,
-                displayName: s.displayName,
-                avatarKey: s.avatarKey,
-                label: 'BOT',
-                isBot: true,
-              }
-            : undefined,
+          botIdentity:
+            s.isBot && room.mode !== 'online_quick'
+              ? {
+                  id: s.userId,
+                  displayName: s.displayName,
+                  avatarKey: s.avatarKey,
+                  label: 'BOT',
+                  isBot: true,
+                }
+              : undefined,
           aiDifficulty: s.isBot ? room.aiDifficulty : undefined,
         })),
         now,
@@ -598,15 +604,16 @@ export class RoomDurableObject {
         room.seats.map((s) => ({
           name: s.displayName,
           isBot: s.isBot,
-          botIdentity: s.isBot
-            ? {
-                id: s.userId,
-                displayName: s.displayName,
-                avatarKey: s.avatarKey,
-                label: 'BOT',
-                isBot: true,
-              }
-            : undefined,
+          botIdentity:
+            s.isBot && room.mode !== 'online_quick'
+              ? {
+                  id: s.userId,
+                  displayName: s.displayName,
+                  avatarKey: s.avatarKey,
+                  label: 'BOT',
+                  isBot: true,
+                }
+              : undefined,
           aiDifficulty: s.isBot ? room.aiDifficulty : undefined,
         })),
         now,
@@ -722,11 +729,16 @@ export class RoomDurableObject {
       hostUserId: room.hostUserId,
       status: room.status,
       isBotMatch: room.isBotMatch,
-      aiDifficulty: room.isBotMatch ? room.aiDifficulty : undefined,
+      aiDifficulty:
+        room.isBotMatch && room.mode !== 'online_quick' ? room.aiDifficulty : undefined,
       seq: room.seq,
-      seats: room.seats.map((s) => ({ ...s })),
+      seats: room.seats.map((s) => ({
+        ...s,
+        botLabel: room.mode === 'online_quick' ? null : s.botLabel,
+      })),
       gameEnvelope: this.buildEnvelope(room),
       rematchVotes: [...room.rematchVotes],
+      exitedUserIds: [...(room.exitedUserIds ?? [])],
       winnerSeatIndices: [...room.winnerSeatIndices],
       createdAt: room.createdAt,
       expiresAt: room.expiresAt,
@@ -967,20 +979,37 @@ export class RoomDurableObject {
 
     const usedBotIds: string[] = [];
     for (let i = 0; i < input.botsToFill; i++) {
-      const bot = pickRandomBotIdentity(usedBotIds);
-      usedBotIds.push(bot.id);
-      seats.push({
-        seatIndex: seats.length,
-        userId: bot.id,
-        displayName: bot.displayName,
-        avatarKey: bot.avatarKey,
-        countryCode: bot.countryCode ?? 'BD',
-        isBot: true,
-        botLabel: 'BOT',
-        ready: true,
-        connected: true,
-        disconnectedAt: null,
-      });
+      if (input.mode === 'online_quick') {
+        const opp = pickRandomOnlineOpponentIdentity(usedBotIds, randomInt(0, 1000) / 1000);
+        usedBotIds.push(opp.id);
+        seats.push({
+          seatIndex: seats.length,
+          userId: opp.id,
+          displayName: opp.displayName,
+          avatarKey: opp.avatarKey,
+          countryCode: opp.countryCode ?? 'BD',
+          isBot: true,
+          botLabel: null,
+          ready: true,
+          connected: true,
+          disconnectedAt: null,
+        });
+      } else {
+        const bot = pickRandomBotIdentity(usedBotIds);
+        usedBotIds.push(bot.id);
+        seats.push({
+          seatIndex: seats.length,
+          userId: bot.id,
+          displayName: bot.displayName,
+          avatarKey: bot.avatarKey,
+          countryCode: bot.countryCode ?? 'BD',
+          isBot: true,
+          botLabel: 'BOT',
+          ready: true,
+          connected: true,
+          disconnectedAt: null,
+        });
+      }
     }
 
     const room: PersistedRoom = {
@@ -1007,6 +1036,7 @@ export class RoomDurableObject {
       unoState: null,
       memoryState: null,
       rematchVotes: [],
+      exitedUserIds: [],
       rematchCount: 0,
       winnerSeatIndices: [],
       createdAt: now,
@@ -1199,7 +1229,7 @@ export class RoomDurableObject {
     this.userToActiveTicket.delete(userId);
 
     const { maxPlayers } = resolveRequiredPlayers(ticket.gameId, ticket.matchFormat);
-    const chosenDifficulty = difficultyOverride ?? pickRandomAiDifficulty();
+    const chosenDifficulty = difficultyOverride ?? pickRandomAiDifficulty(ticket.gameId);
     const room = await this.createActiveRoom({
       gameId: ticket.gameId,
       mode: 'online_quick',
@@ -1271,6 +1301,7 @@ export class RoomDurableObject {
       unoState: null,
       memoryState: null,
       rematchVotes: [],
+      exitedUserIds: [],
       rematchCount: 0,
       winnerSeatIndices: [],
       createdAt: now,
@@ -1612,6 +1643,7 @@ export class RoomDurableObject {
       };
     }
 
+    room.exitedUserIds = [];
     this.initializeEngineForRoom(room);
     room.status = 'active';
     room.startedAt = Date.now();
@@ -1678,6 +1710,20 @@ export class RoomDurableObject {
       return { room: snapshot };
     }
 
+    if (room.status === 'finished') {
+      room.seats[seatIdx].connected = false;
+      room.seats[seatIdx].disconnectedAt = Date.now();
+      const exited = new Set(room.exitedUserIds ?? []);
+      exited.add(userId);
+      room.exitedUserIds = Array.from(exited);
+      room.rematchVotes = room.rematchVotes.filter((id) => id !== userId);
+      room.seq += 1;
+      await this.saveRoom(room);
+      const snapshot = this.toSnapshot(room);
+      this.emitRoomSnapshot(room, snapshot);
+      return { room: snapshot };
+    }
+
     return { room: this.toSnapshot(room) };
   }
 
@@ -1700,6 +1746,19 @@ export class RoomDurableObject {
       };
     }
 
+    const exited = new Set(room.exitedUserIds ?? []);
+    const otherHumanExited = room.seats.some(
+      (s) => !s.isBot && s.userId !== userId && exited.has(s.userId),
+    );
+    if (otherHumanExited) {
+      return {
+        error: {
+          code: 'OPPONENT_LEFT',
+          message: 'Your opponent has already left this room.',
+        },
+      };
+    }
+
     if (!room.rematchVotes.includes(userId)) {
       room.rematchVotes.push(userId);
     }
@@ -1711,9 +1770,18 @@ export class RoomDurableObject {
         room.seats = [room.seats[1], room.seats[0]].map((s, idx) => ({
           ...s,
           seatIndex: idx,
+          ready: true,
+        }));
+      } else {
+        room.seats = room.seats.map((s, idx) => ({
+          ...s,
+          seatIndex: idx,
+          ready: true,
         }));
       }
       room.rematchVotes = [];
+      room.exitedUserIds = [];
+      room.lastBotReactionAt = 0;
       room.rematchCount += 1;
       room.winnerSeatIndices = [];
       room.endedAt = null;

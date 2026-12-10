@@ -53,6 +53,7 @@ import type {
 } from '../../shared/types/multiplayer';
 import type { LudoColor } from '../../engines/ludo/ludoEngine';
 import type { SnakesLaddersColor } from '../../engines/snakesladders/snakesLaddersEngine';
+import type { UnoLastAction } from '../../engines/uno/unoEngine';
 import { CarromBoardCanvas } from '../carrom/CarromBoardCanvas';
 import { CheckersBoard } from '../checkers/CheckersBoard';
 import {
@@ -153,6 +154,15 @@ export function OnlineGameArena({
   const lastNotifiedCheckSeqRef = useRef<number>(-1);
   const recordedMatchKeyRef = useRef<string | null>(null);
   const soundPlayedKeyRef = useRef<string | null>(null);
+  const prevRematchVotesRef = useRef<string[]>(initialRoom.rematchVotes);
+  const prevMatchKeyRef = useRef<string>(
+    `${initialRoom.roomId}:${initialRoom.startedAt ?? initialRoom.createdAt}`,
+  );
+  const prevUnoSoundActionRef = useRef<UnoLastAction | null>(
+    initialRoom.gameEnvelope?.gameId === 'uno'
+      ? initialRoom.gameEnvelope.state.lastAction
+      : null,
+  );
 
   const snakesAnim = useSnakesLaddersAnimation(
     room.gameEnvelope?.gameId === 'snakes_ladders'
@@ -246,6 +256,95 @@ export function OnlineGameArena({
       realtimeClient.unsubscribeRoom(room.roomId);
     };
   }, [room.roomId]);
+
+  // Fallback HTTP polling during waiting lobby, post-match rematch voting, or WS reconnect
+  useEffect(() => {
+    if (room.status === 'active' && wsState === 'connected') return;
+    const intervalMs = room.status === 'active' ? 3000 : 2200;
+    const timer = window.setInterval(() => {
+      void backendAdapter.getRoomSnapshot(room.roomId).then((res) => {
+        if (res.ok && res.data) {
+          setRoom((cur) => (res.data!.seq >= cur.seq ? res.data! : cur));
+        }
+      });
+    }, intervalMs);
+    return () => window.clearInterval(timer);
+  }, [room.roomId, room.status, wsState]);
+
+  // Reset board UI state cleanly when rematch starts a new match
+  const currentMatchKey = `${room.roomId}:${room.startedAt ?? room.createdAt}`;
+  useEffect(() => {
+    if (prevMatchKeyRef.current === currentMatchKey) return;
+    prevMatchKeyRef.current = currentMatchKey;
+    lastPlaybackSeqRef.current = room.seq;
+    lastNotifiedCheckSeqRef.current = -1;
+    setSelectedSquare(null);
+    setLegalTargets([]);
+    setPendingPromotion(null);
+    setAnimCoins(null);
+    setIsAnimatingShot(false);
+    setIsLudoAnimating(false);
+    setResultDismissed(false);
+    setNewlyUnlockedIds([]);
+    setActionError(null);
+    setStrikerOffset(0);
+    prevUnoSoundActionRef.current =
+      room.gameEnvelope?.gameId === 'uno' ? room.gameEnvelope.state.lastAction : null;
+  }, [currentMatchKey, room.gameEnvelope, room.seq]);
+
+  // Notify immediately when opponent requests a rematch while viewing final board or overlay
+  useEffect(() => {
+    const prevVotes = prevRematchVotesRef.current;
+    prevRematchVotesRef.current = room.rematchVotes;
+    if (room.status !== 'finished') return;
+
+    const newOpponentVotes = room.rematchVotes.filter(
+      (id) => id !== myUserId && !prevVotes.includes(id),
+    );
+    if (newOpponentVotes.length > 0 && !room.rematchVotes.includes(myUserId)) {
+      const voter = room.seats.find((s) => s.userId === newOpponentVotes[0]);
+      soundService.playChime();
+      hapticService.tap();
+      toastService.info(`${voter?.displayName ?? 'Opponent'} requested a rematch!`);
+      setResultDismissed(false);
+    }
+  }, [myUserId, room.rematchVotes, room.seats, room.status]);
+
+  // Play crisp UNO audio when remote opponent or bot takes an action
+  const onlineUnoLastAction =
+    room.gameEnvelope?.gameId === 'uno' ? room.gameEnvelope.state.lastAction : null;
+  const onlineUnoSeatIdx = mySeat?.seatIndex ?? 0;
+  useEffect(() => {
+    if (room.gameEnvelope?.gameId !== 'uno') {
+      prevUnoSoundActionRef.current = null;
+      return;
+    }
+    const action = onlineUnoLastAction;
+    if (!action || action === prevUnoSoundActionRef.current) {
+      prevUnoSoundActionRef.current = action;
+      return;
+    }
+    prevUnoSoundActionRef.current = action;
+
+    if (action.playerIndex === onlineUnoSeatIdx) return;
+
+    const actor = room.gameEnvelope.state.players[action.playerIndex];
+    if (action.type === 'play') {
+      if (actor && actor.hand.length === 1 && actor.unoCalled) {
+        soundService.playCapture();
+      }
+      soundService.playCardPlay();
+      hapticService.move();
+    } else if (action.type === 'draw') {
+      soundService.playCardDraw();
+      hapticService.tap();
+    } else if (action.type === 'pass') {
+      soundService.playClick();
+    } else if (action.type === 'penalty' || action.type === 'uno_shout' || action.type === 'uno_catch') {
+      soundService.playCapture();
+      hapticService.success();
+    }
+  }, [onlineUnoLastAction, onlineUnoSeatIdx, room.gameEnvelope]);
 
   // Persist active online match for 30s rejoin if disconnected or exited accidentally
   useEffect(() => {
@@ -472,7 +571,7 @@ export function OnlineGameArena({
       matchFormat: room.matchFormat,
       opponentName: cleanedOpponentName,
       opponentIsBot: room.mode === 'online_quick' ? false : room.isBotMatch,
-      aiDifficulty: room.aiDifficulty,
+      aiDifficulty: room.mode === 'online_quick' ? undefined : room.aiDifficulty,
       outcome: isDraw ? 'draw' : didWin ? 'win' : 'loss',
       durationSeconds,
       endedAt: room.endedAt ?? Date.now(),
@@ -1454,31 +1553,36 @@ export function OnlineGameArena({
               </div>
 
               {isMyTurn && (
-                <div className="w-full flex items-center gap-2 px-2">
-                  <Button
-                    variant="secondary"
-                    size="sm"
-                    onClick={() => setStrikerOffset((v) => Math.max(-1, v - 0.15))}
-                  >
-                    <ChevronLeft size={14} />
-                  </Button>
-                  <input
-                    type="range"
-                    min={-1}
-                    max={1}
-                    step={0.05}
-                    value={strikerOffset}
-                    aria-label="Position striker along baseline"
-                    onChange={(e) => setStrikerOffset(Number(e.target.value))}
-                    className="flex-1 accent-blue-600"
-                  />
-                  <Button
-                    variant="secondary"
-                    size="sm"
-                    onClick={() => setStrikerOffset((v) => Math.min(1, v + 0.15))}
-                  >
-                    <ChevronRight size={14} />
-                  </Button>
+                <div className="w-full space-y-1 px-2">
+                  <div className="w-full flex items-center gap-2">
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      onClick={() => setStrikerOffset((v) => Math.max(-1, v - 0.15))}
+                    >
+                      <ChevronLeft size={14} />
+                    </Button>
+                    <input
+                      type="range"
+                      min={-1}
+                      max={1}
+                      step={0.05}
+                      value={strikerOffset}
+                      aria-label="Position striker along baseline"
+                      onChange={(e) => setStrikerOffset(Number(e.target.value))}
+                      className="flex-1 accent-blue-600"
+                    />
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      onClick={() => setStrikerOffset((v) => Math.min(1, v + 0.15))}
+                    >
+                      <ChevronRight size={14} />
+                    </Button>
+                  </div>
+                  <p className="text-[11px] font-medium text-blue-600 dark:text-cyan-300 text-center">
+                    Drag back from the striker to aim &amp; shoot
+                  </p>
                 </div>
               )}
             </div>
@@ -1741,8 +1845,9 @@ export function OnlineGameArena({
                 gameState={st}
                 viewerSeatIndex={mySeatIdx}
                 interactive={isMyTurn}
+                hideBotBadges={room.mode === 'online_quick'}
                 onPlayCard={(cardId, chosenColor) => {
-                  soundService.playTokenMove();
+                  soundService.playCardPlay();
                   hapticService.move();
                   void dispatchAction({
                     type: 'uno:play',
@@ -1751,7 +1856,7 @@ export function OnlineGameArena({
                   });
                 }}
                 onDrawCard={() => {
-                  soundService.playClick();
+                  soundService.playCardDraw();
                   hapticService.tap();
                   void dispatchAction({ type: 'uno:draw' });
                 }}
@@ -1785,9 +1890,18 @@ export function OnlineGameArena({
             : null;
         const humanCount = room.seats.filter((s) => !s.isBot).length;
         const votedRematch = room.rematchVotes.includes(myUserId);
-        const rematchLabel = votedRematch
-          ? `Waiting Rematch (${room.rematchVotes.length}/${humanCount})`
-          : 'Play Rematch';
+        const opponentLeft =
+          room.mode === 'online_private' &&
+          (room.exitedUserIds ?? []).some((id) => id !== myUserId);
+        const opponentRequestedRematch =
+          !votedRematch && room.rematchVotes.some((id) => id !== myUserId);
+        const rematchLabel = opponentLeft
+          ? 'Opponent Left'
+          : votedRematch
+            ? `Waiting Rematch (${room.rematchVotes.length}/${humanCount})`
+            : opponentRequestedRematch
+              ? 'Accept Rematch'
+              : 'Play Rematch';
         const resultOutcome = isDraw ? 'draw' : didWin ? 'win' : 'loss';
         return (
           <MatchResultOverlay
@@ -1810,9 +1924,13 @@ export function OnlineGameArena({
                   : `${(winnerSeat?.displayName ?? 'Opponent').replace(/\s+Bot$/i, '')} Wins`
             }
             detail={
-              room.mode === 'online_quick' || !room.isBotMatch
-                ? 'Verified online match recorded to your profile.'
-                : 'Match result recorded to your standing.'
+              opponentLeft
+                ? 'Your friend exited the room. Return to the lobby to start a new match.'
+                : opponentRequestedRematch
+                  ? 'Your friend wants a rematch! Tap Accept Rematch to start.'
+                  : room.mode === 'online_quick' || !room.isBotMatch
+                    ? 'Verified online match recorded to your profile.'
+                    : 'Match result recorded to your standing.'
             }
             rewardCoins={
               !isDraw && didWin && room.mode === 'online_quick'
@@ -1826,16 +1944,22 @@ export function OnlineGameArena({
             exitLabel="Exit Room"
             onExit={() => void handleLeave()}
             rematchLabel={rematchLabel}
-            rematchDisabled={votedRematch}
+            rematchDisabled={votedRematch || opponentLeft}
             onRematch={() => {
               soundService.playClick();
               void backendAdapter.requestRematch(room.roomId).then((res) => {
                 if (res.ok && res.data) {
-                  setRoom(res.data);
+                  setRoom((prev) => (res.data!.seq >= prev.seq ? res.data! : prev));
                   setNewlyUnlockedIds([]);
+                  setActionError(null);
                   if (res.data.status !== 'finished') {
                     setResultDismissed(false);
                   }
+                } else {
+                  const errMsg =
+                    res.error?.message ?? 'Unable to request rematch right now.';
+                  setActionError(errMsg);
+                  toastService.error(errMsg);
                 }
               });
             }}

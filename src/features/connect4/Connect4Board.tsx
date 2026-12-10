@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { motion } from 'motion/react';
 import { ChevronDown } from 'lucide-react';
 import {
@@ -28,6 +28,13 @@ export function Connect4Board({
   onDropColumn,
 }: Connect4BoardProps) {
   const [hoveredCol, setHoveredCol] = useState<number | null>(null);
+  const pointerDownRef = useRef<{
+    col: number;
+    x: number;
+    y: number;
+    pointerId: number;
+  } | null>(null);
+  const lastPointerDropRef = useRef<{ col: number; at: number } | null>(null);
 
   const isWinningCell = (r: number, c: number) =>
     winningCells.some((cell) => cell.row === r && cell.col === c);
@@ -37,63 +44,115 @@ export function Connect4Board({
       ? getDropRowForColumn(board, hoveredCol)
       : -1;
 
+  const commitColumnDrop = (col: number, viaPointer: boolean) => {
+    const now = Date.now();
+    if (
+      !viaPointer &&
+      lastPointerDropRef.current &&
+      lastPointerDropRef.current.col === col &&
+      now - lastPointerDropRef.current.at < 350
+    ) {
+      return;
+    }
+    if (viaPointer) {
+      lastPointerDropRef.current = { col, at: now };
+    }
+    setHoveredCol(null);
+    onDropColumn(col);
+  };
+
+  const handleColPointerDown = (
+    col: number,
+    allowed: boolean,
+    e: React.PointerEvent<HTMLButtonElement>,
+  ) => {
+    if (!allowed || e.button > 0) return;
+    pointerDownRef.current = {
+      col,
+      x: e.clientX,
+      y: e.clientY,
+      pointerId: e.pointerId,
+    };
+  };
+
+  const handleColPointerUp = (
+    col: number,
+    allowed: boolean,
+    e: React.PointerEvent<HTMLButtonElement>,
+  ) => {
+    const down = pointerDownRef.current;
+    pointerDownRef.current = null;
+    if (!allowed || !down || down.col !== col || down.pointerId !== e.pointerId) {
+      return;
+    }
+    const dist = Math.hypot(e.clientX - down.x, e.clientY - down.y);
+    if (dist <= 28) {
+      commitColumnDrop(col, true);
+    }
+  };
+
   return (
     <div className="w-full select-none">
-      {/* Persistent Column Tap Header — steady targets without tap-blink or turn flash */}
-      <div className="grid grid-cols-7 gap-1.5 sm:gap-2 px-2.5 sm:px-3.5 mb-2">
+      {/* Persistent Column Tap Header — full-width column slots with zero dead gaps */}
+      <div className="grid grid-cols-7 gap-0 px-2 sm:px-3 mb-2">
         {Array.from({ length: CONNECT4_COLS }).map((_, col) => {
           const isColFull = getDropRowForColumn(board, col) === -1;
           const canDrop = interactive && !isColFull;
 
           return (
-            <button
-              key={col}
-              type="button"
-              disabled={isColFull}
-              aria-disabled={!canDrop}
-              onPointerEnter={(e) => {
-                if (e.pointerType === 'mouse' && canDrop) setHoveredCol(col);
-              }}
-              onPointerLeave={(e) => {
-                if (e.pointerType === 'mouse') {
-                  setHoveredCol((prev) => (prev === col ? null : prev));
-                }
-              }}
-              onClick={() => {
-                if (!canDrop) return;
-                setHoveredCol(null);
-                onDropColumn(col);
-              }}
-              aria-label={`Drop disc in column ${col + 1}`}
-              className={`h-9 sm:h-10 w-full rounded-xl flex items-center justify-center border ${
-                isColFull
-                  ? 'bg-slate-200/60 dark:bg-slate-800/50 text-slate-400 dark:text-slate-600 border-transparent opacity-45 cursor-default'
-                  : currentTurn === 1
-                    ? `bg-red-500/12 dark:bg-red-500/18 text-red-600 dark:text-red-300 border-red-400/40 ${
-                        canDrop
-                          ? 'cursor-pointer [@media(hover:hover)]:hover:bg-red-500/22'
-                          : 'cursor-default pointer-events-none'
-                      }`
-                    : `bg-amber-400/15 dark:bg-amber-400/20 text-amber-700 dark:text-amber-300 border-amber-400/45 ${
-                        canDrop
-                          ? 'cursor-pointer [@media(hover:hover)]:hover:bg-amber-400/28'
-                          : 'cursor-default pointer-events-none'
-                      }`
-              }`}
-            >
-              {isColFull ? (
-                <span className="text-[10px] font-mono font-bold">{col + 1}</span>
-              ) : (
-                <ChevronDown size={18} strokeWidth={2.75} />
-              )}
-            </button>
+            <div key={col} className="px-[3px] sm:px-1">
+              <button
+                type="button"
+                disabled={isColFull}
+                aria-disabled={!canDrop}
+                onPointerEnter={(e) => {
+                  if (e.pointerType === 'mouse' && canDrop) setHoveredCol(col);
+                }}
+                onPointerLeave={(e) => {
+                  if (e.pointerType === 'mouse') {
+                    setHoveredCol((prev) => (prev === col ? null : prev));
+                  }
+                }}
+                onPointerDown={(e) => handleColPointerDown(col, canDrop, e)}
+                onPointerUp={(e) => handleColPointerUp(col, canDrop, e)}
+                onPointerCancel={() => {
+                  pointerDownRef.current = null;
+                }}
+                onClick={() => {
+                  if (!canDrop) return;
+                  commitColumnDrop(col, false);
+                }}
+                aria-label={`Drop disc in column ${col + 1}`}
+                className={`h-9 sm:h-10 w-full rounded-xl flex items-center justify-center border touch-manipulation ${
+                  isColFull
+                    ? 'bg-slate-200/60 dark:bg-slate-800/50 text-slate-400 dark:text-slate-600 border-transparent opacity-45 cursor-default'
+                    : currentTurn === 1
+                      ? `bg-red-500/12 dark:bg-red-500/18 text-red-600 dark:text-red-300 border-red-400/40 ${
+                          canDrop
+                            ? 'cursor-pointer [@media(hover:hover)]:hover:bg-red-500/22'
+                            : 'cursor-default pointer-events-none'
+                        }`
+                      : `bg-amber-400/15 dark:bg-amber-400/20 text-amber-700 dark:text-amber-300 border-amber-400/45 ${
+                          canDrop
+                            ? 'cursor-pointer [@media(hover:hover)]:hover:bg-amber-400/28'
+                            : 'cursor-default pointer-events-none'
+                        }`
+                }`}
+              >
+                {isColFull ? (
+                  <span className="text-[10px] font-mono font-bold">{col + 1}</span>
+                ) : (
+                  <ChevronDown size={18} strokeWidth={2.75} />
+                )}
+              </button>
+            </div>
           );
         })}
       </div>
 
       {/* Royal Cobalt Glossy Molded Rack with Straight Vertical Chutes */}
-      <div className="relative rounded-2xl sm:rounded-3xl p-2.5 sm:p-3.5 bg-gradient-to-b from-[#1e5ee0] via-[#1344b5] to-[#0a2d82] shadow-[0_16px_38px_rgba(15,43,128,0.42)] border-2 border-[#60a5fa]/45">
-        <div className="grid grid-cols-7 gap-1.5 sm:gap-2">
+      <div className="relative rounded-2xl sm:rounded-3xl p-2 sm:p-3 bg-gradient-to-b from-[#1e5ee0] via-[#1344b5] to-[#0a2d82] shadow-[0_16px_38px_rgba(15,43,128,0.42)] border-2 border-[#60a5fa]/45">
+        <div className="grid grid-cols-7 gap-0">
           {Array.from({ length: CONNECT4_COLS }).map((_, col) => {
             const dropRow = getDropRowForColumn(board, col);
             const isColFull = dropRow === -1;
@@ -115,13 +174,17 @@ export function Connect4Board({
                   }
                 }}
                 onBlur={() => setHoveredCol((prev) => (prev === col ? null : prev))}
+                onPointerDown={(e) => handleColPointerDown(col, colInteractive, e)}
+                onPointerUp={(e) => handleColPointerUp(col, colInteractive, e)}
+                onPointerCancel={() => {
+                  pointerDownRef.current = null;
+                }}
                 onClick={() => {
                   if (!colInteractive) return;
-                  setHoveredCol(null);
-                  onDropColumn(col);
+                  commitColumnDrop(col, false);
                 }}
                 aria-label={`Column ${col + 1}${colInteractive ? '' : ' (full or unavailable)'}`}
-                className={`relative overflow-hidden flex flex-col gap-1.5 sm:gap-2 rounded-xl p-1 focus-visible:outline-2 focus-visible:outline-white ${
+                className={`relative overflow-hidden flex flex-col gap-1.5 sm:gap-2 rounded-xl px-[5px] py-1 sm:px-1.5 sm:py-1 touch-manipulation focus-visible:outline-2 focus-visible:outline-white ${
                   colInteractive
                     ? isColFocused
                       ? 'cursor-pointer bg-white/15 ring-1 ring-white/35'

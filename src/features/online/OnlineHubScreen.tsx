@@ -490,7 +490,7 @@ export function OnlineHubScreen({
             </div>
             <p className="text-xs text-slate-600 dark:text-slate-300">
               {sectionTab === 'leaderboard'
-                ? 'Auto-syncs on your 1st online match · Refreshes every 12 hours'
+                ? 'Auto-syncs on your 1st online match · Refreshes every 3 hours'
                 : `${COIN_ECONOMY.ONLINE_MATCH_ENTRY_FEE} coin entry · +${COIN_ECONOMY.ONLINE_MATCH_WIN_PAYOUT} win payout`}
             </p>
           </div>
@@ -901,7 +901,7 @@ export function OnlineHubScreen({
             )}
           </div>
 
-          {/* 12-Hour Schedule Strip (Desktop Only) & Pinned User Rank */}
+          {/* 3-Hour Schedule Strip (Desktop Only) & Pinned User Rank */}
           <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
             <div className="hidden md:flex relative overflow-hidden min-h-[42px] px-3 py-2 rounded-2xl bg-white dark:bg-[#0d1629] border border-slate-200 dark:border-cyan-400/20 items-center justify-between gap-2 text-[11px]">
               {!failedImages['lb_schedule'] && (
@@ -922,7 +922,7 @@ export function OnlineHubScreen({
               />
               <div className="relative z-10 flex items-center gap-2 text-slate-700 dark:text-slate-200 font-semibold">
                 <Clock size={14} className="text-amber-500 shrink-0" />
-                <span>Updates every 12 hours (12 AM &amp; 12 PM)</span>
+                <span>Updates every 3 hours</span>
               </div>
               {leaderboard?.nextUpdateAt && (
                 <span className="relative z-10 px-2 py-0.5 rounded-md bg-white/90 dark:bg-[#081020]/90 border border-slate-200/70 dark:border-slate-800 text-slate-600 dark:text-slate-300 tabular-nums shrink-0">

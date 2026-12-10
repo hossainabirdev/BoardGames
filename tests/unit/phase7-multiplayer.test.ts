@@ -93,7 +93,7 @@ describe('Phase 7: Server Auth, Matchmaking, Private Rooms & Authoritative Engin
     expect(okTurn.room?.gameEnvelope?.gameId).toBe('connect4');
   });
 
-  it('labels timeout bot fallback explicitly as BOT', () => {
+  it('assigns human-like names without BOT labels or aiDifficulty in online_quick fallback', () => {
     const manager = new MultiplayerRoomManager();
     const p1 = {
       userId: 'usr_solo',
@@ -116,11 +116,15 @@ describe('Phase 7: Server Auth, Matchmaking, Private Rooms & Authoritative Engin
     expect(botRoom?.isBotMatch).toBe(true);
     const botSeat = botRoom?.seats.find((s) => s.isBot);
     expect(botSeat).toBeDefined();
-    expect(botSeat?.botLabel).toBe('BOT');
-    expect(botSeat?.displayName.endsWith('Bot')).toBe(true);
+    expect(botSeat?.botLabel).toBeNull();
+    expect(/\bbot\b/i.test(botSeat?.displayName ?? '')).toBe(false);
+    expect(botRoom?.aiDifficulty).toBeUndefined();
+    const publicSnapshot = manager.getRoomSnapshot(botRoom!.roomId, p1.userId);
+    expect(publicSnapshot?.aiDifficulty).toBeUndefined();
+    expect(publicSnapshot?.seats.find((s) => s.isBot)?.botLabel).toBeNull();
   });
 
-  it('enforces Private Room creation, code join, ready state, host start, Chess validation, and rematch', () => {
+  it('enforces Private Room creation, code join, ready state, host start, Chess validation, rematch, and exit notice', () => {
     const manager = new MultiplayerRoomManager();
     const host = {
       userId: 'usr_host',
@@ -191,9 +195,18 @@ describe('Phase 7: Server Auth, Matchmaking, Private Rooms & Authoritative Engin
 
     const vote1 = manager.requestRematch(lobby.roomId, host.userId);
     expect(vote1.room?.status).toBe('finished');
+    expect(vote1.room?.rematchVotes).toContain(host.userId);
     const vote2 = manager.requestRematch(lobby.roomId, friend.userId);
     expect(vote2.room?.status).toBe('active');
+    expect(vote2.room?.rematchVotes).toEqual([]);
     // Seats swapped for fair rematch colors
     expect(vote2.room?.seats[0].userId).toBe(friend.userId);
+
+    // If friend resigns and exits finished room, host requesting rematch receives OPPONENT_LEFT
+    manager.performGameAction(lobby.roomId, friend.userId, { type: 'chess:resign' });
+    const leftAfterFinish = manager.leaveRoom(lobby.roomId, friend.userId);
+    expect(leftAfterFinish.room?.exitedUserIds).toContain(friend.userId);
+    const rematchAfterExit = manager.requestRematch(lobby.roomId, host.userId);
+    expect(rematchAfterExit.error?.code).toBe('OPPONENT_LEFT');
   });
 });

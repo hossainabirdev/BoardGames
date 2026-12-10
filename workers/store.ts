@@ -42,9 +42,12 @@ import type {
   FriendRequestEntry,
   FriendRequestStatus,
   GameId,
+  GameMode,
+  GameStatsRecord,
   LeaderboardEntry,
   LeaderboardGameBreakdown,
   LeaderboardResponse,
+  MatchHistoryRecord,
   PaidPassId,
   PaymentMethodKind,
   WalletSnapshot,
@@ -139,6 +142,23 @@ export interface StoredAiMatchRecord {
   endedAt: number;
 }
 
+export interface StoredSyncedMatchRecord {
+  matchId: string;
+  userId: string;
+  gameId: GameId;
+  mode: GameMode;
+  matchFormat: string;
+  opponentName: string;
+  opponentIsBot: boolean;
+  aiDifficulty?: AiDifficulty;
+  outcome: 'win' | 'loss' | 'draw';
+  durationSeconds: number;
+  coinsSpent: number;
+  coinsEarned: number;
+  ludoCapturesMade: number;
+  endedAt: number;
+}
+
 export interface DailyLeaderboardSnapshot {
   cycleKey: string;
   generatedAt: number;
@@ -176,11 +196,11 @@ export function getDailyNoonScheduleWindow(
   const month = shifted.getUTCMonth();
   const day = shifted.getUTCDate();
   const hour = shifted.getUTCHours();
-  const slotHour = hour >= 12 ? 12 : 0;
+  const slotHour = Math.floor(hour / 3) * 3;
 
   const cycleStartMs = Date.UTC(year, month, day, slotHour, 0, 0, 0) - offsetMs;
-  const TWELVE_HOURS_MS = 12 * 3600_000;
-  const nextUpdateAt = cycleStartMs + TWELVE_HOURS_MS;
+  const THREE_HOURS_MS = 3 * 3600_000;
+  const nextUpdateAt = cycleStartMs + THREE_HOURS_MS;
 
   const cy = year;
   const cm = String(month + 1).padStart(2, '0');
@@ -289,10 +309,40 @@ function parseClaimedDailyQuests(raw?: string | null): string[] {
 export class D1PersistenceStore {
   private db: D1Database;
   private tzOffsetMinutes: number;
+  private syncedTableEnsured = false;
 
   constructor(db: D1Database, tzOffsetMinutes = 360) {
     this.db = db;
     this.tzOffsetMinutes = tzOffsetMinutes;
+  }
+
+  private async ensureSyncedMatchesTable(): Promise<void> {
+    if (this.syncedTableEnsured) return;
+    try {
+      await this.db
+        .prepare(
+          `CREATE TABLE IF NOT EXISTS synced_matches (
+             match_id TEXT PRIMARY KEY,
+             user_id TEXT NOT NULL,
+             game_id TEXT NOT NULL,
+             mode TEXT NOT NULL,
+             match_format TEXT NOT NULL,
+             opponent_name TEXT NOT NULL,
+             opponent_is_bot INTEGER NOT NULL DEFAULT 0,
+             ai_difficulty TEXT,
+             outcome TEXT NOT NULL,
+             duration_seconds INTEGER NOT NULL DEFAULT 60,
+             coins_spent INTEGER NOT NULL DEFAULT 0,
+             coins_earned INTEGER NOT NULL DEFAULT 0,
+             ludo_captures_made INTEGER NOT NULL DEFAULT 0,
+             ended_at INTEGER NOT NULL
+           )`,
+        )
+        .run();
+    } catch {
+      // Ignore if running on a minimal mock D1 without full DDL support
+    }
+    this.syncedTableEnsured = true;
   }
 
   // ---------------------------------------------------------------- rows
@@ -1164,40 +1214,44 @@ export class D1PersistenceStore {
     }
     const wallet = await this.ensureWallet(userId, isGuest);
     const reward = getAiBotWinReward(aiDifficulty);
-    if (reward <= 0) {
-      return this.toWalletSnapshot(wallet);
-    }
-    const tierLabel = aiDifficulty.charAt(0).toUpperCase() + aiDifficulty.slice(1);
-    const credited = this.appendCredit(
-      wallet,
-      `ai_win_${matchId}`,
-      reward,
-      'match_win_ai',
-      `Offline ${gameId.toUpperCase()} victory vs ${tierLabel} AI (+${reward} coins)`,
-    );
-    const stmts = this.walletSaveStatements(wallet);
-    if (credited) {
-      const exists = await this.db
-        .prepare('SELECT 1 AS one FROM ai_matches WHERE match_id = ?')
-        .bind(matchId)
-        .first<{ one: number }>();
-      if (!exists) {
-        stmts.push(
-          this.db
-            .prepare(
-              'INSERT INTO ai_matches (match_id, user_id, game_id, ai_difficulty, ended_at) VALUES (?, ?, ?, ?, ?)',
-            )
-            .bind(matchId, userId, gameId, aiDifficulty, Date.now()),
-        );
-        stmts.push(
-          this.db.prepare(
-            `DELETE FROM ai_matches WHERE match_id NOT IN
-               (SELECT match_id FROM ai_matches ORDER BY ended_at DESC, rowid DESC LIMIT 1000)`,
-          ),
-        );
+    const stmts: D1PreparedStatement[] = [];
+
+    if (reward > 0) {
+      const tierLabel = aiDifficulty.charAt(0).toUpperCase() + aiDifficulty.slice(1);
+      const credited = this.appendCredit(
+        wallet,
+        `ai_win_${matchId}`,
+        reward,
+        'match_win_ai',
+        `Offline ${gameId.toUpperCase()} victory vs ${tierLabel} AI (+${reward} coins)`,
+      );
+      if (credited) {
+        stmts.push(...this.walletSaveStatements(wallet));
       }
     }
-    await this.db.batch(stmts);
+
+    const exists = await this.db
+      .prepare('SELECT 1 AS one FROM ai_matches WHERE match_id = ?')
+      .bind(matchId)
+      .first<{ one: number }>();
+    if (!exists) {
+      stmts.push(
+        this.db
+          .prepare(
+            'INSERT INTO ai_matches (match_id, user_id, game_id, ai_difficulty, ended_at) VALUES (?, ?, ?, ?, ?)',
+          )
+          .bind(matchId, userId, gameId, aiDifficulty, Date.now()),
+      );
+      stmts.push(
+        this.db.prepare(
+          `DELETE FROM ai_matches WHERE match_id NOT IN
+             (SELECT match_id FROM ai_matches ORDER BY ended_at DESC, rowid DESC LIMIT 1000)`,
+        ),
+      );
+    }
+    if (stmts.length > 0) {
+      await this.db.batch(stmts);
+    }
     return this.toWalletSnapshot(wallet);
   }
 
@@ -1292,6 +1346,23 @@ export class D1PersistenceStore {
         'QUEST_ALREADY_CLAIMED',
         `You have already claimed today's ${quest.title} reward (+${quest.rewardCoins} coins).`,
         409,
+      );
+    }
+
+    const summary = await this.computeUserMatchSummary(userId, now);
+    const progress =
+      quest.id === 'quest_win_2'
+        ? summary.winsToday
+        : quest.id === 'quest_ludo_cap_3'
+          ? summary.ludoCapturesToday
+          : quest.id === 'quest_play_3'
+            ? summary.matchesPlayedToday
+            : summary.currentStreak;
+    if (progress < quest.target) {
+      throw new WalletMutationError(
+        'QUEST_REQUIREMENTS_NOT_MET',
+        `Complete "${quest.title}" (${quest.description}) before claiming.`,
+        403,
       );
     }
 
@@ -1655,18 +1726,24 @@ export class D1PersistenceStore {
     }
   }
 
-  async acceptSyncEvents(userId: string, clientEventIds: string[]): Promise<string[]> {
+  async acceptSyncEvents(
+    userId: string,
+    clientEventIds: string[],
+    events?: unknown[],
+  ): Promise<string[]> {
     const accepted: string[] = [];
     const valid = clientEventIds.filter(
       (id) => typeof id === 'string' && id.length > 0 && id.length <= 120,
     );
     if (valid.length === 0) return [];
-    const stmts = valid.map((id) =>
+
+    const now = Date.now();
+    const stmts: D1PreparedStatement[] = valid.map((id) =>
       this.db
         .prepare(
           'INSERT OR IGNORE INTO offline_sync_events (user_id, client_event_id, event_type, processed_at) VALUES (?, ?, ?, ?)',
         )
-        .bind(userId, id, 'sync', Date.now()),
+        .bind(userId, id, 'sync', now),
     );
     stmts.push(
       this.db.prepare(
@@ -1674,9 +1751,144 @@ export class D1PersistenceStore {
            (SELECT rowid FROM offline_sync_events WHERE user_id = ? ORDER BY rowid DESC LIMIT 500)`,
       ).bind(userId, userId),
     );
+
+    const parsedSyncedMatches = this.parseSyncedMatchesFromEvents(userId, events, now);
+    if (parsedSyncedMatches.length > 0) {
+      await this.ensureSyncedMatchesTable();
+      for (const m of parsedSyncedMatches) {
+        stmts.push(
+          this.db
+            .prepare(
+              `INSERT OR IGNORE INTO synced_matches
+                 (match_id, user_id, game_id, mode, match_format, opponent_name,
+                  opponent_is_bot, ai_difficulty, outcome, duration_seconds,
+                  coins_spent, coins_earned, ludo_captures_made, ended_at)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+            )
+            .bind(
+              m.matchId,
+              m.userId,
+              m.gameId,
+              m.mode,
+              m.matchFormat,
+              m.opponentName,
+              m.opponentIsBot ? 1 : 0,
+              v(m.aiDifficulty ?? null),
+              m.outcome,
+              m.durationSeconds,
+              m.coinsSpent,
+              m.coinsEarned,
+              m.ludoCapturesMade,
+              m.endedAt,
+            ),
+        );
+      }
+      stmts.push(
+        this.db.prepare(
+          `DELETE FROM synced_matches WHERE user_id = ? AND match_id NOT IN
+             (SELECT match_id FROM synced_matches WHERE user_id = ? ORDER BY ended_at DESC LIMIT 500)`,
+        ).bind(userId, userId),
+      );
+    }
+
     await this.db.batch(stmts);
     for (const id of valid) accepted.push(id);
     return accepted;
+  }
+
+  private parseSyncedMatchesFromEvents(
+    userId: string,
+    events: unknown[] | undefined,
+    now: number,
+  ): StoredSyncedMatchRecord[] {
+    if (!Array.isArray(events) || events.length === 0) return [];
+    const validGames = new Set<string>([
+      'ludo',
+      'chess',
+      'carrom',
+      'connect4',
+      'checkers',
+      'tictactoe',
+      'memory',
+      'snakes_ladders',
+      'uno',
+    ]);
+    const validModes = new Set<string>([
+      'online_quick',
+      'online_private',
+      'offline_ai',
+      'pass_and_play',
+    ]);
+    const validDiffs = new Set<string>(['easy', 'medium', 'hard', 'expert']);
+    const out: StoredSyncedMatchRecord[] = [];
+
+    for (const rawEv of events) {
+      if (!rawEv || typeof rawEv !== 'object') continue;
+      const ev = rawEv as { eventType?: unknown; payloadJson?: unknown; payload?: unknown };
+      if (ev.eventType !== 'match_completed') continue;
+      let payload: Record<string, unknown> | null = null;
+      if (typeof ev.payloadJson === 'string') {
+        try {
+          payload = JSON.parse(ev.payloadJson) as Record<string, unknown>;
+        } catch {
+          payload = null;
+        }
+      } else if (ev.payload && typeof ev.payload === 'object') {
+        payload = ev.payload as Record<string, unknown>;
+      }
+      if (!payload) continue;
+
+      const matchId = typeof payload.matchId === 'string' ? payload.matchId.trim() : '';
+      const gameId = typeof payload.gameId === 'string' ? payload.gameId : '';
+      const mode = typeof payload.mode === 'string' ? payload.mode : '';
+      const outcome = typeof payload.outcome === 'string' ? payload.outcome : '';
+      if (
+        !matchId ||
+        matchId.length > 120 ||
+        !validGames.has(gameId) ||
+        !validModes.has(mode) ||
+        (outcome !== 'win' && outcome !== 'loss' && outcome !== 'draw')
+      ) {
+        continue;
+      }
+
+      const endedAtRaw = Number(payload.endedAt);
+      const endedAt =
+        Number.isFinite(endedAtRaw) && endedAtRaw > 0 && endedAtRaw <= now + 120_000
+          ? Math.round(endedAtRaw)
+          : now;
+      const rawDiff = typeof payload.aiDifficulty === 'string' ? payload.aiDifficulty : '';
+      const isOnlineQuick = mode === 'online_quick';
+
+      out.push({
+        matchId,
+        userId,
+        gameId: gameId as GameId,
+        mode: mode as GameMode,
+        matchFormat:
+          typeof payload.matchFormat === 'string' && payload.matchFormat.trim().length > 0
+            ? payload.matchFormat.trim().slice(0, 32)
+            : 'standard',
+        opponentName:
+          typeof payload.opponentName === 'string' && payload.opponentName.trim().length > 0
+            ? (isOnlineQuick
+                ? payload.opponentName.trim().replace(/\s+Bot$/i, '') || 'Online Player'
+                : payload.opponentName.trim()
+              ).slice(0, 48)
+            : isOnlineQuick
+              ? 'Online Player'
+              : 'Opponent',
+        opponentIsBot: isOnlineQuick ? false : Boolean(payload.opponentIsBot),
+        aiDifficulty: !isOnlineQuick && validDiffs.has(rawDiff) ? (rawDiff as AiDifficulty) : undefined,
+        outcome,
+        durationSeconds: Math.max(1, Math.min(86400, Math.round(Number(payload.durationSeconds) || 60))),
+        coinsSpent: Math.max(0, Math.min(100000, Math.round(Number(payload.coinsSpent) || 0))),
+        coinsEarned: Math.max(0, Math.min(100000, Math.round(Number(payload.coinsEarned) || 0))),
+        ludoCapturesMade: Math.max(0, Math.min(24, Math.round(Number(payload.ludoCapturesMade) || 0))),
+        endedAt,
+      });
+    }
+    return out;
   }
 
   // ------------------------------------------------------- friends & sync
@@ -2163,6 +2375,274 @@ export class D1PersistenceStore {
 
   // ------------------------------------------------------- matches & board
 
+  private async loadSyncedMatches(): Promise<StoredSyncedMatchRecord[]> {
+    await this.ensureSyncedMatchesTable();
+    try {
+      const res = await this.db
+        .prepare(`SELECT * FROM synced_matches ORDER BY ended_at DESC LIMIT 500`)
+        .all<{
+          match_id: string;
+          user_id: string;
+          game_id: string;
+          mode: string;
+          match_format: string;
+          opponent_name: string;
+          opponent_is_bot: number;
+          ai_difficulty: string | null;
+          outcome: string;
+          duration_seconds: number;
+          coins_spent: number;
+          coins_earned: number;
+          ludo_captures_made: number;
+          ended_at: number;
+        }>();
+      return (res.results ?? []).map((r) => ({
+        matchId: r.match_id,
+        userId: r.user_id,
+        gameId: r.game_id as GameId,
+        mode: r.mode as GameMode,
+        matchFormat: r.match_format,
+        opponentName: r.opponent_name,
+        opponentIsBot: r.opponent_is_bot === 1,
+        aiDifficulty: (r.ai_difficulty as AiDifficulty) ?? undefined,
+        outcome: (r.outcome === 'win' || r.outcome === 'loss' || r.outcome === 'draw'
+          ? r.outcome
+          : 'loss'),
+        durationSeconds: r.duration_seconds,
+        coinsSpent: r.coins_spent,
+        coinsEarned: r.coins_earned,
+        ludoCapturesMade: r.ludo_captures_made ?? 0,
+        endedAt: r.ended_at,
+      }));
+    } catch {
+      return [];
+    }
+  }
+
+  private async resolveRelatedUserIds(userId: string): Promise<{
+    relatedUserIds: Set<string>;
+    usersById: Map<string, StoredUserAccount>;
+    resolveCanonicalUid: (uid: string) => string;
+  }> {
+    const users = await this.loadAllUsers();
+    const usersById = new Map(users.map((u) => [u.userId, u]));
+    const emailCanonicalMap = new Map<string, string>();
+    for (const account of users) {
+      const emailKey = account.email.trim().toLowerCase();
+      if (!emailCanonicalMap.has(emailKey)) emailCanonicalMap.set(emailKey, account.userId);
+    }
+    const resolveCanonicalUid = (uid: string): string => {
+      const acc = usersById.get(uid);
+      if (!acc) return uid;
+      return emailCanonicalMap.get(acc.email.trim().toLowerCase()) ?? uid;
+    };
+
+    const targetAccount = usersById.get(userId);
+    const relatedUserIds = new Set<string>([userId]);
+    if (targetAccount) {
+      const targetEmail = targetAccount.email.trim().toLowerCase();
+      for (const acc of users) {
+        if (acc.email.trim().toLowerCase() === targetEmail) {
+          relatedUserIds.add(acc.userId);
+        }
+      }
+    }
+    return { relatedUserIds, usersById, resolveCanonicalUid };
+  }
+
+  private async computeUserMatchSummary(
+    userId: string,
+    now = Date.now(),
+  ): Promise<{
+    matches: MatchHistoryRecord[];
+    stats: GameStatsRecord[];
+    winsToday: number;
+    ludoCapturesToday: number;
+    matchesPlayedToday: number;
+    currentStreak: number;
+  }> {
+    const { relatedUserIds, usersById } = await this.resolveRelatedUserIds(userId);
+    const [onlineMatches, aiMatches, syncedMatches] = await Promise.all([
+      this.loadOnlineMatches(),
+      this.loadAiMatches(),
+      this.loadSyncedMatches(),
+    ]);
+
+    const todayKey = getUtcDateKey(now);
+    const seenIds = new Set<string>();
+    const combined: MatchHistoryRecord[] = [];
+    const userOnlineMatches = onlineMatches.filter((m) =>
+      m.playerUserIds.some((pid) => relatedUserIds.has(pid)),
+    );
+
+    let ludoCapturesToday = 0;
+
+    for (const m of userOnlineMatches) {
+      if (seenIds.has(m.matchId)) continue;
+      seenIds.add(m.matchId);
+      const outcome: 'win' | 'loss' | 'draw' =
+        m.winnerUserId === null
+          ? 'draw'
+          : relatedUserIds.has(m.winnerUserId)
+            ? 'win'
+            : 'loss';
+
+      const opponentId = m.playerUserIds.find((pid) => !relatedUserIds.has(pid));
+      const opponentUser = opponentId ? usersById.get(opponentId) : undefined;
+      const opponentName =
+        opponentUser?.displayName ||
+        (m.mode === 'online_private' ? 'Friend' : 'Online Player');
+
+      combined.push({
+        id: m.matchId,
+        gameId: m.gameId,
+        mode: m.mode,
+        matchFormat: m.matchFormat,
+        opponentName,
+        opponentIsBot: m.mode === 'online_quick' ? false : m.isBotMatch,
+        outcome,
+        durationSeconds: Math.max(1, m.durationSeconds || 60),
+        coinsSpent: m.mode === 'online_quick' ? COIN_ECONOMY.ONLINE_MATCH_ENTRY_FEE : 0,
+        coinsEarned:
+          m.mode === 'online_quick' && outcome === 'win'
+            ? COIN_ECONOMY.ONLINE_MATCH_WIN_PAYOUT
+            : 0,
+        endedAt: m.endedAt,
+      });
+    }
+
+    for (const s of syncedMatches) {
+      if (!relatedUserIds.has(s.userId)) continue;
+      if (getUtcDateKey(s.endedAt) === todayKey && s.gameId === 'ludo' && s.ludoCapturesMade > 0) {
+        ludoCapturesToday += s.ludoCapturesMade;
+      }
+      if (seenIds.has(s.matchId)) continue;
+      const matchesOnlineDuplicate =
+        (s.mode === 'online_quick' || s.mode === 'online_private') &&
+        userOnlineMatches.some(
+          (om) => om.gameId === s.gameId && Math.abs(om.endedAt - s.endedAt) <= 30_000,
+        );
+      if (matchesOnlineDuplicate) continue;
+
+      seenIds.add(s.matchId);
+      combined.push({
+        id: s.matchId,
+        gameId: s.gameId,
+        mode: s.mode,
+        matchFormat: s.matchFormat,
+        opponentName: s.opponentName,
+        opponentIsBot: s.mode === 'online_quick' ? false : s.opponentIsBot,
+        aiDifficulty: s.mode === 'online_quick' ? undefined : s.aiDifficulty,
+        outcome: s.outcome,
+        durationSeconds: s.durationSeconds,
+        coinsSpent: s.coinsSpent,
+        coinsEarned: s.coinsEarned,
+        ludoCapturesMade: s.ludoCapturesMade > 0 ? s.ludoCapturesMade : undefined,
+        endedAt: s.endedAt,
+      });
+    }
+
+    for (const ai of aiMatches) {
+      if (!relatedUserIds.has(ai.userId)) continue;
+      if (seenIds.has(ai.matchId)) continue;
+      seenIds.add(ai.matchId);
+      const tierLabel = ai.aiDifficulty
+        ? ai.aiDifficulty.charAt(0).toUpperCase() + ai.aiDifficulty.slice(1)
+        : 'Medium';
+      combined.push({
+        id: ai.matchId,
+        gameId: ai.gameId,
+        mode: 'offline_ai',
+        matchFormat: 'standard',
+        opponentName: `${tierLabel} AI`,
+        opponentIsBot: true,
+        aiDifficulty: ai.aiDifficulty ?? 'medium',
+        outcome: 'win',
+        durationSeconds: 60,
+        coinsSpent: 0,
+        coinsEarned: getAiBotWinReward(ai.aiDifficulty),
+        endedAt: ai.endedAt,
+      });
+    }
+
+    combined.sort((a, b) => b.endedAt - a.endedAt);
+
+    let winsToday = 0;
+    let matchesPlayedToday = 0;
+    for (const m of combined) {
+      if (getUtcDateKey(m.endedAt) === todayKey) {
+        matchesPlayedToday += 1;
+        if (m.outcome === 'win') winsToday += 1;
+      }
+    }
+
+    let currentStreak = 0;
+    for (const m of combined) {
+      if (m.outcome === 'win') currentStreak += 1;
+      else break;
+    }
+
+    // Build chronological stats buckets matching localRepository keys
+    const statsMap = new Map<string, GameStatsRecord>();
+    const chronological = [...combined].sort((a, b) => a.endedAt - b.endedAt);
+    for (const m of chronological) {
+      const opponentCategory: GameStatsRecord['opponentCategory'] =
+        m.mode === 'offline_ai'
+          ? 'ai_offline'
+          : m.mode === 'pass_and_play'
+            ? 'pass_and_play'
+            : m.opponentIsBot
+              ? 'ai_fallback'
+              : 'human_online';
+      const id = `${m.gameId}:${opponentCategory}:${m.matchFormat}`;
+      const existing = statsMap.get(id) ?? {
+        id,
+        gameId: m.gameId,
+        opponentCategory,
+        matchFormat: m.matchFormat,
+        matchesPlayed: 0,
+        wins: 0,
+        losses: 0,
+        draws: 0,
+        currentStreak: 0,
+        bestStreak: 0,
+        updatedAt: m.endedAt,
+      };
+      const isWin = m.outcome === 'win';
+      const nextStreak = isWin ? existing.currentStreak + 1 : 0;
+      statsMap.set(id, {
+        ...existing,
+        matchesPlayed: existing.matchesPlayed + 1,
+        wins: existing.wins + (isWin ? 1 : 0),
+        losses: existing.losses + (m.outcome === 'loss' ? 1 : 0),
+        draws: existing.draws + (m.outcome === 'draw' ? 1 : 0),
+        currentStreak: nextStreak,
+        bestStreak: Math.max(existing.bestStreak, nextStreak),
+        updatedAt: Math.max(existing.updatedAt, m.endedAt),
+      });
+    }
+
+    return {
+      matches: combined.slice(0, 200),
+      stats: Array.from(statsMap.values()),
+      winsToday,
+      ludoCapturesToday,
+      matchesPlayedToday,
+      currentStreak,
+    };
+  }
+
+  async getProfileStats(userId: string): Promise<{
+    matches: MatchHistoryRecord[];
+    stats: GameStatsRecord[];
+  }> {
+    const summary = await this.computeUserMatchSummary(userId);
+    return {
+      matches: summary.matches,
+      stats: summary.stats,
+    };
+  }
+
   private async loadOnlineMatches(): Promise<StoredOnlineMatchRecord[]> {
     const res = await this.db
       .prepare(
@@ -2640,7 +3120,7 @@ export class D1PersistenceStore {
         hasCompletedOnlineMatch,
         updatedAt: snapRow.generated_at,
         nextUpdateAt: snapRow.next_update_at,
-        scheduleLabel: 'Every 12 Hours (12 AM / 12 PM)',
+        scheduleLabel: 'Every 3 Hours',
       };
     }
 
@@ -2669,7 +3149,7 @@ export class D1PersistenceStore {
       hasCompletedOnlineMatch,
       updatedAt: nowMs,
       nextUpdateAt: windowInfo.nextUpdateAt,
-      scheduleLabel: 'Every 12 Hours (12 AM / 12 PM)',
+      scheduleLabel: 'Every 3 Hours',
     };
   }
 }
