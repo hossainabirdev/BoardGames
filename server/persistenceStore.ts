@@ -57,6 +57,8 @@ export interface StoredWallet {
   referralCount: number;
   referredByUserId: string | null;
   lastUsernameChangedAt: number | null;
+  claimedDailyQuestsDate?: string | null;
+  claimedDailyQuestIds?: string[];
   transactions: CoinTransaction[];
 }
 
@@ -250,6 +252,8 @@ class PersistenceStore {
         referralCount: 0,
         referredByUserId: null,
         lastUsernameChangedAt: null,
+        claimedDailyQuestsDate: getUtcDateKey(now),
+        claimedDailyQuestIds: [],
         transactions: [
           {
             id: `tx_${crypto.randomUUID()}`,
@@ -280,13 +284,28 @@ class PersistenceStore {
       if (wallet.lastDailyClaimDate === undefined) wallet.lastDailyClaimDate = null;
       if (wallet.dailyAdClaimsDate === undefined) wallet.dailyAdClaimsDate = null;
       if (wallet.lastUsernameChangedAt === undefined) wallet.lastUsernameChangedAt = null;
+      if (wallet.claimedDailyQuestsDate === undefined) wallet.claimedDailyQuestsDate = null;
+      if (!Array.isArray(wallet.claimedDailyQuestIds)) wallet.claimedDailyQuestIds = [];
     }
 
-    // Reset daily ad counter when UTC date rolls over
+    // Reset daily counters when UTC date rolls over
     const today = getUtcDateKey(now);
     if (wallet.dailyAdClaimsDate !== today) {
       wallet.dailyAdClaimsDate = today;
       wallet.dailyAdClaimsUsed = 0;
+    }
+
+    const questPrefix = `quest_${wallet.userId}_${today}_`;
+    const txClaimedToday = wallet.transactions
+      .filter((tx) => tx.idempotencyKey.startsWith(questPrefix))
+      .map((tx) => tx.idempotencyKey.slice(questPrefix.length));
+    if (wallet.claimedDailyQuestsDate !== today) {
+      wallet.claimedDailyQuestsDate = today;
+      wallet.claimedDailyQuestIds = Array.from(new Set(txClaimedToday));
+    } else if (txClaimedToday.length > 0) {
+      wallet.claimedDailyQuestIds = Array.from(
+        new Set([...(wallet.claimedDailyQuestIds ?? []), ...txClaimedToday]),
+      );
     }
 
     return wallet;
@@ -304,9 +323,14 @@ class PersistenceStore {
         : null;
 
     const questPrefix = `quest_${wallet.userId}_${today}_`;
-    const claimedDailyQuestIds = wallet.transactions
+    const txClaimedIds = wallet.transactions
       .filter((tx) => tx.idempotencyKey.startsWith(questPrefix))
       .map((tx) => tx.idempotencyKey.slice(questPrefix.length));
+    const persistedIds =
+      wallet.claimedDailyQuestsDate === today && Array.isArray(wallet.claimedDailyQuestIds)
+        ? wallet.claimedDailyQuestIds
+        : [];
+    const claimedDailyQuestIds = Array.from(new Set([...persistedIds, ...txClaimedIds]));
 
     return {
       isConnectedToAuthority: true,
@@ -815,7 +839,13 @@ class PersistenceStore {
     const wallet = this.ensureWalletSync(db, userId, isGuest);
     const idemKey = `quest_${userId}_${today}_${quest.id}`;
 
-    if (wallet.transactions.some((tx) => tx.idempotencyKey === idemKey)) {
+    const alreadyRecordedOnWallet =
+      wallet.claimedDailyQuestsDate === today &&
+      (wallet.claimedDailyQuestIds ?? []).includes(quest.id);
+    if (
+      alreadyRecordedOnWallet ||
+      wallet.transactions.some((tx) => tx.idempotencyKey === idemKey)
+    ) {
       throw new WalletMutationError(
         'QUEST_ALREADY_CLAIMED',
         `You have already claimed today's ${quest.title} reward (+${quest.rewardCoins} coins).`,
@@ -823,7 +853,12 @@ class PersistenceStore {
       );
     }
 
-    this.appendCredit(
+    wallet.claimedDailyQuestsDate = today;
+    wallet.claimedDailyQuestIds = Array.from(
+      new Set([...(wallet.claimedDailyQuestIds ?? []), quest.id]),
+    );
+
+    const credited = this.appendCredit(
       wallet,
       idemKey,
       quest.rewardCoins,
@@ -831,6 +866,13 @@ class PersistenceStore {
       `${quest.title} completed (+${quest.rewardCoins} coins)`,
       now,
     );
+    if (!credited) {
+      throw new WalletMutationError(
+        'QUEST_ALREADY_CLAIMED',
+        `You have already claimed today's ${quest.title} reward (+${quest.rewardCoins} coins).`,
+        409,
+      );
+    }
 
     await this.persist();
     return this.toWalletSnapshot(wallet, now);

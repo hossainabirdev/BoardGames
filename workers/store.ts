@@ -114,6 +114,8 @@ export interface StoredWallet {
   referralCount: number;
   referredByUserId: string | null;
   lastUsernameChangedAt: number | null;
+  claimedDailyQuestsDate?: string | null;
+  claimedDailyQuestIds?: string[];
   transactions: CoinTransaction[];
 }
 
@@ -227,6 +229,8 @@ interface WalletRow {
   referral_count: number;
   referred_by_user_id: string | null;
   last_username_changed_at: number | null;
+  claimed_daily_quests_date?: string | null;
+  claimed_daily_quests_json?: string | null;
 }
 
 interface TxRow {
@@ -267,6 +271,19 @@ function rowToTx(row: TxRow): CoinTransaction {
     description: row.description,
     createdAt: row.created_at,
   };
+}
+
+function parseClaimedDailyQuests(raw?: string | null): string[] {
+  if (!raw) return [];
+  try {
+    const parsed = JSON.parse(raw) as unknown;
+    if (!Array.isArray(parsed)) return [];
+    return Array.from(
+      new Set(parsed.filter((item): item is string => typeof item === 'string' && item.length > 0)),
+    );
+  } catch {
+    return [];
+  }
 }
 
 export class D1PersistenceStore {
@@ -354,13 +371,19 @@ export class D1PersistenceStore {
       referralCount: row.referral_count,
       referredByUserId: row.referred_by_user_id,
       lastUsernameChangedAt: row.last_username_changed_at,
+      claimedDailyQuestsDate: row.claimed_daily_quests_date ?? null,
+      claimedDailyQuestIds: parseClaimedDailyQuests(row.claimed_daily_quests_json),
       transactions,
     };
   }
 
   /** Loads a wallet, creating it (starter coins + starter tx) if missing — exactly like ensureWalletSync. */
-  private async ensureWallet(userId: string, isGuest: boolean): Promise<StoredWallet> {
+  private async ensureWalletWithStatus(
+    userId: string,
+    isGuest: boolean,
+  ): Promise<{ wallet: StoredWallet; needsPersist: boolean; rowExisted: boolean }> {
     const now = Date.now();
+    const today = getUtcDateKey(now);
     const row = await this.loadWalletRow(userId);
     if (!row) {
       const starterAmount = isGuest
@@ -373,7 +396,7 @@ export class D1PersistenceStore {
         totalEarned: starterAmount,
         totalSpent: 0,
         dailyAdClaimsUsed: 0,
-        dailyAdClaimsDate: getUtcDateKey(now),
+        dailyAdClaimsDate: today,
         lastDailyClaimAt: null,
         lastDailyClaimDate: null,
         adFreeUntil: null,
@@ -382,6 +405,8 @@ export class D1PersistenceStore {
         referralCount: 0,
         referredByUserId: null,
         lastUsernameChangedAt: null,
+        claimedDailyQuestsDate: today,
+        claimedDailyQuestIds: [],
         transactions: [
           {
             id: `tx_${randomUUID()}`,
@@ -396,11 +421,15 @@ export class D1PersistenceStore {
           },
         ],
       };
-      return wallet;
+      return { wallet, needsPersist: true, rowExisted: false };
     }
     const wallet = this.rowToWallet(row, await this.loadTransactions(userId));
+    let needsPersist = false;
     // Backfill new fields on pre-existing wallets (same as the Express store).
-    if (!wallet.referralCode) wallet.referralCode = await generateReferralCode(userId);
+    if (!wallet.referralCode) {
+      wallet.referralCode = await generateReferralCode(userId);
+      needsPersist = true;
+    }
     if (wallet.trialClaimed === undefined) wallet.trialClaimed = false;
     if (wallet.referralCount === undefined) wallet.referralCount = 0;
     if (wallet.referredByUserId === undefined) wallet.referredByUserId = null;
@@ -410,16 +439,40 @@ export class D1PersistenceStore {
     if (wallet.dailyAdClaimsDate === undefined) wallet.dailyAdClaimsDate = null;
     if (wallet.lastUsernameChangedAt === undefined) wallet.lastUsernameChangedAt = null;
     // Reset daily ad counter when UTC date rolls over.
-    const today = getUtcDateKey(now);
     if (wallet.dailyAdClaimsDate !== today) {
       wallet.dailyAdClaimsDate = today;
       wallet.dailyAdClaimsUsed = 0;
+      needsPersist = true;
     }
+
+    const questPrefix = `quest_${wallet.userId}_${today}_`;
+    const txClaimedToday = wallet.transactions
+      .filter((tx) => tx.idempotencyKey.startsWith(questPrefix))
+      .map((tx) => tx.idempotencyKey.slice(questPrefix.length));
+    const currentPersisted = wallet.claimedDailyQuestIds ?? [];
+    if (wallet.claimedDailyQuestsDate !== today) {
+      wallet.claimedDailyQuestsDate = today;
+      wallet.claimedDailyQuestIds = Array.from(new Set(txClaimedToday));
+      needsPersist = true;
+    } else if (txClaimedToday.some((id) => !currentPersisted.includes(id))) {
+      wallet.claimedDailyQuestIds = Array.from(new Set([...currentPersisted, ...txClaimedToday]));
+      needsPersist = true;
+    }
+
+    return { wallet, needsPersist, rowExisted: true };
+  }
+
+  private async ensureWallet(userId: string, isGuest: boolean): Promise<StoredWallet> {
+    const { wallet } = await this.ensureWalletWithStatus(userId, isGuest);
     return wallet;
   }
 
   /** Writes a wallet + its (max 80) transactions in one D1 batch (atomic). */
   private walletSaveStatements(wallet: StoredWallet): D1PreparedStatement[] {
+    const claimedDate = wallet.claimedDailyQuestsDate ?? getUtcDateKey();
+    const claimedJson = JSON.stringify(
+      Array.from(new Set(wallet.claimedDailyQuestIds ?? [])),
+    );
     const stmts: D1PreparedStatement[] = [
       this.db
         .prepare(
@@ -428,8 +481,8 @@ export class D1PersistenceStore {
               daily_ad_claims_used, daily_ad_claims_date, last_daily_claim_at,
               last_daily_claim_date, ad_free_until, trial_claimed,
               referral_code, referral_count, referred_by_user_id,
-              last_username_changed_at)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+              last_username_changed_at, claimed_daily_quests_date, claimed_daily_quests_json)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
            ON CONFLICT(user_id) DO UPDATE SET
              balance = excluded.balance, total_earned = excluded.total_earned,
              total_spent = excluded.total_spent, updated_at = excluded.updated_at,
@@ -442,7 +495,9 @@ export class D1PersistenceStore {
              referral_code = excluded.referral_code,
              referral_count = excluded.referral_count,
              referred_by_user_id = excluded.referred_by_user_id,
-             last_username_changed_at = excluded.last_username_changed_at`,
+             last_username_changed_at = excluded.last_username_changed_at,
+             claimed_daily_quests_date = excluded.claimed_daily_quests_date,
+             claimed_daily_quests_json = excluded.claimed_daily_quests_json`,
         )
         .bind(
           wallet.userId,
@@ -460,6 +515,8 @@ export class D1PersistenceStore {
           wallet.referralCount,
           v(wallet.referredByUserId),
           v(wallet.lastUsernameChangedAt),
+          v(claimedDate),
+          claimedJson,
         ),
       this.db.prepare('DELETE FROM coin_transactions WHERE user_id = ?').bind(wallet.userId),
     ];
@@ -503,9 +560,14 @@ export class D1PersistenceStore {
         : null;
 
     const questPrefix = `quest_${wallet.userId}_${today}_`;
-    const claimedDailyQuestIds = wallet.transactions
+    const txClaimedIds = wallet.transactions
       .filter((tx) => tx.idempotencyKey.startsWith(questPrefix))
       .map((tx) => tx.idempotencyKey.slice(questPrefix.length));
+    const persistedIds =
+      wallet.claimedDailyQuestsDate === today && Array.isArray(wallet.claimedDailyQuestIds)
+        ? wallet.claimedDailyQuestIds
+        : [];
+    const claimedDailyQuestIds = Array.from(new Set([...persistedIds, ...txClaimedIds]));
 
     return {
       isConnectedToAuthority: true,
@@ -723,6 +785,19 @@ export class D1PersistenceStore {
       return { migratedCoins: 0 };
     }
     const cloudWallet = await this.ensureWallet(cloudUserId, false);
+    const today = getUtcDateKey();
+    const guestClaimedToday =
+      guestRow.claimed_daily_quests_date === today
+        ? parseClaimedDailyQuests(guestRow.claimed_daily_quests_json)
+        : [];
+    if (guestClaimedToday.length > 0) {
+      const existingCloudClaimed =
+        cloudWallet.claimedDailyQuestsDate === today ? (cloudWallet.claimedDailyQuestIds ?? []) : [];
+      cloudWallet.claimedDailyQuestsDate = today;
+      cloudWallet.claimedDailyQuestIds = Array.from(
+        new Set([...existingCloudClaimed, ...guestClaimedToday]),
+      );
+    }
     const migratedCoins = guestRow.balance;
     this.appendCredit(
       cloudWallet,
@@ -980,8 +1055,32 @@ export class D1PersistenceStore {
   // ----------------------------------------------------------------- wallet
 
   async getWalletSnapshot(userId: string, isGuest: boolean): Promise<WalletSnapshot> {
-    const wallet = await this.ensureWallet(userId, isGuest);
-    await this.saveWallet(wallet);
+    const { wallet, needsPersist, rowExisted } = await this.ensureWalletWithStatus(userId, isGuest);
+    if (!rowExisted) {
+      await this.saveWallet(wallet);
+    } else if (needsPersist) {
+      await this.db
+        .prepare(
+          `UPDATE wallets
+           SET daily_ad_claims_used = ?,
+               daily_ad_claims_date = ?,
+               referral_code = ?,
+               claimed_daily_quests_date = ?,
+               claimed_daily_quests_json = ?,
+               updated_at = ?
+           WHERE user_id = ?`,
+        )
+        .bind(
+          wallet.dailyAdClaimsUsed,
+          v(wallet.dailyAdClaimsDate),
+          v(wallet.referralCode || null),
+          v(wallet.claimedDailyQuestsDate ?? getUtcDateKey()),
+          JSON.stringify(Array.from(new Set(wallet.claimedDailyQuestIds ?? []))),
+          Date.now(),
+          wallet.userId,
+        )
+        .run();
+    }
     return this.toWalletSnapshot(wallet);
   }
 
@@ -1113,10 +1212,70 @@ export class D1PersistenceStore {
     }
     const now = Date.now();
     const today = getUtcDateKey(now);
-    const wallet = await this.ensureWallet(userId, isGuest);
-    const idemKey = `quest_${userId}_${today}_${quest.id}`;
+    const { wallet, rowExisted } = await this.ensureWalletWithStatus(userId, isGuest);
 
-    if (wallet.transactions.some((tx) => tx.idempotencyKey === idemKey)) {
+    if (!rowExisted) {
+      const starterTx = wallet.transactions[0];
+      const initStmts: D1PreparedStatement[] = [
+        this.db
+          .prepare(
+            `INSERT OR IGNORE INTO wallets
+               (user_id, balance, total_earned, total_spent, updated_at,
+                daily_ad_claims_used, daily_ad_claims_date, last_daily_claim_at,
+                last_daily_claim_date, ad_free_until, trial_claimed,
+                referral_code, referral_count, referred_by_user_id,
+                last_username_changed_at, claimed_daily_quests_date, claimed_daily_quests_json)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          )
+          .bind(
+            wallet.userId,
+            wallet.balance,
+            wallet.totalEarned,
+            wallet.totalSpent,
+            now,
+            wallet.dailyAdClaimsUsed,
+            v(wallet.dailyAdClaimsDate),
+            v(wallet.lastDailyClaimAt),
+            v(wallet.lastDailyClaimDate),
+            v(wallet.adFreeUntil),
+            wallet.trialClaimed ? 1 : 0,
+            v(wallet.referralCode || null),
+            wallet.referralCount,
+            v(wallet.referredByUserId),
+            v(wallet.lastUsernameChangedAt),
+            today,
+            '[]',
+          ),
+      ];
+      if (starterTx) {
+        initStmts.push(
+          this.db
+            .prepare(
+              `INSERT OR IGNORE INTO coin_transactions
+                 (id, user_id, idempotency_key, tx_type, amount, balance_after,
+                  description, created_at)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+            )
+            .bind(
+              starterTx.id,
+              wallet.userId,
+              starterTx.idempotencyKey,
+              starterTx.txType,
+              starterTx.amount,
+              starterTx.balanceAfter,
+              starterTx.description,
+              starterTx.createdAt,
+            ),
+        );
+      }
+      await this.db.batch(initStmts);
+    }
+
+    const idemKey = `quest_${userId}_${today}_${quest.id}`;
+    const alreadyRecordedOnWallet =
+      wallet.claimedDailyQuestsDate === today &&
+      (wallet.claimedDailyQuestIds ?? []).includes(quest.id);
+    if (alreadyRecordedOnWallet) {
       throw new WalletMutationError(
         'QUEST_ALREADY_CLAIMED',
         `You have already claimed today's ${quest.title} reward (+${quest.rewardCoins} coins).`,
@@ -1124,17 +1283,95 @@ export class D1PersistenceStore {
       );
     }
 
-    this.appendCredit(
-      wallet,
-      idemKey,
-      quest.rewardCoins,
-      quest.kind === 'streak' ? 'streak_bonus' : 'quest_reward',
-      `${quest.title} completed (+${quest.rewardCoins} coins)`,
-      now,
-    );
+    const existingTx = await this.db
+      .prepare('SELECT id FROM coin_transactions WHERE user_id = ? AND idempotency_key = ? LIMIT 1')
+      .bind(userId, idemKey)
+      .first<{ id: string }>();
+    if (existingTx) {
+      throw new WalletMutationError(
+        'QUEST_ALREADY_CLAIMED',
+        `You have already claimed today's ${quest.title} reward (+${quest.rewardCoins} coins).`,
+        409,
+      );
+    }
 
-    await this.saveWallet(wallet);
-    return this.toWalletSnapshot(wallet, now);
+    const baseClaimed =
+      wallet.claimedDailyQuestsDate === today ? (wallet.claimedDailyQuestIds ?? []) : [];
+    const nextClaimedIds = Array.from(new Set([...baseClaimed, quest.id]));
+    const txId = `tx_${randomUUID()}`;
+    const txType: CoinTransactionType = quest.kind === 'streak' ? 'streak_bonus' : 'quest_reward';
+    const description = `${quest.title} completed (+${quest.rewardCoins} coins)`;
+
+    try {
+      await this.db.batch([
+        this.db
+          .prepare(
+            `INSERT INTO coin_transactions
+               (id, user_id, idempotency_key, tx_type, amount, balance_after,
+                description, created_at)
+             SELECT ?, ?, ?, ?, ?, balance + ?, ?, ?
+             FROM wallets
+             WHERE user_id = ?`,
+          )
+          .bind(
+            txId,
+            userId,
+            idemKey,
+            txType,
+            quest.rewardCoins,
+            quest.rewardCoins,
+            description,
+            now,
+            userId,
+          ),
+        this.db
+          .prepare(
+            `UPDATE wallets
+             SET balance = balance + ?,
+                 total_earned = total_earned + ?,
+                 updated_at = ?,
+                 claimed_daily_quests_date = ?,
+                 claimed_daily_quests_json = ?
+             WHERE user_id = ?`,
+          )
+          .bind(
+            quest.rewardCoins,
+            quest.rewardCoins,
+            now,
+            today,
+            JSON.stringify(nextClaimedIds),
+            userId,
+          ),
+      ]);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      if (/unique|constraint/i.test(msg)) {
+        throw new WalletMutationError(
+          'QUEST_ALREADY_CLAIMED',
+          `You have already claimed today's ${quest.title} reward (+${quest.rewardCoins} coins).`,
+          409,
+        );
+      }
+      throw err;
+    }
+
+    const { wallet: updated, needsPersist } = await this.ensureWalletWithStatus(userId, isGuest);
+    if (needsPersist) {
+      await this.db
+        .prepare(
+          `UPDATE wallets
+           SET claimed_daily_quests_date = ?,
+               claimed_daily_quests_json = ?
+           WHERE user_id = ?`,
+        )
+        .bind(
+          v(updated.claimedDailyQuestsDate ?? today),
+          JSON.stringify(Array.from(new Set(updated.claimedDailyQuestIds ?? []))),
+          userId,
+        )
+        .run();
+    }
+    return this.toWalletSnapshot(updated, now);
   }
 
   async reserveOnlineEntryFee(

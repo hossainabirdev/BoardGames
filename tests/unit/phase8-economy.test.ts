@@ -466,6 +466,65 @@ describe('Phase 8: Coin Wallet Economy, Ads, Subscriptions, Referrals & Flags', 
       expect(streakRes.data.claimedDailyQuestIds).toEqual(
         expect.arrayContaining(['quest_win_2', 'streak_3']),
       );
+
+      // 6. Concurrent double-tap on the same daily quest must grant +5 only once
+      const [concA, concB] = await Promise.all([
+        fetch(`${baseUrl}/api/wallet/quest-claim`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'X-Requested-With': 'BoardGames',
+            Authorization: `Bearer ${token}`,
+          },
+          body: JSON.stringify({ questId: 'quest_play_3' }),
+        }),
+        fetch(`${baseUrl}/api/wallet/quest-claim`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'X-Requested-With': 'BoardGames',
+            Authorization: `Bearer ${token}`,
+          },
+          body: JSON.stringify({ questId: 'quest_play_3' }),
+        }),
+      ]);
+      const statuses = [concA.status, concB.status].sort((a, b) => a - b);
+      expect(statuses).toEqual([200, 409]);
+
+      // 7. Claiming remains locked even after >80 subsequent wallet transactions evict the quest tx
+      for (let i = 0; i < 85; i += 1) {
+        await persistenceStore.creditAiBotWin(
+          regRes.data.user.userId,
+          false,
+          `evict_tx_${i}_${crypto.randomUUID()}`,
+          'chess',
+          'medium',
+        );
+      }
+      const walletAfterEviction = await fetch(`${baseUrl}/api/wallet`, {
+        headers: { Authorization: `Bearer ${token}` },
+      }).then((r) => r.json());
+      expect(walletAfterEviction.ok).toBe(true);
+      expect(walletAfterEviction.data.claimedDailyQuestIds).toEqual(
+        expect.arrayContaining(['quest_win_2', 'streak_3', 'quest_play_3']),
+      );
+      const balanceBeforeReplay = walletAfterEviction.data.authoritativeBalance as number;
+
+      const postEvictionClaim = await fetch(`${baseUrl}/api/wallet/quest-claim`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-Requested-With': 'BoardGames',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({ questId: 'quest_win_2' }),
+      });
+      expect(postEvictionClaim.status).toBe(409);
+
+      const walletAfterReplay = await fetch(`${baseUrl}/api/wallet`, {
+        headers: { Authorization: `Bearer ${token}` },
+      }).then((r) => r.json());
+      expect(walletAfterReplay.data.authoritativeBalance).toBe(balanceBeforeReplay);
     } finally {
       await new Promise<void>((resolve) => server.httpServer.close(() => resolve()));
     }

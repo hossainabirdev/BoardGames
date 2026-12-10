@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import {
   ArrowDownLeft,
   ArrowUpRight,
@@ -143,6 +143,10 @@ export function WalletScreen({ profile, wallet: externalWallet, onOpenAuth }: Wa
     streak_3: 0,
   });
 
+  const inFlightQuestClaimsRef = useRef<Set<DailyQuestId>>(new Set());
+  const inFlightDailyRef = useRef(false);
+  const walletRevisionRef = useRef(0);
+
   useEffect(() => {
     const resolvedCountry =
       profile.countryCode && profile.countryCode !== 'GLOBAL'
@@ -166,6 +170,7 @@ export function WalletScreen({ profile, wallet: externalWallet, onOpenAuth }: Wa
   useEffect(() => {
     let active = true;
     const syncWallet = async () => {
+      const startRevision = walletRevisionRef.current;
       await backendAdapter.ensureOnlineSession(profile);
       const [snapshot, cfgRes, qProgress] = await Promise.all([
         backendAdapter.getAuthoritativeWallet(),
@@ -173,7 +178,9 @@ export function WalletScreen({ profile, wallet: externalWallet, onOpenAuth }: Wa
         localRepository.getDailyQuestProgress(),
       ]);
       if (!active) return;
-      setWallet(snapshot);
+      if (walletRevisionRef.current === startRevision) {
+        setWallet(snapshot);
+      }
       setQuestProgress(qProgress);
       if (cfgRes.ok && cfgRes.data) {
         setPaymentConfig(cfgRes.data);
@@ -187,6 +194,7 @@ export function WalletScreen({ profile, wallet: externalWallet, onOpenAuth }: Wa
     });
     const unsubWallet = backendAdapter.onWalletChange((next) => {
       if (active && next) {
+        walletRevisionRef.current += 1;
         setWallet(next);
         setLoading(false);
         void localRepository.getDailyQuestProgress().then((qp) => {
@@ -213,51 +221,84 @@ export function WalletScreen({ profile, wallet: externalWallet, onOpenAuth }: Wa
     paymentConfig?.adDurationSeconds ?? COIN_ECONOMY.REWARDED_AD_DURATION_SECONDS;
 
   const handleClaimDaily = async () => {
+    if (inFlightDailyRef.current || !wallet.canClaimDaily) return;
+    inFlightDailyRef.current = true;
     soundService.playClick();
     hapticService.tap();
     setFeedback(null);
     setBusyAction('daily');
-    await backendAdapter.ensureOnlineSession(profile);
-    const res = await backendAdapter.claimDailyReward();
-    setBusyAction(null);
-    if (res.ok && res.data) {
-      setWallet(res.data);
-      soundService.playChime();
-      hapticService.success();
-      setFeedback({
-        type: 'ok',
-        text: `Daily reward claimed: +${COIN_ECONOMY.DAILY_FREE_REWARD} coins added.`,
-      });
-    } else {
-      setFeedback({
-        type: 'err',
-        text: res.error?.message ?? 'Unable to claim daily coins.',
-      });
+    try {
+      await backendAdapter.ensureOnlineSession(profile);
+      const res = await backendAdapter.claimDailyReward();
+      if (res.ok && res.data) {
+        walletRevisionRef.current += 1;
+        setWallet(res.data);
+        soundService.playChime();
+        hapticService.success();
+        setFeedback({
+          type: 'ok',
+          text: `Daily reward claimed: +${COIN_ECONOMY.DAILY_FREE_REWARD} coins added.`,
+        });
+      } else {
+        if (res.error?.code === 'DAILY_ALREADY_CLAIMED') {
+          void backendAdapter.getAuthoritativeWallet();
+        }
+        setFeedback({
+          type: 'err',
+          text: res.error?.message ?? 'Unable to claim daily coins.',
+        });
+      }
+    } finally {
+      inFlightDailyRef.current = false;
+      setBusyAction((prev) => (prev === 'daily' ? null : prev));
     }
   };
 
   const handleClaimQuest = async (questId: DailyQuestId) => {
+    if (inFlightQuestClaimsRef.current.has(questId)) return;
+    if ((wallet.claimedDailyQuestIds ?? []).includes(questId)) return;
+    inFlightQuestClaimsRef.current.add(questId);
+
     soundService.playClick();
     hapticService.tap();
     setFeedback(null);
     setBusyAction(`quest_${questId}`);
-    await backendAdapter.ensureOnlineSession(profile);
-    const res = await backendAdapter.claimDailyQuest(questId);
-    setBusyAction(null);
-    if (res.ok && res.data) {
-      setWallet(res.data);
-      soundService.playVictory();
-      hapticService.success();
-      const quest = DAILY_QUEST_CATALOG.find((q) => q.id === questId);
-      setFeedback({
-        type: 'ok',
-        text: `${quest?.title ?? 'Mission'} completed! +${quest?.rewardCoins ?? COIN_ECONOMY.DAILY_QUEST_REWARD} coins credited to your Vault.`,
-      });
-    } else {
-      setFeedback({
-        type: 'err',
-        text: res.error?.message ?? 'Unable to claim mission reward right now.',
-      });
+    try {
+      await backendAdapter.ensureOnlineSession(profile);
+      const res = await backendAdapter.claimDailyQuest(questId);
+      if (res.ok && res.data) {
+        walletRevisionRef.current += 1;
+        setWallet(res.data);
+        soundService.playVictory();
+        hapticService.success();
+        const quest = DAILY_QUEST_CATALOG.find((q) => q.id === questId);
+        setFeedback({
+          type: 'ok',
+          text: `${quest?.title ?? 'Mission'} completed! +${quest?.rewardCoins ?? COIN_ECONOMY.DAILY_QUEST_REWARD} coins credited to your Vault.`,
+        });
+      } else {
+        if (res.error?.code === 'QUEST_ALREADY_CLAIMED') {
+          walletRevisionRef.current += 1;
+          setWallet((prev) =>
+            prev
+              ? {
+                  ...prev,
+                  claimedDailyQuestIds: Array.from(
+                    new Set([...(prev.claimedDailyQuestIds ?? []), questId]),
+                  ),
+                }
+              : prev,
+          );
+          void backendAdapter.getAuthoritativeWallet();
+        }
+        setFeedback({
+          type: 'err',
+          text: res.error?.message ?? 'Unable to claim mission reward right now.',
+        });
+      }
+    } finally {
+      inFlightQuestClaimsRef.current.delete(questId);
+      setBusyAction((prev) => (prev === `quest_${questId}` ? null : prev));
     }
   };
 
