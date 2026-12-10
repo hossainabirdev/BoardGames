@@ -27,6 +27,7 @@ import { soundService } from '../../services/audio/soundService';
 import { backendAdapter } from '../../services/backend/backendAdapter';
 import { realtimeClient } from '../../services/backend/realtimeClient';
 import { hapticService } from '../../services/haptics/hapticService';
+import { toastService } from '../../services/notifications/toastService';
 import {
   FRIENDS_MIXED_BANNER,
   GAME_CATALOG,
@@ -46,6 +47,12 @@ interface FriendsHubScreenProps {
   onPlayOffline?: () => void;
 }
 
+const FRIEND_GAMES = GAME_CATALOG.filter((g) => g.id !== 'memory');
+
+function normalizeFriendGameId(gameId?: GameId): GameId {
+  return gameId && gameId !== 'memory' ? gameId : 'ludo';
+}
+
 export function FriendsHubScreen({
   profile,
   initialInviteCode,
@@ -57,9 +64,9 @@ export function FriendsHubScreen({
   const isOnline = useOnlineStatus();
   const isCloudUser = profile.accountType === 'cloud_authenticated';
   const prefersReduced = useReducedMotion();
-  const [selectedGame, setSelectedGame] = useState<GameId>(initialGameId ?? 'ludo');
+  const [selectedGame, setSelectedGame] = useState<GameId>(() => normalizeFriendGameId(initialGameId));
   const [selectedFormat, setSelectedFormat] = useState<string>(
-    GAME_CATALOG.find((g) => g.id === (initialGameId ?? 'ludo'))?.formats[0]?.id ?? '2p',
+    FRIEND_GAMES.find((g) => g.id === normalizeFriendGameId(initialGameId))?.formats[0]?.id ?? '2p',
   );
   const [joinCode, setJoinCode] = useState(initialInviteCode ?? '');
   const [creating, setCreating] = useState(false);
@@ -86,8 +93,9 @@ export function FriendsHubScreen({
 
   useEffect(() => {
     if (!initialGameId) return;
-    setSelectedGame(initialGameId);
-    const meta = GAME_CATALOG.find((g) => g.id === initialGameId);
+    const safeGame = normalizeFriendGameId(initialGameId);
+    setSelectedGame(safeGame);
+    const meta = FRIEND_GAMES.find((g) => g.id === safeGame);
     setSelectedFormat(meta?.formats[0]?.id ?? 'standard');
   }, [initialGameId]);
 
@@ -368,11 +376,16 @@ export function FriendsHubScreen({
 
     soundService.playChime();
     hapticService.success();
-    setNoticeMsg(
-      inviteRes.ok
-        ? `Direct invite popup sent to @${friend.username}! Entering lobby...`
-        : `Room ${inviteCode} created. Entering lobby...`,
-    );
+    if (inviteRes.ok) {
+      toastService.success(`Direct invite sent to @${friend.username}!`);
+      setNoticeMsg(`Direct invite popup sent to @${friend.username}! Entering lobby...`);
+    } else {
+      const fallbackMsg =
+        inviteRes.error?.message ??
+        `Room ${inviteCode} created (code copied). Share it with @${friend.username}.`;
+      toastService.info(fallbackMsg);
+      setNoticeMsg(`Room ${inviteCode} created. Entering lobby...`);
+    }
     onEnterRoom(room);
   };
 
@@ -580,113 +593,97 @@ export function FriendsHubScreen({
         </div>
       )}
 
-      {/* Sleek Compact 6-Board Switcher */}
-      <section className="grid grid-cols-2 lg:grid-cols-3 gap-2.5">
-        {GAME_CATALOG.map((game) => {
-          const theme = GAME_VISUAL_THEMES[game.id];
-          const isSelected = selectedGame === game.id;
-          const imgFailed = Boolean(failedImages[game.id]);
+      {/* Compact 6 Friend-Playable Games Strip (Memory Match is Solo / Local Only) */}
+      <section className="space-y-1.5">
+        <div className="flex items-center justify-between gap-2 px-0.5">
+          <span className="text-[11px] font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300">
+            Select Game to Invite or Host (6 Friend Tables)
+          </span>
+          <span className="text-[10px] font-medium text-slate-500 dark:text-slate-400">
+            Memory Match is Solo / Local only
+          </span>
+        </div>
 
-          return (
-            <button
-              key={game.id}
-              type="button"
-              onClick={() => handleSelectGame(game.id)}
-              className={`group text-left rounded-xl overflow-hidden bg-white dark:bg-[#11192a] border transition-all cursor-pointer active:scale-[0.985] ${
-                isSelected
-                  ? theme.selectedCard
-                  : `border-slate-200/90 dark:border-slate-800 ${theme.hoverBorder}`
-              }`}
-            >
-              <div className="relative h-16 w-full overflow-hidden bg-slate-900">
-                {!imgFailed ? (
-                  <img
-                    src={game.imageUrl}
-                    alt={game.name}
-                    referrerPolicy="no-referrer"
-                    onError={() =>
-                      setFailedImages((prev) => ({ ...prev, [game.id]: true }))
-                    }
-                    className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-105"
-                  />
-                ) : (
-                  <div className="w-full h-full bg-slate-800 flex items-center justify-center text-xs font-bold text-white">
-                    {game.name}
-                  </div>
-                )}
-                <div className="absolute inset-0 bg-gradient-to-t from-slate-950/85 via-slate-950/30 to-transparent" />
-                <div className="absolute inset-x-2.5 bottom-1.5 flex items-center justify-between gap-1 text-white">
-                  <span className="inline-flex items-center gap-1.5 min-w-0">
-                    <CraftGameEmblem gameId={game.id} size={20} className="shrink-0" />
-                    <span className="text-xs font-bold truncate">
-                      0{game.order}. {game.name}
-                    </span>
-                  </span>
-                  {isSelected && (
-                    <span className="w-4 h-4 rounded-full bg-emerald-500 text-white flex items-center justify-center shrink-0">
-                      <Check size={10} strokeWidth={3} />
-                    </span>
+        <div className="grid grid-cols-3 sm:grid-cols-6 gap-2">
+          {FRIEND_GAMES.map((game) => {
+            const theme = GAME_VISUAL_THEMES[game.id];
+            const isSelected = selectedGame === game.id;
+            const imgFailed = Boolean(failedImages[game.id]);
+
+            return (
+              <button
+                key={game.id}
+                type="button"
+                onClick={() => handleSelectGame(game.id)}
+                className={`group text-left rounded-xl overflow-hidden bg-white dark:bg-[#0d1629] border transition-all cursor-pointer active:scale-[0.98] ${
+                  isSelected
+                    ? theme.selectedCard
+                    : `border-slate-200/90 dark:border-slate-800 ${theme.hoverBorder}`
+                }`}
+              >
+                <div className="relative h-12 sm:h-14 w-full overflow-hidden bg-slate-900">
+                  {!imgFailed ? (
+                    <img
+                      src={game.imageUrl}
+                      alt={game.name}
+                      referrerPolicy="no-referrer"
+                      onError={() =>
+                        setFailedImages((prev) => ({ ...prev, [game.id]: true }))
+                      }
+                      className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-105"
+                    />
+                  ) : (
+                    <div className="w-full h-full bg-slate-800 flex items-center justify-center text-[11px] font-bold text-white">
+                      {game.name}
+                    </div>
                   )}
+                  <div className="absolute inset-0 bg-gradient-to-t from-slate-950/92 via-slate-950/35 to-transparent" />
+                  <div className="absolute inset-x-2 bottom-1 flex items-center justify-between gap-1 text-white">
+                    <span className="inline-flex items-center gap-1 min-w-0">
+                      <CraftGameEmblem gameId={game.id} size={16} className="shrink-0" />
+                      <span className="text-[11px] font-bold truncate">{game.name}</span>
+                    </span>
+                    {isSelected && (
+                      <span className="w-3.5 h-3.5 rounded-full bg-emerald-500 text-white flex items-center justify-center shrink-0">
+                        <Check size={9} strokeWidth={3} />
+                      </span>
+                    )}
+                  </div>
                 </div>
-              </div>
-            </button>
-          );
-        })}
+              </button>
+            );
+          })}
+        </div>
       </section>
 
-      {/* 2-Column Split: Private Table Controls (Left) + Dedicated Friend List Side Panel (Right) */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
-        {/* Left Column: Host Selected Board + Join with Room Code */}
-        <div className="lg:col-span-7 space-y-3.5">
-          {/* Host Private Room Card */}
+      {/* Main Split: Compact Create/Join Cards (Left) + Friend List & 1-Tap Invites (Right) */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-3.5 items-start">
+        {/* Compact Host + Join Controls */}
+        <div className="lg:col-span-5 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-1 gap-3">
+          {/* Compact Create Room Card */}
           <motion.section
             whileHover={prefersReduced ? undefined : { y: -1 }}
             transition={{ duration: 0.14 }}
-            className="relative overflow-hidden p-4 sm:p-5 rounded-2xl bg-white dark:bg-[#0b1325] border border-slate-200 dark:border-cyan-400/20 game-card space-y-4"
+            className="p-3.5 rounded-2xl bg-white dark:bg-[#0d1629] border border-slate-200 dark:border-cyan-400/20 game-card space-y-2.5"
           >
-            {!failedImages[`host_${selectedGame}`] && (
-              <img
-                src={gameMeta.imageUrl}
-                alt=""
-                aria-hidden="true"
-                referrerPolicy="no-referrer"
-                onError={() =>
-                  setFailedImages((prev) => ({ ...prev, [`host_${selectedGame}`]: true }))
-                }
-                className="pointer-events-none select-none art-reveal-corner absolute inset-0 w-full h-full object-cover object-right opacity-[0.20] dark:opacity-[0.38]"
-              />
-            )}
-            <div
-              aria-hidden="true"
-              className="pointer-events-none absolute inset-0 bg-gradient-to-br from-white/92 via-white/78 to-white/45 dark:from-[#070d1c]/92 dark:via-[#0b1325]/76 dark:to-[#091122]/45"
-            />
-            <div className="relative z-10 flex items-start justify-between gap-3">
-              <div className="flex items-center gap-2.5 min-w-0">
-                <CraftGameEmblem gameId={selectedGame} size={34} className="shrink-0" />
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2 min-w-0">
+                <CraftGameEmblem gameId={selectedGame} size={26} className="shrink-0" />
                 <div className="min-w-0">
-                  <h2 className="text-sm sm:text-base font-bold text-slate-900 dark:text-slate-100 truncate">
-                    Host {gameMeta.name} Room
+                  <h2 className="text-sm font-bold text-slate-900 dark:text-slate-100 truncate">
+                    Create {gameMeta.name} Room
                   </h2>
-                  <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
-                    Instant 6-char lobby code or direct friend invite · Free
+                  <p className="text-[10px] text-slate-500 dark:text-slate-400 truncate">
+                    Instant 6-char lobby code
                   </p>
                 </div>
               </div>
-              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-emerald-500/12 border border-emerald-500/25 text-[11px] font-bold text-emerald-700 dark:text-emerald-300 shrink-0 whitespace-nowrap">
-                <ShieldCheck size={12} /> 0 Coins · Free
+              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-emerald-500/12 border border-emerald-500/25 text-[10px] font-bold text-emerald-700 dark:text-emerald-300 shrink-0 whitespace-nowrap">
+                <ShieldCheck size={11} /> Free
               </span>
             </div>
 
-            <div className="relative z-10 p-3 rounded-xl bg-slate-50/90 dark:bg-slate-900/75 backdrop-blur-xs border border-slate-200/80 dark:border-slate-800 space-y-2.5">
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-[11px] font-semibold text-slate-600 dark:text-slate-300">
-                  Match Format
-                </span>
-                <span className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
-                  {gameMeta.formats.find((f) => f.id === selectedFormat)?.summary ?? gameMeta.tagline}
-                </span>
-              </div>
-
+            {gameMeta.formats.length > 1 && (
               <div className="flex flex-wrap gap-1.5">
                 {gameMeta.formats.map((f) => (
                   <button
@@ -696,70 +693,54 @@ export function FriendsHubScreen({
                       soundService.playClick();
                       setSelectedFormat(f.id);
                     }}
-                    className={`min-h-[34px] px-3 rounded-lg border text-xs font-semibold cursor-pointer transition-all whitespace-nowrap ${
+                    className={`min-h-[28px] px-2.5 rounded-lg border text-[11px] font-semibold cursor-pointer transition-all whitespace-nowrap ${
                       selectedFormat === f.id
                         ? 'bg-emerald-600 text-white border-emerald-600 shadow-2xs'
-                        : 'bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700'
+                        : 'bg-slate-50 dark:bg-[#081020] border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
                     }`}
                   >
                     {f.label}
                   </button>
                 ))}
               </div>
-            </div>
+            )}
 
             <button
               type="button"
               disabled={creating}
               onClick={() => void handleCreateRoom()}
-              className="relative z-10 w-full min-h-[42px] px-4 rounded-xl bg-gradient-to-b from-emerald-500 to-emerald-600 hover:from-emerald-400 hover:to-emerald-600 text-white shadow-[0_3px_0_#047857] inline-flex items-center justify-center gap-2 text-sm font-bold transition-all cursor-pointer active:scale-[0.985] disabled:opacity-50 whitespace-nowrap"
+              className="w-full min-h-[38px] px-3.5 rounded-xl bg-gradient-to-b from-emerald-500 to-emerald-600 hover:from-emerald-400 hover:to-emerald-600 text-white shadow-[0_2px_0_#047857] inline-flex items-center justify-center gap-1.5 text-xs font-bold transition-all cursor-pointer active:scale-[0.985] disabled:opacity-50 whitespace-nowrap"
             >
-              <Sparkles size={15} />
-              <span>{creating ? 'Creating Room...' : 'Create Private Room'}</span>
+              <Sparkles size={14} />
+              <span>{creating ? 'Creating Room...' : `Create ${gameMeta.name} Room`}</span>
             </button>
           </motion.section>
 
-          {/* Join via Code Card */}
+          {/* Compact Join Room Card */}
           <motion.section
             whileHover={prefersReduced ? undefined : { y: -1 }}
             transition={{ duration: 0.14 }}
-            className="relative overflow-hidden p-4 sm:p-5 rounded-2xl bg-white dark:bg-[#0b1325] border border-slate-200 dark:border-cyan-400/20 game-card space-y-3.5"
+            className="p-3.5 rounded-2xl bg-white dark:bg-[#0d1629] border border-slate-200 dark:border-cyan-400/20 game-card space-y-2.5"
           >
-            {!failedImages['join-card-art'] && (
-              <img
-                src={ONLINE_GATE_MIXED_ART}
-                alt=""
-                aria-hidden="true"
-                referrerPolicy="no-referrer"
-                onError={() =>
-                  setFailedImages((prev) => ({ ...prev, ['join-card-art']: true }))
-                }
-                className="pointer-events-none select-none art-reveal-corner absolute inset-0 w-full h-full object-cover object-right opacity-[0.20] dark:opacity-[0.38]"
-              />
-            )}
-            <div
-              aria-hidden="true"
-              className="pointer-events-none absolute inset-0 bg-gradient-to-br from-white/92 via-white/80 to-white/48 dark:from-[#070d1c]/92 dark:via-[#0b1325]/78 dark:to-[#091122]/45"
-            />
-            <div className="relative z-10 flex items-center gap-2.5">
-              <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-blue-500 to-indigo-600 text-white shadow-xs flex items-center justify-center shrink-0">
-                <KeyRound size={16} />
+            <div className="flex items-center gap-2">
+              <div className="w-7 h-7 rounded-lg bg-gradient-to-br from-blue-500 to-indigo-600 text-white shadow-xs flex items-center justify-center shrink-0">
+                <KeyRound size={14} />
               </div>
-              <div>
-                <h2 className="text-sm font-bold text-slate-900 dark:text-slate-100">
-                  Join with Room Code
+              <div className="min-w-0">
+                <h2 className="text-sm font-bold text-slate-900 dark:text-slate-100 truncate">
+                  Join Room Code
                 </h2>
-                <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                  Enter a friend’s 6-character code to take a seat
+                <p className="text-[10px] text-slate-500 dark:text-slate-400 truncate">
+                  Paste 6-character code from a friend
                 </p>
               </div>
             </div>
 
-            <form onSubmit={(e) => void handleJoinRoom(e)} className="relative z-10 flex items-center gap-2">
+            <form onSubmit={(e) => void handleJoinRoom(e)} className="flex items-center gap-2">
               <div className="relative flex-1 min-w-0">
                 <KeyRound
-                  size={14}
-                  className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none"
+                  size={13}
+                  className="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none"
                 />
                 <input
                   id="friend-room-code"
@@ -771,19 +752,19 @@ export function FriendsHubScreen({
                   }
                   placeholder="ENTER CODE"
                   aria-label="6-character room code"
-                  className="w-full min-h-[40px] pl-8 pr-3 rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-sm font-mono font-bold tracking-[0.2em] uppercase text-slate-900 dark:text-slate-100 placeholder:tracking-normal placeholder:font-sans placeholder:font-normal placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-emerald-500/45"
+                  className="w-full min-h-[36px] pl-7 pr-2.5 rounded-xl bg-slate-50 dark:bg-[#081020] border border-slate-300 dark:border-cyan-400/20 text-xs font-mono font-bold tracking-[0.18em] uppercase text-slate-900 dark:text-slate-100 placeholder:tracking-normal placeholder:font-sans placeholder:font-normal placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-emerald-500/50"
                 />
               </div>
-              <Button type="submit" variant="primary" size="md" disabled={joining || joinCode.trim().length < 4}>
-                <KeyRound size={14} />
-                {joining ? 'Joining...' : 'Join'}
+              <Button type="submit" variant="primary" size="sm" disabled={joining || joinCode.trim().length < 4}>
+                <KeyRound size={13} />
+                {joining ? '...' : 'Join'}
               </Button>
             </form>
           </motion.section>
         </div>
 
         {/* Right Side Subsection: Dedicated My Friend List Panel */}
-        <aside className="relative overflow-hidden lg:col-span-5 p-4 rounded-2xl bg-white dark:bg-[#0b1325] border border-slate-200 dark:border-cyan-400/20 game-card space-y-3.5 lg:sticky lg:top-4">
+        <aside className="relative overflow-hidden lg:col-span-7 p-4 rounded-2xl bg-white dark:bg-[#0d1629] border border-slate-200 dark:border-cyan-400/20 game-card space-y-3 lg:sticky lg:top-4">
           {!failedImages['friends-list-bg'] && (
             <img
               src={FRIENDS_MIXED_BANNER}
@@ -793,12 +774,12 @@ export function FriendsHubScreen({
               onError={() =>
                 setFailedImages((prev) => ({ ...prev, ['friends-list-bg']: true }))
               }
-              className="pointer-events-none select-none art-reveal-corner absolute inset-0 w-full h-full object-cover object-right opacity-[0.16] dark:opacity-[0.32]"
+              className="pointer-events-none select-none art-reveal-corner absolute inset-0 w-full h-full object-cover object-right opacity-[0.11] dark:opacity-[0.22]"
             />
           )}
           <div
             aria-hidden="true"
-            className="pointer-events-none absolute inset-0 bg-gradient-to-br from-white/94 via-white/82 to-white/55 dark:from-[#070d1c]/92 dark:via-[#0b1325]/80 dark:to-[#091122]/55"
+            className="pointer-events-none absolute inset-0 bg-gradient-to-br from-white/95 via-white/86 to-white/60 dark:from-[#081020]/94 dark:via-[#0d1629]/84 dark:to-[#091122]/60"
           />
           <div className="relative z-10 flex items-center justify-between gap-2">
             <div className="flex items-center gap-2.5 min-w-0">
@@ -828,7 +809,7 @@ export function FriendsHubScreen({
                 onChange={(e) => setFriendQuery(e.target.value)}
                 placeholder="Search @username or Invite Code"
                 aria-label="Search or add friend by username or code"
-                className="w-full min-h-[36px] pl-8 pr-2.5 rounded-xl bg-slate-50/90 dark:bg-slate-900/90 border border-slate-300 dark:border-slate-700 text-xs text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-500"
+                className="w-full min-h-[36px] pl-8 pr-2.5 rounded-xl bg-slate-50/90 dark:bg-[#081020]/90 border border-slate-300 dark:border-cyan-400/20 text-xs text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-500 dark:focus:ring-cyan-400"
               />
             </div>
             <Button type="submit" variant="primary" size="sm" disabled={addingFriend || !friendQuery.trim()}>
@@ -916,10 +897,25 @@ export function FriendsHubScreen({
             </div>
           )}
 
-          {loadingFriends ? (
-            <p className="text-xs text-slate-500 dark:text-slate-400 py-4 text-center">
-              Loading friends...
-            </p>
+          <div className="min-h-[192px]">
+          {loadingFriends && friends.length === 0 ? (
+            <div className="space-y-2" aria-busy="true" aria-label="Loading friend list">
+              {[0, 1, 2].map((idx) => (
+                <div
+                  key={idx}
+                  className="p-2.5 rounded-xl bg-slate-50/90 dark:bg-[#081020]/80 border border-slate-200/80 dark:border-slate-800 flex items-center justify-between gap-2 animate-pulse"
+                >
+                  <div className="flex items-center gap-2 min-w-0 flex-1">
+                    <span className="w-8 h-8 rounded-full bg-slate-200 dark:bg-slate-800 shrink-0" />
+                    <div className="space-y-1.5 flex-1">
+                      <div className="h-3 w-28 rounded bg-slate-200 dark:bg-slate-800" />
+                      <div className="h-2.5 w-20 rounded bg-slate-200/80 dark:bg-slate-800/80" />
+                    </div>
+                  </div>
+                  <div className="h-7 w-16 rounded-lg bg-slate-200 dark:bg-slate-800 shrink-0" />
+                </div>
+              ))}
+            </div>
           ) : friends.length === 0 ? (
             <div className="p-4 rounded-xl bg-slate-50 dark:bg-slate-900/60 border border-dashed border-slate-300 dark:border-slate-700 text-center space-y-1">
               <p className="text-xs font-bold text-slate-800 dark:text-slate-200">
@@ -934,14 +930,14 @@ export function FriendsHubScreen({
               {friends.map((friend) => (
                 <div
                   key={friend.userId}
-                  className="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-900/75 border border-slate-200/80 dark:border-slate-800 flex items-center justify-between gap-2"
+                  className="p-2.5 rounded-xl bg-slate-50/90 dark:bg-[#081020]/80 border border-slate-200/80 dark:border-slate-800 hover:border-slate-300 dark:hover:border-cyan-400/30 transition-colors flex items-center justify-between gap-2"
                 >
                   <div className="flex items-center gap-2 min-w-0">
                     <div className="relative shrink-0">
                       <Avatar avatarKey={friend.avatarKey} size="sm" />
                       <span
                         title={friend.isOnline ? 'Online now' : 'Offline'}
-                        className={`absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 rounded-full border-2 border-white dark:border-slate-900 ${
+                        className={`absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 rounded-full border-2 border-white dark:border-[#081020] ${
                           friend.isOnline ? 'bg-emerald-500' : 'bg-slate-400'
                         }`}
                       />
@@ -982,7 +978,7 @@ export function FriendsHubScreen({
                       onClick={() => void handleRemoveFriend(friend.userId)}
                       title={`Remove ${friend.displayName}`}
                       aria-label={`Remove ${friend.displayName}`}
-                      className="min-h-[30px] min-w-[30px] rounded-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-500 hover:text-rose-500 flex items-center justify-center cursor-pointer transition-colors"
+                      className="min-h-[30px] min-w-[30px] rounded-lg bg-white dark:bg-[#0d1629] border border-slate-200 dark:border-slate-700 text-slate-500 hover:text-rose-500 flex items-center justify-center cursor-pointer transition-colors"
                     >
                       <UserMinus size={12} />
                     </button>
@@ -991,6 +987,7 @@ export function FriendsHubScreen({
               ))}
             </div>
           )}
+          </div>
           </div>
         </aside>
       </div>

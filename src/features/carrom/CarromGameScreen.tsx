@@ -412,20 +412,20 @@ export function CarromGameScreen({
         : `Queen Covered (${gameState.queenHolderTeam === 'white' ? 'White' : 'Black'})`;
 
   return (
-    <div className="fixed inset-0 z-50 h-[100dvh] w-full flex flex-col bg-[#f5f7fb] dark:bg-[#050814] text-slate-900 dark:text-slate-100 overflow-hidden pt-safe pb-safe">
+    <div className="fixed inset-0 z-50 h-[100dvh] w-full flex flex-col bg-[#f4f6fb] dark:bg-[#050814] bg-[radial-gradient(circle_at_50%_45%,rgba(37,99,235,0.05),transparent_65%)] dark:bg-[radial-gradient(circle_at_50%_45%,rgba(34,211,238,0.07),transparent_65%)] text-slate-900 dark:text-slate-100 overflow-hidden pt-safe pb-safe">
       {/* Compact Header */}
-      <header className="h-12 shrink-0 px-3 sm:px-6 border-b border-slate-200/80 dark:border-cyan-400/15 bg-white/95 dark:bg-[#080d1c]/95 backdrop-blur-md flex items-center justify-between gap-2">
+      <header className="h-12 shrink-0 px-3 sm:px-6 border-b border-slate-200/80 dark:border-cyan-400/20 bg-white/95 dark:bg-[#080d1c]/95 backdrop-blur-md shadow-xs flex items-center justify-between gap-2">
         <button
           type="button"
           onClick={onExit}
-          className="min-h-[40px] px-2.5 -ml-1 inline-flex items-center gap-1.5 rounded-xl text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer whitespace-nowrap shrink-0"
+          className="min-h-[38px] px-2.5 -ml-1 inline-flex items-center gap-1.5 rounded-xl text-xs font-semibold text-slate-700 dark:text-slate-200 bg-slate-50/80 dark:bg-[#0d1629]/80 border border-slate-200/80 dark:border-cyan-400/15 hover:bg-slate-100 dark:hover:bg-[#13203b] transition-colors cursor-pointer whitespace-nowrap shrink-0"
         >
           <ArrowLeft size={16} />
           <span>Exit</span>
         </button>
 
         <div className="text-center min-w-0">
-          <p className="text-sm font-bold truncate">
+          <p className="text-sm font-bold tracking-tight truncate">
             Carrom · {config.format === 'singles' ? 'Singles' : 'Doubles'}
           </p>
           <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
@@ -435,7 +435,7 @@ export function CarromGameScreen({
           </p>
         </div>
 
-        <div className="flex items-center gap-1 shrink-0">
+        <div className="flex items-center gap-1.5 shrink-0">
           <button
             type="button"
             onClick={() => {
@@ -446,8 +446,8 @@ export function CarromGameScreen({
             title={showAimGuide ? 'Disable Aiming Guide' : 'Enable Aiming Guide'}
             className={`min-h-[36px] px-2.5 inline-flex items-center gap-1.5 rounded-xl text-xs font-semibold border transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
               showAimGuide
-                ? 'bg-blue-600/10 text-blue-700 dark:text-blue-300 border-blue-500/40'
-                : 'bg-slate-100 dark:bg-slate-800/80 text-slate-500 dark:text-slate-400 border-slate-200 dark:border-slate-700'
+                ? 'bg-blue-600/10 dark:bg-cyan-500/15 text-blue-700 dark:text-cyan-300 border-blue-500/40 dark:border-cyan-400/40'
+                : 'bg-slate-100 dark:bg-[#0d1629] text-slate-500 dark:text-slate-400 border-slate-200 dark:border-cyan-400/15'
             }`}
           >
             <Crosshair size={14} />
@@ -462,7 +462,7 @@ export function CarromGameScreen({
             }}
             disabled={gameState.phase === 'finished'}
             aria-label="Pause Carrom match"
-            className="min-h-[40px] min-w-[40px] inline-flex items-center justify-center rounded-xl text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-35 cursor-pointer"
+            className="min-h-[38px] min-w-[38px] inline-flex items-center justify-center rounded-xl text-slate-700 dark:text-slate-200 bg-slate-50/80 dark:bg-[#0d1629]/80 border border-slate-200/80 dark:border-cyan-400/15 hover:bg-slate-100 dark:hover:bg-[#13203b] transition-colors disabled:opacity-35 cursor-pointer"
           >
             <Pause size={16} />
           </button>
@@ -471,7 +471,7 @@ export function CarromGameScreen({
             type="button"
             onClick={handleRematch}
             aria-label="Restart Carrom match"
-            className="min-h-[40px] min-w-[40px] inline-flex items-center justify-center rounded-xl text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+            className="min-h-[38px] min-w-[38px] inline-flex items-center justify-center rounded-xl text-slate-700 dark:text-slate-200 bg-slate-50/80 dark:bg-[#0d1629]/80 border border-slate-200/80 dark:border-cyan-400/15 hover:bg-slate-100 dark:hover:bg-[#13203b] transition-colors cursor-pointer"
           >
             <RotateCcw size={16} />
           </button>
@@ -541,7 +541,7 @@ export function CarromGameScreen({
                 ? 'bg-rose-500/15 border-rose-500/40 text-rose-700 dark:text-rose-300'
                 : gameState.queenState === 'covered'
                   ? 'bg-amber-500/15 border-amber-500/40 text-amber-700 dark:text-amber-300'
-                  : 'bg-white dark:bg-[#11192a] border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-300'
+                  : 'bg-white dark:bg-[#0d1629] border-slate-200 dark:border-cyan-400/20 text-slate-600 dark:text-slate-300'
             }`}
           >
             {queenLabel}
@@ -551,7 +551,7 @@ export function CarromGameScreen({
 
       {/* Auto-Fit Canvas Board */}
       <div className="flex-1 min-h-0 flex items-center justify-center px-2 py-1">
-        <div className="w-[min(94vw,52dvh)] sm:w-[min(86vw,58dvh)] lg:w-[min(68vw,64dvh)] aspect-square">
+        <div className="w-[min(94vw,52dvh)] sm:w-[min(86vw,58dvh)] lg:w-[min(68vw,64dvh)] aspect-square drop-shadow-[0_14px_28px_rgba(15,23,42,0.14)] dark:drop-shadow-[0_18px_36px_rgba(0,0,0,0.55)]">
           <CarromBoardCanvas
             coins={displayCoins}
             strikerPos={{ x: legalStriker.x, y: legalStriker.y }}
@@ -575,7 +575,7 @@ export function CarromGameScreen({
 
       {/* Bottom Thumb-Zone Striker Slider & Turn Dock */}
       <div className="shrink-0 max-w-xl w-full mx-auto px-3 pt-1.5 pb-2.5">
-        <div className="rounded-2xl bg-white/95 dark:bg-[#0a1020]/95 backdrop-blur-md border border-slate-200/90 dark:border-cyan-400/20 dark:shadow-[0_12px_30px_-14px_rgba(34,211,238,0.22)] px-3.5 py-2.5 shadow-xs space-y-2">
+        <div className="rounded-2xl bg-white/95 dark:bg-[#0d1629]/95 backdrop-blur-md border border-slate-200/90 dark:border-cyan-400/20 dark:shadow-[0_12px_30px_-14px_rgba(34,211,238,0.22)] px-3.5 py-2.5 shadow-xs space-y-2">
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-2 min-w-0">
               <Avatar
@@ -605,7 +605,7 @@ export function CarromGameScreen({
               </div>
             </div>
 
-            <span className="text-[11px] font-semibold text-blue-600 dark:text-blue-400 whitespace-nowrap shrink-0">
+            <span className="text-[11px] font-semibold text-blue-600 dark:text-cyan-300 whitespace-nowrap shrink-0">
               {isHumanTurn ? 'Pull striker to shoot' : ''}
             </span>
           </div>
@@ -624,7 +624,7 @@ export function CarromGameScreen({
                 );
                 setSliderOffset(legal.offset);
               }}
-              className="min-h-[36px] min-w-[36px] rounded-xl border border-slate-200 dark:border-slate-700 flex items-center justify-center text-slate-600 dark:text-slate-300 disabled:opacity-35 cursor-pointer"
+              className="min-h-[36px] min-w-[36px] rounded-xl bg-slate-50 dark:bg-[#081020] border border-slate-200 dark:border-cyan-400/20 hover:bg-slate-100 dark:hover:bg-[#13203b] flex items-center justify-center text-slate-600 dark:text-slate-300 transition-colors disabled:opacity-35 cursor-pointer"
             >
               <ChevronLeft size={16} />
             </button>
@@ -646,7 +646,7 @@ export function CarromGameScreen({
                 setSliderOffset(legal.offset);
               }}
               aria-label="Striker baseline position"
-              className="flex-1 h-2.5 accent-blue-600 cursor-pointer disabled:opacity-45"
+              className="flex-1 h-2.5 accent-blue-600 dark:accent-cyan-400 cursor-pointer disabled:opacity-45"
             />
 
             <button
@@ -661,7 +661,7 @@ export function CarromGameScreen({
                 );
                 setSliderOffset(legal.offset);
               }}
-              className="min-h-[36px] min-w-[36px] rounded-xl border border-slate-200 dark:border-slate-700 flex items-center justify-center text-slate-600 dark:text-slate-300 disabled:opacity-35 cursor-pointer"
+              className="min-h-[36px] min-w-[36px] rounded-xl bg-slate-50 dark:bg-[#081020] border border-slate-200 dark:border-cyan-400/20 hover:bg-slate-100 dark:hover:bg-[#13203b] flex items-center justify-center text-slate-600 dark:text-slate-300 transition-colors disabled:opacity-35 cursor-pointer"
             >
               <ChevronRight size={16} />
             </button>

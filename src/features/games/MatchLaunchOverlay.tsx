@@ -249,6 +249,29 @@ function TicTacToeLaunchAnimation() {
   );
 }
 
+function MemoryLaunchAnimation() {
+  const cards = [
+    { id: 0, symbol: '👑', tone: 'bg-amber-500/15 border-amber-400/60 text-amber-300', delay: 0 },
+    { id: 1, symbol: '💎', tone: 'bg-cyan-500/15 border-cyan-400/60 text-cyan-300', delay: 0.14 },
+    { id: 2, symbol: '💎', tone: 'bg-cyan-500/15 border-cyan-400/60 text-cyan-300', delay: 0.28 },
+    { id: 3, symbol: '👑', tone: 'bg-amber-500/15 border-amber-400/60 text-amber-300', delay: 0.42 },
+  ];
+  return (
+    <div className="relative w-28 h-28 mx-auto rounded-2xl bg-slate-900 border-2 border-teal-500/45 p-2 shadow-md grid grid-cols-2 grid-rows-2 gap-2">
+      {cards.map((card) => (
+        <motion.div
+          key={card.id}
+          animate={{ rotateY: [0, 180, 0], scale: [1, 1.06, 1] }}
+          transition={{ duration: 1.4, repeat: Infinity, delay: card.delay, ease: 'easeInOut' }}
+          className={`rounded-xl border ${card.tone} flex items-center justify-center text-lg shadow-xs`}
+        >
+          <span>{card.symbol}</span>
+        </motion.div>
+      ))}
+    </div>
+  );
+}
+
 export function MatchLaunchOverlay({
   launch,
   reducedMotion,
@@ -266,19 +289,19 @@ export function MatchLaunchOverlay({
   }, [onComplete, reducedMotion]);
 
   return (
-    <div className="fixed inset-0 z-50 bg-[#f5f7fb] dark:bg-[#080e1a] flex items-center justify-center p-5">
+    <div className="fixed inset-0 z-50 bg-[#f4f6fb] dark:bg-[#050814] flex items-center justify-center p-5">
       <motion.div
         initial={{ opacity: 0, scale: 0.96, y: 8 }}
         animate={{ opacity: 1, scale: 1, y: 0 }}
         transition={{ duration: 0.22, ease: 'easeOut' }}
-        className="w-full max-w-md rounded-3xl bg-white dark:bg-[#11192a] border border-slate-200 dark:border-slate-800 shadow-2xl game-card p-6 sm:p-7 text-center space-y-5"
+        className="w-full max-w-md rounded-3xl bg-white dark:bg-[#0b1325] border border-slate-200 dark:border-cyan-400/25 shadow-2xl dark:shadow-[0_24px_60px_-14px_rgba(34,211,238,0.2)] game-card p-6 sm:p-7 text-center space-y-5"
       >
         <div className="flex flex-col items-center gap-2.5">
           <BrandGameLogo
             size={54}
             className="ring-2 ring-amber-400/50 shadow-lg"
           />
-          <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-blue-500/10 text-blue-700 dark:text-blue-300 text-xs font-semibold">
+          <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-blue-500/10 dark:bg-cyan-500/15 border border-blue-500/20 dark:border-cyan-400/30 text-blue-700 dark:text-cyan-300 text-xs font-semibold">
             <Sparkles size={13} />
             <span>
               0{game?.order ?? 1}. {game?.name ?? launch.gameId} · {launch.formatLabel}
@@ -294,6 +317,7 @@ export function MatchLaunchOverlay({
           {launch.gameId === 'connect4' && <Connect4LaunchAnimation />}
           {launch.gameId === 'checkers' && <CheckersLaunchAnimation />}
           {launch.gameId === 'tictactoe' && <TicTacToeLaunchAnimation />}
+          {launch.gameId === 'memory' && <MemoryLaunchAnimation />}
         </div>
 
         {/* Matchup Pill */}
@@ -318,16 +342,16 @@ export function MatchLaunchOverlay({
         </div>
 
         <div className="space-y-2">
-          <p className="text-xs text-slate-600 dark:text-slate-400">
+          <p className="text-xs font-medium text-slate-600 dark:text-slate-400">
             Entering {launch.modeLabel}
             {launch.aiDifficulty ? ` (${launch.aiDifficulty})` : ''}...
           </p>
-          <div className="h-1.5 w-full rounded-full bg-slate-200 dark:bg-slate-800 overflow-hidden">
+          <div className="h-2 w-full rounded-full bg-slate-200 dark:bg-slate-800 overflow-hidden">
             <motion.div
               initial={{ width: '0%' }}
               animate={{ width: '100%' }}
               transition={{ duration: reducedMotion ? 0.1 : 0.88, ease: 'easeOut' }}
-              className="h-full rounded-full bg-blue-600"
+              className="h-full rounded-full bg-gradient-to-r from-blue-600 via-cyan-400 to-indigo-500"
             />
           </div>
         </div>

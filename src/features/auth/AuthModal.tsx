@@ -439,11 +439,11 @@ export function AuthModal({
       {/* Atmospheric Indoor Gaming Backdrop */}
       <div
         aria-hidden="true"
-        className="fixed inset-0 pointer-events-none bg-[radial-gradient(circle_at_15%_15%,rgba(37,99,235,0.22),transparent_42%),radial-gradient(circle_at_85%_80%,rgba(245,158,11,0.16),transparent_45%)]"
+        className="fixed inset-0 pointer-events-none bg-[radial-gradient(circle_at_15%_15%,rgba(37,99,235,0.22),transparent_42%),radial-gradient(circle_at_85%_80%,rgba(34,211,238,0.14),transparent_45%)]"
       />
 
       <div className="relative min-h-full w-full flex items-center justify-center p-3 sm:p-6">
-        <div className="w-full max-w-4xl rounded-3xl overflow-hidden bg-white dark:bg-[#0f172a] text-slate-900 dark:text-slate-100 border border-slate-200/80 dark:border-slate-800 shadow-[0_28px_70px_rgba(2,6,23,0.65)] grid grid-cols-1 lg:grid-cols-12">
+        <div className="w-full max-w-4xl rounded-3xl overflow-hidden bg-white dark:bg-[#0d1629] text-slate-900 dark:text-slate-100 border border-slate-200/80 dark:border-cyan-400/25 shadow-[0_28px_70px_rgba(2,6,23,0.65)] grid grid-cols-1 lg:grid-cols-12">
           {/* Left Indoor Tabletop Showcase Panel (Desktop) */}
           <aside className="hidden lg:flex lg:col-span-5 relative flex-col justify-between p-6 bg-slate-950 text-white overflow-hidden">
             <img
@@ -469,10 +469,10 @@ export function AuthModal({
             <div className="relative space-y-4">
               <div className="space-y-1.5">
                 <h2 className="text-2xl font-display font-bold leading-snug text-white">
-                  Six Classics. One Arena.
+                  Seven Classics. One Club.
                 </h2>
                 <p className="text-xs text-slate-200/85 leading-relaxed">
-                  Save your profile, climb the Leaderboard, and challenge friends across Ludo, Chess, Carrom, Connect 4, Checkers, and Tic-Tac-Toe.
+                  Save your profile, climb the Leaderboard, and challenge friends online across Ludo, Chess, Carrom, Connect 4, Checkers, and Tic-Tac-Toe—plus solo/local Memory Match.
                 </p>
               </div>
 
@@ -513,7 +513,7 @@ export function AuthModal({
                       {isCloudSignedIn
                         ? 'Signed in and ready for Online Arena'
                         : mode === 'register'
-                          ? 'One account for all 6 classic board games'
+                          ? 'One account for all 7 classic board games'
                           : mode === 'forgot'
                             ? 'Recover using your registered email'
                             : 'Sign in with Username, Email, or Google'}
@@ -533,7 +533,7 @@ export function AuthModal({
 
               {/* Mobile Game Emblems Strip */}
               {!isCloudSignedIn && (
-                <div className="grid grid-cols-3 lg:hidden gap-x-2 gap-y-1.5 py-2.5 px-3 mt-3 rounded-xl bg-slate-100/80 dark:bg-slate-900/70 border border-slate-200/70 dark:border-slate-800">
+                <div className="grid grid-cols-3 lg:hidden gap-x-2 gap-y-1.5 py-2.5 px-3 mt-3 rounded-xl bg-slate-100/80 dark:bg-[#081020]/80 border border-slate-200/70 dark:border-cyan-400/15">
                   {ARENA_TITLES.map((game) => (
                     <div key={game.id} className="flex items-center gap-1.5 min-w-0">
                       <CraftGameEmblem gameId={game.id} size={20} className="shrink-0" />
@@ -663,7 +663,7 @@ export function AuthModal({
                               value={identifier}
                               onChange={(e) => setIdentifier(e.target.value)}
                               placeholder="player@example.com"
-                              className="w-full min-h-[44px] pl-10 pr-3.5 rounded-xl bg-slate-100 dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-500"
+                              className="w-full min-h-[44px] pl-10 pr-3.5 rounded-xl bg-slate-100 dark:bg-[#081020] border border-slate-300 dark:border-cyan-400/20 text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-500 dark:focus:ring-cyan-400"
                             />
                           </div>
                         </div>
@@ -715,7 +715,7 @@ export function AuthModal({
                               value={resetCode}
                               onChange={(e) => setResetCode(e.target.value)}
                               placeholder="123456"
-                              className="w-full min-h-[44px] pl-10 pr-3.5 rounded-xl bg-slate-100 dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-sm font-mono tracking-widest text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-500"
+                              className="w-full min-h-[44px] pl-10 pr-3.5 rounded-xl bg-slate-100 dark:bg-[#081020] border border-slate-300 dark:border-cyan-400/20 text-sm font-mono tracking-widest text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-500 dark:focus:ring-cyan-400"
                             />
                           </div>
                         </div>
@@ -740,7 +740,7 @@ export function AuthModal({
                               value={newPassword}
                               onChange={(e) => setNewPassword(e.target.value)}
                               placeholder="Minimum 8 characters"
-                              className="w-full min-h-[44px] pl-10 pr-10 rounded-xl bg-slate-100 dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-500"
+                              className="w-full min-h-[44px] pl-10 pr-10 rounded-xl bg-slate-100 dark:bg-[#081020] border border-slate-300 dark:border-cyan-400/20 text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-500 dark:focus:ring-cyan-400"
                             />
                             <button
                               type="button"
@@ -777,7 +777,7 @@ export function AuthModal({
                           type="button"
                           disabled={submitting}
                           onClick={() => void handleGoogleSignIn()}
-                          className="w-full min-h-[44px] px-4 rounded-xl bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 text-sm font-semibold text-slate-800 dark:text-slate-100 inline-flex items-center justify-center gap-2.5 shadow-xs transition-colors cursor-pointer disabled:opacity-50"
+                          className="w-full min-h-[44px] px-4 rounded-xl bg-white dark:bg-[#081020] border border-slate-300 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-[#101c36] dark:hover:border-cyan-400/35 text-sm font-semibold text-slate-800 dark:text-slate-100 inline-flex items-center justify-center gap-2.5 shadow-xs transition-colors cursor-pointer disabled:opacity-50"
                         >
                           <svg viewBox="0 0 24 24" className="w-4 h-4 shrink-0" aria-hidden="true">
                             <path
@@ -867,7 +867,7 @@ export function AuthModal({
                                 )
                               }
                               placeholder={profile.username}
-                              className="w-full min-h-[44px] pl-10 pr-3.5 rounded-xl bg-slate-100 dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-sm font-mono text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-500"
+                              className="w-full min-h-[44px] pl-10 pr-3.5 rounded-xl bg-slate-100 dark:bg-[#081020] border border-slate-300 dark:border-cyan-400/20 text-sm font-mono text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-500 dark:focus:ring-cyan-400"
                             />
                           </div>
                         </div>
@@ -896,7 +896,7 @@ export function AuthModal({
                                 ? 'player@example.com'
                                 : 'player@example.com or player_1234'
                             }
-                            className="w-full min-h-[44px] pl-10 pr-3.5 rounded-xl bg-slate-100 dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-500"
+                            className="w-full min-h-[44px] pl-10 pr-3.5 rounded-xl bg-slate-100 dark:bg-[#081020] border border-slate-300 dark:border-cyan-400/20 text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-500 dark:focus:ring-cyan-400"
                           />
                         </div>
                       </div>
@@ -918,7 +918,7 @@ export function AuthModal({
                                 setErrorMessage(null);
                                 setSuccessMessage(null);
                               }}
-                              className="text-[11px] font-semibold text-blue-600 dark:text-blue-400 hover:underline cursor-pointer"
+                              className="text-[11px] font-semibold text-blue-600 dark:text-cyan-300 hover:underline cursor-pointer"
                             >
                               Forgot password?
                             </button>
@@ -937,7 +937,7 @@ export function AuthModal({
                             value={password}
                             onChange={(e) => setPassword(e.target.value)}
                             placeholder="Minimum 8 characters"
-                            className="w-full min-h-[44px] pl-10 pr-10 rounded-xl bg-slate-100 dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-500"
+                            className="w-full min-h-[44px] pl-10 pr-10 rounded-xl bg-slate-100 dark:bg-[#081020] border border-slate-300 dark:border-cyan-400/20 text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-500 dark:focus:ring-cyan-400"
                           />
                           <button
                             type="button"
@@ -1067,7 +1067,7 @@ export function AuthModal({
           ) : (
             <>
               <p>
-                BoardGames provides classic strategy board games (Ludo, Chess, Carrom, Connect 4) with fair-play matchmaking. Virtual coins have zero real-world monetary value.
+                BoardGames provides classic strategy board games (Ludo, Chess, Carrom, Connect 4, Checkers, Tic-Tac-Toe, plus solo/local Memory Match) with fair-play online matchmaking. Virtual coins have zero real-world monetary value.
               </p>
               <p>
                 Accounts are protected against automated sign-ups and repeated failed password attempts to keep the arena safe for every player.

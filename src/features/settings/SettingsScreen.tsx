@@ -253,7 +253,7 @@ export function SettingsScreen({
       try {
         await navigator.share({
           title: 'BoardGames — Tabletop Arena',
-          text: 'Play Ludo, Chess, Carrom & Connect 4 right in your browser!',
+          text: 'Play Ludo, Chess, Carrom, Connect 4, Checkers, Tic-Tac-Toe & Memory Match right in your browser!',
           url: liveAppUrl,
         });
         return;
@@ -277,7 +277,7 @@ export function SettingsScreen({
       try {
         await navigator.share({
           title: 'BoardGames',
-          text: 'Play Ludo, Chess, Carrom & Connect 4 on BoardGames!',
+          text: 'Play Ludo, Chess, Carrom, Connect 4, Checkers, Tic-Tac-Toe & Memory Match on BoardGames!',
           url: shareUrl,
         });
         return;
@@ -322,7 +322,7 @@ export function SettingsScreen({
   return (
     <div className="space-y-4">
       {/* Settings Header & Category Tabs */}
-      <section className="p-4 rounded-2xl bg-white dark:bg-[#11192a] border border-slate-200/90 dark:border-slate-800 game-card space-y-3">
+      <section className="p-4 rounded-2xl bg-white dark:bg-[#0d1629] border border-slate-200/90 dark:border-cyan-400/20 game-card space-y-3">
         <div className="flex items-center gap-3">
           <CraftSettingsEmblem size={34} className="shrink-0" />
           <div>
@@ -333,7 +333,7 @@ export function SettingsScreen({
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-1.5 pt-2 border-t border-slate-200/70 dark:border-slate-800/80">
+        <div className="flex flex-wrap items-center gap-1.5 pt-2.5 border-t border-slate-200/70 dark:border-slate-800/80">
           {(
             [
               { id: 'all', label: 'All' },
@@ -350,10 +350,10 @@ export function SettingsScreen({
                 soundService.playClick();
                 setCategory(tab.id);
               }}
-              className={`min-h-[34px] px-3 rounded-xl text-xs font-semibold border cursor-pointer transition-colors whitespace-nowrap ${
+              className={`min-h-[34px] px-3 rounded-xl text-xs font-semibold border cursor-pointer transition-all whitespace-nowrap ${
                 category === tab.id
-                  ? 'bg-blue-600 text-white border-blue-600 shadow-xs'
-                  : 'bg-slate-50 dark:bg-slate-900 border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
+                  ? 'bg-blue-600 text-white border-blue-600 dark:bg-cyan-500/20 dark:text-cyan-200 dark:border-cyan-400/40 shadow-xs'
+                  : 'bg-slate-50 dark:bg-[#081020] border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
               }`}
             >
               {tab.label}
@@ -366,7 +366,7 @@ export function SettingsScreen({
         {showExperience && (
           <div className={`${category === 'all' ? 'lg:col-span-7' : 'lg:col-span-12'} space-y-4`}>
             {/* Audio & Haptics */}
-            <section className="p-4 rounded-2xl bg-white dark:bg-[#11192a] border border-slate-200 dark:border-slate-800 game-card divide-y divide-slate-200/70 dark:divide-slate-800/80">
+            <section className="p-4 rounded-2xl bg-white dark:bg-[#0d1629] border border-slate-200 dark:border-cyan-400/20 game-card divide-y divide-slate-200/70 dark:divide-slate-800/80">
               <div className="pb-3 flex items-center justify-between gap-2">
                 <div className="flex items-center gap-2.5">
                   <span className="w-8 h-8 rounded-lg bg-blue-500/12 text-blue-600 dark:text-blue-400 flex items-center justify-center shrink-0">
@@ -420,7 +420,7 @@ export function SettingsScreen({
             </section>
 
             {/* Display & Motion */}
-            <section className="p-4 rounded-2xl bg-white dark:bg-[#11192a] border border-slate-200 dark:border-slate-800 game-card space-y-3">
+            <section className="p-4 rounded-2xl bg-white dark:bg-[#0d1629] border border-slate-200 dark:border-cyan-400/20 game-card space-y-3">
               <div className="flex items-center gap-2.5 pb-1">
                 <span className="w-8 h-8 rounded-lg bg-indigo-500/12 text-indigo-600 dark:text-indigo-400 flex items-center justify-center shrink-0">
                   <Palette size={17} />
@@ -488,7 +488,7 @@ export function SettingsScreen({
                       languageCode: e.target.value as UserSettings['languageCode'],
                     })
                   }
-                  className="min-h-[36px] px-3 rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-xs focus:outline-none focus:ring-2 focus:ring-blue-500"
+                  className="min-h-[36px] px-3 rounded-xl bg-slate-50 dark:bg-[#081020] border border-slate-300 dark:border-cyan-400/20 text-xs focus:outline-none focus:ring-2 focus:ring-blue-500 dark:focus:ring-cyan-400"
                 >
                   <option value="en">English</option>
                   <option value="hi">Hindi</option>
@@ -503,7 +503,7 @@ export function SettingsScreen({
         {(showAccount || showSharing || showAbout) && (
           <div className={`${category === 'all' ? 'lg:col-span-5' : 'lg:col-span-12'} space-y-4`}>
             {showAccount && (
-              <section className="p-4 rounded-2xl bg-white dark:bg-[#11192a] border border-slate-200 dark:border-slate-800 game-card space-y-3">
+              <section className="p-4 rounded-2xl bg-white dark:bg-[#0d1629] border border-slate-200 dark:border-cyan-400/20 game-card space-y-3">
                 <div className="flex items-center gap-2.5">
                   <BrandGameLogo size={32} className="shrink-0" />
                   <div>
@@ -518,7 +518,7 @@ export function SettingsScreen({
                   </div>
                 </div>
 
-                <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-900/70 border border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2 text-xs">
+                <div className="p-3 rounded-xl bg-slate-50 dark:bg-[#081020] border border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2 text-xs">
                   <span className="inline-flex items-center gap-1.5 font-semibold text-slate-700 dark:text-slate-200">
                     <Cloud size={14} className="text-blue-500 shrink-0" />
                     {isCloudSignedIn ? `@${profile.username}` : 'Guest Profile'}
@@ -547,7 +547,7 @@ export function SettingsScreen({
 
             {showSharing && (
               <>
-                <section className="p-4 rounded-2xl bg-white dark:bg-[#11192a] border border-slate-200 dark:border-slate-800 game-card space-y-3.5">
+                <section className="p-4 rounded-2xl bg-white dark:bg-[#0d1629] border border-slate-200 dark:border-cyan-400/20 game-card space-y-3.5">
                   <div className="flex items-center gap-2.5">
                     <span className="w-8 h-8 rounded-lg bg-emerald-500/12 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0">
                       <Globe size={17} />
@@ -569,14 +569,14 @@ export function SettingsScreen({
                           readOnly
                           aria-label="Share BoardGames link"
                           value={liveAppUrl}
-                          className="flex-1 min-w-0 min-h-[36px] px-2.5 rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-[11px] font-mono text-slate-700 dark:text-slate-200"
+                          className="flex-1 min-w-0 min-h-[36px] px-2.5 rounded-xl bg-slate-50 dark:bg-[#081020] border border-slate-200 dark:border-cyan-400/20 text-[11px] font-mono text-slate-700 dark:text-slate-200"
                         />
                         <Button variant="secondary" size="sm" onClick={() => void handleCopyAppUrl()}>
                           {copiedAppUrl ? <Check size={14} /> : <Share2 size={14} />}
                           {copiedAppUrl ? 'Copied' : 'Share'}
                         </Button>
                       </div>
-                      <div className="flex items-center justify-between gap-2 rounded-xl bg-slate-50 dark:bg-slate-900/70 border border-slate-200 dark:border-slate-800 px-2.5 py-2">
+                      <div className="flex items-center justify-between gap-2 rounded-xl bg-slate-50 dark:bg-[#081020] border border-slate-200 dark:border-slate-800 px-2.5 py-2">
                         <div className="min-w-0">
                           <p className="text-[11px] font-semibold text-slate-800 dark:text-slate-200">
                             Install BoardGames
@@ -604,7 +604,7 @@ export function SettingsScreen({
                           readOnly
                           value={shareUrl}
                           aria-label="Referral link"
-                          className="flex-1 min-w-0 min-h-[36px] px-2.5 rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-[11px] font-mono text-slate-700 dark:text-slate-200"
+                          className="flex-1 min-w-0 min-h-[36px] px-2.5 rounded-xl bg-slate-50 dark:bg-[#081020] border border-slate-200 dark:border-cyan-400/20 text-[11px] font-mono text-slate-700 dark:text-slate-200"
                         />
                         <Button variant="gold" size="sm" onClick={() => void handleShareOrCopy()}>
                           {copiedLink ? <Check size={14} /> : <Copy size={14} />}
@@ -616,7 +616,7 @@ export function SettingsScreen({
                 </section>
 
                 {isCloudSignedIn && (
-                  <section className="p-4 rounded-2xl bg-white dark:bg-[#11192a] border border-slate-200 dark:border-slate-800 game-card space-y-4">
+                  <section className="p-4 rounded-2xl bg-white dark:bg-[#0d1629] border border-slate-200 dark:border-cyan-400/20 game-card space-y-4">
                     <div className="flex items-center gap-2.5">
                       <span className="w-8 h-8 rounded-lg bg-blue-500/12 text-blue-600 dark:text-blue-400 flex items-center justify-center shrink-0">
                         <KeyRound size={17} />
@@ -640,7 +640,7 @@ export function SettingsScreen({
                         placeholder="Current password"
                         autoComplete="current-password"
                         required
-                        className="w-full min-h-[44px] px-3.5 rounded-xl bg-slate-100 dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-500"
+                        className="w-full min-h-[44px] px-3.5 rounded-xl bg-slate-100 dark:bg-[#081020] border border-slate-300 dark:border-cyan-400/20 text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-500 dark:focus:ring-cyan-400"
                       />
                       <input
                         type="password"
@@ -649,7 +649,7 @@ export function SettingsScreen({
                         placeholder="New password (8+ characters)"
                         autoComplete="new-password"
                         required
-                        className="w-full min-h-[44px] px-3.5 rounded-xl bg-slate-100 dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-500"
+                        className="w-full min-h-[44px] px-3.5 rounded-xl bg-slate-100 dark:bg-[#081020] border border-slate-300 dark:border-cyan-400/20 text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-500 dark:focus:ring-cyan-400"
                       />
                       <input
                         type="password"
@@ -658,7 +658,7 @@ export function SettingsScreen({
                         placeholder="Confirm new password"
                         autoComplete="new-password"
                         required
-                        className="w-full min-h-[44px] px-3.5 rounded-xl bg-slate-100 dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-500"
+                        className="w-full min-h-[44px] px-3.5 rounded-xl bg-slate-100 dark:bg-[#081020] border border-slate-300 dark:border-cyan-400/20 text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-500 dark:focus:ring-cyan-400"
                       />
                       {securityError && (
                         <p className="text-xs text-rose-600 dark:text-rose-400">{securityError}</p>
@@ -691,7 +691,7 @@ export function SettingsScreen({
                         placeholder="New recovery email"
                         autoComplete="email"
                         required
-                        className="w-full min-h-[44px] px-3.5 rounded-xl bg-slate-100 dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-500"
+                        className="w-full min-h-[44px] px-3.5 rounded-xl bg-slate-100 dark:bg-[#081020] border border-slate-300 dark:border-cyan-400/20 text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-500 dark:focus:ring-cyan-400"
                       />
                       <input
                         type="password"
@@ -700,7 +700,7 @@ export function SettingsScreen({
                         placeholder="Current password to confirm"
                         autoComplete="current-password"
                         required
-                        className="w-full min-h-[44px] px-3.5 rounded-xl bg-slate-100 dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-500"
+                        className="w-full min-h-[44px] px-3.5 rounded-xl bg-slate-100 dark:bg-[#081020] border border-slate-300 dark:border-cyan-400/20 text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-500 dark:focus:ring-cyan-400"
                       />
                       {recoveryError && (
                         <p className="text-xs text-rose-600 dark:text-rose-400">{recoveryError}</p>
@@ -758,7 +758,7 @@ export function SettingsScreen({
                   </section>
                 )}
 
-                <section className="p-4 rounded-2xl bg-white dark:bg-[#11192a] border border-slate-200 dark:border-slate-800 game-card space-y-3">
+                <section className="p-4 rounded-2xl bg-white dark:bg-[#0d1629] border border-slate-200 dark:border-cyan-400/20 game-card space-y-3">
                   <div className="flex items-center justify-between gap-2 text-xs">
                     <span className="font-bold text-slate-800 dark:text-slate-200">
                       Privacy &amp; Data
@@ -767,7 +767,7 @@ export function SettingsScreen({
                       <button
                         type="button"
                         onClick={() => setLegalModal('privacy')}
-                        className="inline-flex items-center gap-1 font-semibold text-blue-600 dark:text-blue-400 hover:underline cursor-pointer"
+                        className="inline-flex items-center gap-1 font-semibold text-blue-600 dark:text-cyan-300 hover:underline cursor-pointer"
                       >
                         <FileText size={13} />
                         Privacy Policy
@@ -775,7 +775,7 @@ export function SettingsScreen({
                       <button
                         type="button"
                         onClick={() => setLegalModal('terms')}
-                        className="inline-flex items-center gap-1 font-semibold text-blue-600 dark:text-blue-400 hover:underline cursor-pointer"
+                        className="inline-flex items-center gap-1 font-semibold text-blue-600 dark:text-cyan-300 hover:underline cursor-pointer"
                       >
                         <FileText size={13} />
                         Terms
@@ -810,7 +810,7 @@ export function SettingsScreen({
             )}
 
             {showAbout && (
-              <section className="p-4 rounded-2xl bg-white dark:bg-[#11192a] border border-slate-200 dark:border-slate-800 game-card space-y-3.5">
+              <section className="p-4 rounded-2xl bg-white dark:bg-[#0d1629] border border-slate-200 dark:border-cyan-400/20 game-card space-y-3.5">
                 <div className="flex items-center justify-between gap-2">
                   <div className="flex items-center gap-2.5">
                     <span className="w-8 h-8 rounded-lg bg-amber-500/12 text-amber-600 dark:text-amber-400 flex items-center justify-center shrink-0">
@@ -823,17 +823,17 @@ export function SettingsScreen({
                       </p>
                     </div>
                   </div>
-                  <span className="text-[11px] font-mono font-bold px-2 py-0.5 rounded-lg bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-300">
+                  <span className="text-[11px] font-mono font-bold px-2 py-0.5 rounded-lg bg-slate-100 dark:bg-[#081020] border border-slate-200 dark:border-cyan-400/20 text-slate-700 dark:text-slate-300">
                     v{APP_VERSION}
                   </span>
                 </div>
 
                 <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
-                  BoardGames brings Ludo, Chess, Carrom, and Connect 4 together in one place. Play offline against smart AI, share a single device with friends in Pass &amp; Play, or compete online with real players—your progress saves locally and syncs automatically whenever you go online.
+                  BoardGames brings all 7 classic tabletop games together: Ludo, Chess, Carrom, Connect 4, Checkers, Tic-Tac-Toe, and Memory Match. Play Ludo, Chess, Carrom, Connect 4, Checkers, and Tic-Tac-Toe offline against smart AI, in local Pass &amp; Play, or online in Quick Match and Private Friend Rooms. Memory Match is solo/local only (vs AI and Pass &amp; Play). Your progress saves locally and syncs automatically when you go online.
                 </p>
 
-                <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-900/70 border border-slate-200/80 dark:border-slate-800 space-y-1.5">
-                  <div className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-blue-600 dark:text-blue-400">
+                <div className="p-3 rounded-xl bg-slate-50 dark:bg-[#081020]/80 border border-slate-200/80 dark:border-slate-800 space-y-1.5">
+                  <div className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-blue-600 dark:text-cyan-300">
                     <Sparkles size={13} />
                     <span>What&apos;s New in v{APP_VERSION}</span>
                   </div>
@@ -950,9 +950,9 @@ export function SettingsScreen({
                 id="bug-category"
                 value={bugCategory}
                 onChange={(e) => setBugCategory(e.target.value as BugCategory)}
-                className="w-full min-h-[40px] px-3 rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-xs focus:outline-none focus:ring-2 focus:ring-blue-500"
+                className="w-full min-h-[40px] px-3 rounded-xl bg-slate-50 dark:bg-[#081020] border border-slate-300 dark:border-cyan-400/20 text-xs focus:outline-none focus:ring-2 focus:ring-blue-500 dark:focus:ring-cyan-400"
               >
-                <option value="gameplay">Gameplay (Ludo, Chess, Carrom, Connect 4)</option>
+                <option value="gameplay">Gameplay (Ludo, Chess, Carrom, Connect 4, Checkers, Tic-Tac-Toe, Memory Match)</option>
                 <option value="wallet">Wallet, Coins &amp; Passes</option>
                 <option value="account">Sign In &amp; Account</option>
                 <option value="online">Online Match &amp; Invites</option>
@@ -975,7 +975,7 @@ export function SettingsScreen({
                 value={bugSubject}
                 onChange={(e) => setBugSubject(e.target.value)}
                 placeholder="e.g. Dice roll froze in 4P Ludo match"
-                className="w-full min-h-[40px] px-3 rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-xs focus:outline-none focus:ring-2 focus:ring-blue-500"
+                className="w-full min-h-[40px] px-3 rounded-xl bg-slate-50 dark:bg-[#081020] border border-slate-300 dark:border-cyan-400/20 text-xs focus:outline-none focus:ring-2 focus:ring-blue-500 dark:focus:ring-cyan-400"
               />
             </div>
 
@@ -994,7 +994,7 @@ export function SettingsScreen({
                 value={bugDescription}
                 onChange={(e) => setBugDescription(e.target.value)}
                 placeholder="Tell us what you tapped and what you expected to happen..."
-                className="w-full p-3 rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-xs focus:outline-none focus:ring-2 focus:ring-blue-500 resize-y"
+                className="w-full p-3 rounded-xl bg-slate-50 dark:bg-[#081020] border border-slate-300 dark:border-cyan-400/20 text-xs focus:outline-none focus:ring-2 focus:ring-blue-500 dark:focus:ring-cyan-400 resize-y"
               />
             </div>
 
@@ -1012,7 +1012,7 @@ export function SettingsScreen({
                 value={bugReplyEmail}
                 onChange={(e) => setBugReplyEmail(e.target.value)}
                 placeholder="you@example.com"
-                className="w-full min-h-[40px] px-3 rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-xs focus:outline-none focus:ring-2 focus:ring-blue-500"
+                className="w-full min-h-[40px] px-3 rounded-xl bg-slate-50 dark:bg-[#081020] border border-slate-300 dark:border-cyan-400/20 text-xs focus:outline-none focus:ring-2 focus:ring-blue-500 dark:focus:ring-cyan-400"
               />
             </div>
 
@@ -1029,7 +1029,7 @@ export function SettingsScreen({
               </Button>
               <a
                 href={buildBugMailtoHref(bugCategory, bugSubject, bugDescription, bugReplyEmail)}
-                className="min-h-[40px] px-3.5 rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-200 inline-flex items-center justify-center gap-1.5 hover:bg-slate-50 dark:hover:bg-slate-750 shrink-0"
+                className="min-h-[40px] px-3.5 rounded-xl bg-white dark:bg-[#081020] border border-slate-200 dark:border-cyan-400/20 text-xs font-semibold text-slate-700 dark:text-slate-200 inline-flex items-center justify-center gap-1.5 hover:bg-slate-50 dark:hover:bg-[#101c36] shrink-0 transition-colors"
               >
                 <Mail size={14} />
                 Email Directly
@@ -1068,7 +1068,7 @@ export function SettingsScreen({
           ) : (
             <>
               <p>
-                BoardGames features Ludo, Chess, Carrom, and Connect 4 under standard international rules. Virtual coins are for in-game tables only and carry no monetary value.
+                BoardGames features Ludo, Chess, Carrom, Connect 4, Checkers, Tic-Tac-Toe, and solo/local Memory Match under standard tabletop rules. Virtual coins are for in-game tables only and carry no monetary value.
               </p>
               <p>
                 Fair-play matchmaking, anti-bot limits, and login rate protections help keep every room safe and enjoyable.

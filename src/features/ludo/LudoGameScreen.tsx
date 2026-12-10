@@ -327,20 +327,20 @@ export function LudoGameScreen({
       : null;
 
   return (
-    <div className="fixed inset-0 z-50 h-[100dvh] w-full flex flex-col bg-[#f5f7fb] dark:bg-[#050814] text-slate-900 dark:text-slate-100 overflow-hidden pt-safe pb-safe">
+    <div className="fixed inset-0 z-50 h-[100dvh] w-full flex flex-col bg-[#f4f6fb] dark:bg-[#050814] bg-[radial-gradient(circle_at_50%_45%,rgba(37,99,235,0.05),transparent_65%)] dark:bg-[radial-gradient(circle_at_50%_45%,rgba(34,211,238,0.07),transparent_65%)] text-slate-900 dark:text-slate-100 overflow-hidden pt-safe pb-safe">
       {/* Compact Fullscreen Top Bar */}
-      <header className="h-12 shrink-0 px-3 sm:px-6 border-b border-slate-200/80 dark:border-cyan-400/15 bg-white/95 dark:bg-[#080d1c]/95 backdrop-blur-md flex items-center justify-between gap-3">
+      <header className="h-12 shrink-0 px-3 sm:px-6 border-b border-slate-200/80 dark:border-cyan-400/20 bg-white/95 dark:bg-[#080d1c]/95 backdrop-blur-md shadow-xs flex items-center justify-between gap-3">
         <button
           type="button"
           onClick={onExit}
-          className="min-h-[40px] px-2.5 -ml-1 inline-flex items-center gap-1.5 rounded-xl text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+          className="min-h-[38px] px-2.5 -ml-1 inline-flex items-center gap-1.5 rounded-xl text-xs font-semibold text-slate-700 dark:text-slate-200 bg-slate-50/80 dark:bg-[#0d1629]/80 border border-slate-200/80 dark:border-cyan-400/15 hover:bg-slate-100 dark:hover:bg-[#13203b] transition-colors cursor-pointer"
         >
           <ArrowLeft size={16} />
           <span>Exit</span>
         </button>
 
         <div className="text-center min-w-0">
-          <p className="text-sm font-bold truncate">
+          <p className="text-sm font-bold tracking-tight truncate">
             Ludo · {config.format.toUpperCase()}
           </p>
           <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
@@ -348,7 +348,7 @@ export function LudoGameScreen({
           </p>
         </div>
 
-        <div className="flex items-center gap-1 shrink-0">
+        <div className="flex items-center gap-1.5 shrink-0">
           <button
             type="button"
             onClick={() => {
@@ -357,7 +357,7 @@ export function LudoGameScreen({
             }}
             disabled={gameState.phase === 'finished'}
             aria-label="Pause Ludo match"
-            className="min-h-[40px] min-w-[40px] inline-flex items-center justify-center rounded-xl text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-35 cursor-pointer"
+            className="min-h-[38px] min-w-[38px] inline-flex items-center justify-center rounded-xl text-slate-700 dark:text-slate-200 bg-slate-50/80 dark:bg-[#0d1629]/80 border border-slate-200/80 dark:border-cyan-400/15 hover:bg-slate-100 dark:hover:bg-[#13203b] transition-colors disabled:opacity-35 cursor-pointer"
           >
             <Pause size={16} />
           </button>
@@ -365,7 +365,7 @@ export function LudoGameScreen({
             type="button"
             onClick={handleRematch}
             aria-label="Restart Ludo match"
-            className="min-h-[40px] min-w-[40px] inline-flex items-center justify-center rounded-xl text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+            className="min-h-[38px] min-w-[38px] inline-flex items-center justify-center rounded-xl text-slate-700 dark:text-slate-200 bg-slate-50/80 dark:bg-[#0d1629]/80 border border-slate-200/80 dark:border-cyan-400/15 hover:bg-slate-100 dark:hover:bg-[#13203b] transition-colors cursor-pointer"
           >
             <RotateCcw size={16} />
           </button>
@@ -373,7 +373,7 @@ export function LudoGameScreen({
       </header>
 
       {/* Stable Symmetric Player VS Nameplates */}
-      <div className="shrink-0 py-2 bg-white/70 dark:bg-[#080d1c]/75 border-b border-slate-200/70 dark:border-cyan-400/15">
+      <div className="shrink-0 py-2 bg-white/75 dark:bg-[#080d1c]/80 border-b border-slate-200/70 dark:border-cyan-400/15">
         <MatchPlayersBar
           players={gameState.players.map((p) => {
             const goalProgress = getGoalProgress(gameState.format);
@@ -409,7 +409,7 @@ export function LudoGameScreen({
 
       {/* Auto-Fit Square Board Container */}
       <div className="flex-1 min-h-0 flex items-center justify-center p-2 sm:p-4">
-        <div className="w-[min(94vw,54dvh)] sm:w-[min(86vw,60dvh)] lg:w-[min(68vw,66dvh)] aspect-square">
+        <div className="w-[min(94vw,54dvh)] sm:w-[min(86vw,60dvh)] lg:w-[min(68vw,66dvh)] aspect-square drop-shadow-[0_14px_28px_rgba(15,23,42,0.12)] dark:drop-shadow-[0_18px_36px_rgba(0,0,0,0.5)]">
           <LudoBoard
             state={gameState}
             isHumanTurn={isHumanTurn}
@@ -419,7 +419,7 @@ export function LudoGameScreen({
       </div>
 
       {/* Bottom Thumb-Zone Dice & Turn Dock */}
-      <div className="shrink-0 px-4 py-2.5 bg-white/95 dark:bg-[#0a1020]/95 backdrop-blur-md border-t border-slate-200/80 dark:border-cyan-400/20 dark:shadow-[0_-10px_30px_-14px_rgba(34,211,238,0.22)] flex items-center justify-between gap-4 max-w-2xl w-full mx-auto sm:rounded-t-2xl">
+      <div className="shrink-0 px-4 py-2.5 bg-white/95 dark:bg-[#0d1629]/95 backdrop-blur-md border-t sm:border border-slate-200/85 dark:border-cyan-400/20 shadow-sm dark:shadow-[0_-10px_30px_-14px_rgba(34,211,238,0.22)] flex items-center justify-between gap-4 max-w-2xl w-full mx-auto sm:rounded-t-2xl">
         <div className="min-w-0 flex-1">
           <p className="text-xs font-bold text-slate-900 dark:text-slate-100 truncate">
             {activePlayer.name.replace(/\s+Bot$/i, '')}
@@ -434,7 +434,7 @@ export function LudoGameScreen({
         </div>
 
         <div className="shrink-0 flex items-center gap-3">
-          <span className="hidden sm:inline text-xs font-medium text-slate-500 dark:text-slate-400">
+          <span className="hidden sm:inline text-xs font-semibold text-slate-500 dark:text-cyan-300/80">
             {rolling
               ? 'Rolling...'
               : isSettlingDice

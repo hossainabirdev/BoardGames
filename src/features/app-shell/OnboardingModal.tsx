@@ -71,7 +71,7 @@ export function OnboardingModal({
       maxWidthClass="max-w-lg"
     >
       <div className="space-y-4">
-        <div className="flex items-center gap-3.5 p-3.5 rounded-2xl bg-slate-100/90 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700/70">
+        <div className="flex items-center gap-3.5 p-3.5 rounded-2xl bg-slate-100/90 dark:bg-[#0d1629] border border-slate-200/90 dark:border-cyan-400/20">
           <BrandGameLogo size={42} className="shrink-0" />
           <Avatar avatarKey={avatarKey} size="lg" />
           <div className="min-w-0 flex-1">
@@ -81,7 +81,7 @@ export function OnboardingModal({
               </p>
               <CountryFlag countryCode={countryCode} size="sm" />
             </div>
-            <p className="text-xs font-semibold text-blue-600 dark:text-blue-400 mt-0.5">
+            <p className="text-xs font-semibold text-blue-600 dark:text-cyan-400 mt-0.5">
               {selectedAvatarMeta.label} · {selectedAvatarMeta.role}
             </p>
             <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
@@ -93,7 +93,7 @@ export function OnboardingModal({
         <div>
           <label
             htmlFor="onboarding-display-name"
-            className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1.5"
+            className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5"
           >
             Display Name
           </label>
@@ -104,15 +104,15 @@ export function OnboardingModal({
             value={displayName}
             onChange={(e) => setDisplayName(e.target.value)}
             placeholder="Enter your tabletop name"
-            className="w-full min-h-[44px] px-3.5 rounded-xl bg-slate-100 dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-500"
+            className="w-full min-h-[44px] px-3.5 rounded-xl bg-slate-50 dark:bg-[#081020] border border-slate-300 dark:border-slate-700/80 text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-500 dark:focus:ring-cyan-400 transition-shadow"
           />
-          {error && <p className="mt-1.5 text-xs text-red-500">{error}</p>}
+          {error && <p className="mt-1.5 text-xs font-medium text-rose-500">{error}</p>}
         </div>
 
         <div>
           <label
             htmlFor="onboarding-country"
-            className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1.5"
+            className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5"
           >
             Country Flag
           </label>
@@ -122,7 +122,7 @@ export function OnboardingModal({
               id="onboarding-country"
               value={countryCode}
               onChange={(e) => setCountryCode(e.target.value)}
-              className="flex-1 min-h-[44px] px-3.5 rounded-xl bg-slate-100 dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-500"
+              className="flex-1 min-h-[44px] px-3.5 rounded-xl bg-slate-50 dark:bg-[#081020] border border-slate-300 dark:border-slate-700/80 text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-500 dark:focus:ring-cyan-400 transition-shadow"
             >
               {COUNTRY_OPTIONS.map((c) => (
                 <option key={c.code} value={c.code}>
@@ -135,7 +135,7 @@ export function OnboardingModal({
 
         <div>
           <div className="flex items-center justify-between gap-2 mb-2">
-            <p className="text-xs font-medium text-slate-700 dark:text-slate-300">
+            <p className="text-xs font-semibold text-slate-700 dark:text-slate-300">
               Select Avatar ({AVATAR_OPTIONS.length} Styles)
             </p>
           </div>
@@ -147,10 +147,10 @@ export function OnboardingModal({
                   key={cat}
                   type="button"
                   onClick={() => setAvatarCategory(cat)}
-                  className={`px-2 py-1 rounded-lg text-[10px] font-semibold border transition-colors cursor-pointer ${
+                  className={`px-2.5 py-1 rounded-lg text-[10px] font-bold border transition-colors cursor-pointer ${
                     active
-                      ? 'bg-blue-600 text-white border-blue-600'
-                      : 'bg-slate-100 dark:bg-slate-900 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:bg-slate-200 dark:hover:bg-slate-800'
+                      ? 'bg-blue-600 dark:bg-cyan-500 text-white border-blue-600 dark:border-cyan-400'
+                      : 'bg-slate-100 dark:bg-[#081020] text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700/80 hover:bg-slate-200 dark:hover:bg-slate-800'
                   }`}
                 >
                   {cat}
@@ -171,7 +171,7 @@ export function OnboardingModal({
                   onClick={() => setAvatarKey(opt.key)}
                   className={`flex flex-col items-center justify-center gap-1 p-2 rounded-xl border transition-all cursor-pointer min-h-[72px] ${
                     selected
-                      ? 'border-blue-500 bg-blue-500/10 ring-1 ring-blue-500/30'
+                      ? 'border-blue-500 bg-blue-500/10 dark:border-cyan-400 dark:bg-cyan-500/15 ring-1 ring-blue-500/30 dark:ring-cyan-400/40'
                       : 'border-slate-200 dark:border-slate-800 hover:bg-slate-100 dark:hover:bg-slate-800/60'
                   }`}
                 >

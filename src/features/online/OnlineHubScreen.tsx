@@ -74,6 +74,7 @@ interface OnlineHubScreenProps {
 }
 
 const BOT_WAIT_TIMEOUT_SECONDS = 10;
+const ONLINE_ARENA_GAMES = GAME_CATALOG.filter((g) => g.id !== 'memory');
 
 function getCloudLeaderboardUnlockKey(profile: PlayerProfile): string {
   const sessionUser = backendAdapter.getSessionUser();
@@ -528,9 +529,9 @@ export function OnlineHubScreen({
             </div>
           )}
 
-          {/* Compact 2x2 Matchmaking Cards with Inline Queue Radar */}
+          {/* Compact Matchmaking Cards with Inline Queue Radar (6 live online games) */}
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
-            {GAME_CATALOG.map((game, idx) => {
+            {ONLINE_ARENA_GAMES.map((game, idx) => {
               const theme = GAME_VISUAL_THEMES[game.id];
               const activeFormat = selectedFormats[game.id] ?? game.formats[0]?.id ?? 'standard';
               const isHighlighted = initialGameId === game.id;
@@ -551,7 +552,7 @@ export function OnlineHubScreen({
                   key={game.id}
                   whileHover={!isSearchingThis ? { y: -2 } : undefined}
                   transition={{ duration: 0.15, ease: [0.16, 1, 0.3, 1] }}
-                  className={`rounded-2xl overflow-hidden bg-white dark:bg-[#0b1325] border game-card flex flex-col justify-between transition-all ${
+                  className={`rounded-2xl overflow-hidden bg-white dark:bg-[#0d1629] border game-card flex flex-col justify-between transition-all ${
                     isSearchingThis
                       ? 'border-blue-500 dark:border-cyan-400 ring-2 ring-blue-500/20 dark:ring-cyan-400/25 shadow-lg'
                       : isHighlighted
@@ -576,7 +577,7 @@ export function OnlineHubScreen({
                         <span className="text-base font-display font-bold text-white">{game.name}</span>
                       </div>
                     )}
-                    <div className="absolute inset-0 bg-gradient-to-t from-slate-950/90 via-slate-950/40 to-transparent" />
+                    <div className="absolute inset-0 bg-gradient-to-t from-slate-950/92 via-slate-950/42 to-transparent" />
                     <div className="absolute inset-x-3.5 bottom-2.5 flex items-center justify-between gap-2 text-white">
                       <div className="flex items-center gap-2 min-w-0">
                         <CraftGameEmblem gameId={game.id} size={28} className="shrink-0 drop-shadow-md" />
@@ -594,7 +595,7 @@ export function OnlineHubScreen({
                     </div>
                   </div>
 
-                  {/* Dynamic Card Body with Distinct Directional Mixed-Game Reveal */}
+                  {/* Dynamic Card Body with Subtle Corner Reveal */}
                   <div className="relative overflow-hidden p-3.5 flex-1 flex flex-col justify-between">
                     {!failedImages[bodyArtKey] && (
                       <img
@@ -605,12 +606,12 @@ export function OnlineHubScreen({
                         onError={() =>
                           setFailedImages((prev) => ({ ...prev, [bodyArtKey]: true }))
                         }
-                        className="pointer-events-none select-none art-reveal-right absolute inset-0 w-full h-full object-cover object-right opacity-[0.38] dark:opacity-[0.64]"
+                        className="pointer-events-none select-none art-reveal-right absolute inset-0 w-full h-full object-cover object-right opacity-[0.14] dark:opacity-[0.26]"
                       />
                     )}
                     <div
                       aria-hidden="true"
-                      className="pointer-events-none absolute inset-0 bg-gradient-to-r from-white/94 via-white/68 to-transparent dark:from-[#091124]/92 dark:via-[#0b1325]/58 dark:to-transparent"
+                      className="pointer-events-none absolute inset-0 bg-gradient-to-r from-white/96 via-white/85 to-white/45 dark:from-[#081020]/94 dark:via-[#0d1629]/82 dark:to-transparent"
                     />
                     <div className="relative z-10 flex-1 flex flex-col justify-between">
                     <AnimatePresence mode="wait" initial={false}>
@@ -753,8 +754,8 @@ export function OnlineHubScreen({
       ) : (
         /* Clean Podium + Standings Arena Leaderboard (Publicly Viewable) */
         <section className="space-y-3.5">
-          {/* Game Filter & Refresh Bar */}
-          <div className="relative overflow-hidden flex flex-wrap items-center justify-between gap-2 p-3 rounded-2xl bg-white dark:bg-[#0b1325] border border-slate-200/90 dark:border-cyan-400/20 game-card">
+          {/* Game Filter (single-row horizontally scrollable) & Compact Refresh Bar */}
+          <div className="relative overflow-hidden flex items-center justify-between gap-2 p-2 sm:p-3 rounded-2xl bg-white dark:bg-[#0d1629] border border-slate-200/90 dark:border-cyan-400/20 game-card">
             {!failedImages[leaderboardFilter === 'all' ? 'lb_filter_all' : headerArtKey] && (
               <img
                 src={leaderboardFilter === 'all' ? BADGE_MIXED_NEON_ARENA : headerArtSrc}
@@ -767,14 +768,14 @@ export function OnlineHubScreen({
                     [leaderboardFilter === 'all' ? 'lb_filter_all' : headerArtKey]: true,
                   }))
                 }
-                className="pointer-events-none select-none art-reveal-right absolute inset-0 w-full h-full object-cover object-right opacity-[0.38] dark:opacity-[0.64]"
+                className="pointer-events-none select-none art-reveal-right absolute inset-0 w-full h-full object-cover object-right opacity-[0.16] dark:opacity-[0.30]"
               />
             )}
             <div
               aria-hidden="true"
-              className="pointer-events-none absolute inset-0 bg-gradient-to-r from-white/94 via-white/64 to-transparent dark:from-[#070d1c]/92 dark:via-[#0a1328]/54 dark:to-transparent"
+              className="pointer-events-none absolute inset-0 bg-gradient-to-r from-white/95 via-white/80 to-white/40 dark:from-[#081020]/94 dark:via-[#0d1629]/72 dark:to-transparent"
             />
-            <div className="relative z-10 flex flex-wrap items-center gap-1.5">
+            <div className="relative z-10 flex-1 min-w-0 flex items-center gap-1.5 flex-nowrap overflow-x-auto no-scrollbar">
               {(
                 [
                   { id: 'all', label: 'All Games' },
@@ -788,10 +789,10 @@ export function OnlineHubScreen({
                     soundService.playClick();
                     setLeaderboardFilter(item.id);
                   }}
-                  className={`min-h-[34px] px-3 rounded-xl text-xs font-semibold border cursor-pointer transition-all whitespace-nowrap ${
+                  className={`shrink-0 whitespace-nowrap min-h-[30px] px-2.5 sm:px-3 rounded-xl text-[11px] sm:text-xs font-semibold border cursor-pointer transition-all ${
                     leaderboardFilter === item.id
-                      ? 'bg-blue-600 text-white border-blue-600 shadow-xs'
-                      : 'bg-slate-50/90 dark:bg-slate-900/90 border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
+                      ? 'bg-blue-600 text-white border-blue-600 dark:bg-cyan-500/20 dark:text-cyan-200 dark:border-cyan-400/40 shadow-xs'
+                      : 'bg-slate-50/90 dark:bg-[#081020]/90 border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
                   }`}
                 >
                   {item.label}
@@ -799,7 +800,7 @@ export function OnlineHubScreen({
               ))}
             </div>
 
-            <div className="relative z-10">
+            <div className="relative z-10 shrink-0">
               <Button
                 variant="secondary"
                 size="sm"
@@ -808,16 +809,17 @@ export function OnlineHubScreen({
                   soundService.playClick();
                   void loadLeaderboard(leaderboardFilter);
                 }}
+                aria-label="Refresh leaderboard"
               >
                 <RefreshCw size={13} className={loadingLeaderboard ? 'animate-spin' : ''} />
-                Refresh
+                <span className="hidden sm:inline">Refresh</span>
               </Button>
             </div>
           </div>
 
           {/* 12-Hour Schedule Strip & Pinned User Rank */}
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
-            <div className="relative overflow-hidden px-3.5 py-2.5 rounded-2xl bg-white dark:bg-[#0b1325] border border-slate-200 dark:border-cyan-400/20 flex items-center justify-between gap-2 text-[11px]">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
+            <div className="relative overflow-hidden min-h-[42px] px-3 py-2 rounded-2xl bg-white dark:bg-[#0d1629] border border-slate-200 dark:border-cyan-400/20 flex items-center justify-between gap-2 text-[11px]">
               {!failedImages['lb_schedule'] && (
                 <img
                   src={PROFILE_CAREER_BANNER}
@@ -827,19 +829,19 @@ export function OnlineHubScreen({
                   onError={() =>
                     setFailedImages((prev) => ({ ...prev, lb_schedule: true }))
                   }
-                  className="pointer-events-none select-none art-reveal-right absolute inset-0 w-full h-full object-cover object-right opacity-[0.34] dark:opacity-[0.58]"
+                  className="pointer-events-none select-none art-reveal-right absolute inset-0 w-full h-full object-cover object-right opacity-[0.15] dark:opacity-[0.26]"
                 />
               )}
               <div
                 aria-hidden="true"
-                className="pointer-events-none absolute inset-0 bg-gradient-to-r from-white/94 via-white/66 to-transparent dark:from-[#070d1c]/92 dark:via-[#0b1325]/56 dark:to-transparent"
+                className="pointer-events-none absolute inset-0 bg-gradient-to-r from-white/95 via-white/80 to-white/40 dark:from-[#081020]/94 dark:via-[#0d1629]/72 dark:to-transparent"
               />
               <div className="relative z-10 flex items-center gap-2 text-slate-700 dark:text-slate-200 font-semibold">
                 <Clock size={14} className="text-amber-500 shrink-0" />
                 <span>Updates every 12 hours (12 AM &amp; 12 PM)</span>
               </div>
               {leaderboard?.nextUpdateAt && (
-                <span className="relative z-10 px-2 py-0.5 rounded-md bg-white/80 dark:bg-[#070d1c]/80 backdrop-blur-xs text-slate-600 dark:text-slate-300 tabular-nums shrink-0">
+                <span className="relative z-10 px-2 py-0.5 rounded-md bg-white/90 dark:bg-[#081020]/90 border border-slate-200/70 dark:border-slate-800 text-slate-600 dark:text-slate-300 tabular-nums shrink-0">
                   Next:{' '}
                   {new Date(leaderboard.nextUpdateAt).toLocaleTimeString([], {
                     hour: '2-digit',
@@ -850,7 +852,7 @@ export function OnlineHubScreen({
             </div>
 
             {!isCloudUser ? (
-              <div className="relative overflow-hidden px-3.5 py-2 rounded-2xl bg-white dark:bg-[#0b1325] border border-blue-500/30 dark:border-cyan-400/25 flex items-center justify-between gap-2.5 text-[11px]">
+              <div className="relative overflow-hidden px-3.5 py-2 rounded-2xl bg-white dark:bg-[#0d1629] border border-blue-500/30 dark:border-cyan-400/25 flex items-center justify-between gap-2.5 text-[11px]">
                 {!failedImages['lb_rank_gate'] && (
                   <img
                     src={PROFILE_IDENTITY_BANNER}
@@ -860,12 +862,12 @@ export function OnlineHubScreen({
                     onError={() =>
                       setFailedImages((prev) => ({ ...prev, lb_rank_gate: true }))
                     }
-                    className="pointer-events-none select-none art-reveal-right absolute inset-0 w-full h-full object-cover object-right opacity-[0.36] dark:opacity-[0.60]"
+                    className="pointer-events-none select-none art-reveal-right absolute inset-0 w-full h-full object-cover object-right opacity-[0.15] dark:opacity-[0.26]"
                   />
                 )}
                 <div
                   aria-hidden="true"
-                  className="pointer-events-none absolute inset-0 bg-gradient-to-r from-white/94 via-white/66 to-transparent dark:from-[#070d1c]/92 dark:via-[#0b1325]/56 dark:to-transparent"
+                  className="pointer-events-none absolute inset-0 bg-gradient-to-r from-white/95 via-white/80 to-white/40 dark:from-[#081020]/94 dark:via-[#0d1629]/72 dark:to-transparent"
                 />
                 <span className="relative z-10 font-medium text-slate-700 dark:text-slate-200">
                   Sign in &amp; play 1 online match to earn your own rank.
@@ -877,7 +879,7 @@ export function OnlineHubScreen({
                 </div>
               </div>
             ) : leaderboard?.myRank ? (
-              <div className="relative overflow-hidden px-3.5 py-2.5 rounded-2xl bg-white dark:bg-[#0b1325] border border-blue-500/35 dark:border-cyan-400/30 flex items-center justify-between gap-2">
+              <div className="relative overflow-hidden px-3.5 py-2.5 rounded-2xl bg-white dark:bg-[#0d1629] border border-blue-500/35 dark:border-cyan-400/30 flex items-center justify-between gap-2">
                 {!failedImages['lb_my_rank'] && (
                   <img
                     src={TROPHY_MIXED_BANNER}
@@ -887,12 +889,12 @@ export function OnlineHubScreen({
                     onError={() =>
                       setFailedImages((prev) => ({ ...prev, lb_my_rank: true }))
                     }
-                    className="pointer-events-none select-none art-reveal-right absolute inset-0 w-full h-full object-cover object-right opacity-[0.36] dark:opacity-[0.60]"
+                    className="pointer-events-none select-none art-reveal-right absolute inset-0 w-full h-full object-cover object-right opacity-[0.15] dark:opacity-[0.26]"
                   />
                 )}
                 <div
                   aria-hidden="true"
-                  className="pointer-events-none absolute inset-0 bg-gradient-to-r from-white/94 via-white/66 to-transparent dark:from-[#070d1c]/92 dark:via-[#0b1325]/56 dark:to-transparent"
+                  className="pointer-events-none absolute inset-0 bg-gradient-to-r from-white/95 via-white/80 to-white/40 dark:from-[#081020]/94 dark:via-[#0d1629]/72 dark:to-transparent"
                 />
                 <div className="relative z-10 flex items-center gap-2 text-xs min-w-0">
                   <span className="px-2 py-0.5 rounded-lg bg-blue-600 text-white font-bold tabular-nums shrink-0">
@@ -909,14 +911,14 @@ export function OnlineHubScreen({
                     setFriendFeedback(null);
                     setInspectedPlayer(leaderboard.myRank);
                   }}
-                  className="relative z-10 px-2 py-0.5 rounded-lg bg-white/85 dark:bg-[#070d1c]/85 backdrop-blur-xs text-xs font-bold text-blue-600 dark:text-cyan-300 hover:underline inline-flex items-center gap-0.5 cursor-pointer shrink-0 whitespace-nowrap"
+                  className="relative z-10 px-2.5 py-1 rounded-lg bg-white/90 dark:bg-[#081020]/90 border border-slate-200/70 dark:border-cyan-400/20 text-xs font-bold text-blue-600 dark:text-cyan-300 hover:underline inline-flex items-center gap-0.5 cursor-pointer shrink-0 whitespace-nowrap"
                 >
                   <span>My Card</span>
                   <ChevronRight size={14} />
                 </button>
               </div>
             ) : !hasUnlockedLeaderboard ? (
-              <div className="relative overflow-hidden px-3.5 py-2 rounded-2xl bg-white dark:bg-[#0b1325] border border-amber-500/35 flex items-center justify-between gap-2.5 text-[11px]">
+              <div className="relative overflow-hidden px-3.5 py-2 rounded-2xl bg-white dark:bg-[#0d1629] border border-amber-500/35 flex items-center justify-between gap-2.5 text-[11px]">
                 {!failedImages['lb_unlock_rank'] && (
                   <img
                     src={PROFILE_IDENTITY_BANNER}
@@ -926,12 +928,12 @@ export function OnlineHubScreen({
                     onError={() =>
                       setFailedImages((prev) => ({ ...prev, lb_unlock_rank: true }))
                     }
-                    className="pointer-events-none select-none art-reveal-right absolute inset-0 w-full h-full object-cover object-right opacity-[0.36] dark:opacity-[0.60]"
+                    className="pointer-events-none select-none art-reveal-right absolute inset-0 w-full h-full object-cover object-right opacity-[0.15] dark:opacity-[0.26]"
                   />
                 )}
                 <div
                   aria-hidden="true"
-                  className="pointer-events-none absolute inset-0 bg-gradient-to-r from-white/94 via-white/66 to-transparent dark:from-[#070d1c]/92 dark:via-[#0b1325]/56 dark:to-transparent"
+                  className="pointer-events-none absolute inset-0 bg-gradient-to-r from-white/95 via-white/80 to-white/40 dark:from-[#081020]/94 dark:via-[#0d1629]/72 dark:to-transparent"
                 />
                 <span className="relative z-10 font-medium text-slate-700 dark:text-slate-200">
                   Play 1 online match to appear on the leaderboard.
@@ -950,7 +952,7 @@ export function OnlineHubScreen({
                 </div>
               </div>
             ) : (
-              <div className="relative overflow-hidden px-3.5 py-2.5 rounded-2xl bg-white dark:bg-[#0b1325] border border-slate-200 dark:border-cyan-400/20 text-[11px] text-slate-600 dark:text-slate-300 flex items-center">
+              <div className="relative overflow-hidden px-3.5 py-2.5 rounded-2xl bg-white dark:bg-[#0d1629] border border-slate-200 dark:border-cyan-400/20 text-[11px] text-slate-600 dark:text-slate-300 flex items-center">
                 {!failedImages['lb_cycle_info'] && (
                   <img
                     src={PROFILE_IDENTITY_BANNER}
@@ -960,12 +962,12 @@ export function OnlineHubScreen({
                     onError={() =>
                       setFailedImages((prev) => ({ ...prev, lb_cycle_info: true }))
                     }
-                    className="pointer-events-none select-none art-reveal-right absolute inset-0 w-full h-full object-cover object-right opacity-[0.30] dark:opacity-[0.52]"
+                    className="pointer-events-none select-none art-reveal-right absolute inset-0 w-full h-full object-cover object-right opacity-[0.15] dark:opacity-[0.26]"
                   />
                 )}
                 <div
                   aria-hidden="true"
-                  className="pointer-events-none absolute inset-0 bg-gradient-to-r from-white/94 via-white/68 to-transparent dark:from-[#070d1c]/92 dark:via-[#0b1325]/58 dark:to-transparent"
+                  className="pointer-events-none absolute inset-0 bg-gradient-to-r from-white/95 via-white/80 to-white/40 dark:from-[#081020]/94 dark:via-[#0d1629]/72 dark:to-transparent"
                 />
                 <span className="relative z-10">
                   Ranked players appear here as standings update each cycle.
@@ -975,9 +977,33 @@ export function OnlineHubScreen({
           </div>
 
           {loadingLeaderboard && !leaderboard ? (
-            <div className="p-8 rounded-2xl bg-white dark:bg-[#0b1325] border border-slate-200/90 dark:border-cyan-400/20 text-center text-xs text-slate-500 flex items-center justify-center gap-2">
-              <Loader2 size={15} className="animate-spin text-blue-600 dark:text-cyan-400" />
-              Loading arena standings...
+            <div
+              className="space-y-3 min-h-[340px]"
+              aria-busy="true"
+              aria-label="Loading arena standings"
+            >
+              <div className="grid grid-cols-3 gap-1.5 sm:gap-3 items-end pt-1">
+                <div className="h-[112px] sm:h-[136px] rounded-2xl bg-white dark:bg-[#0d1629] border border-slate-200/80 dark:border-slate-800 animate-pulse" />
+                <div className="h-[126px] sm:h-[154px] rounded-2xl bg-white dark:bg-[#0d1629] border border-slate-200/80 dark:border-slate-800 animate-pulse" />
+                <div className="h-[108px] sm:h-[128px] rounded-2xl bg-white dark:bg-[#0d1629] border border-slate-200/80 dark:border-slate-800 animate-pulse" />
+              </div>
+              <div className="rounded-2xl bg-white dark:bg-[#0d1629] border border-slate-200/90 dark:border-cyan-400/20 divide-y divide-slate-200/70 dark:divide-slate-800/70">
+                {[0, 1, 2, 3].map((idx) => (
+                  <div
+                    key={idx}
+                    className="px-3 py-2.5 flex items-center justify-between gap-2.5 animate-pulse"
+                  >
+                    <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                      <span className="w-7 h-7 rounded-xl bg-slate-200 dark:bg-slate-800 shrink-0" />
+                      <div className="space-y-1.5 flex-1">
+                        <div className="h-3 w-28 rounded bg-slate-200 dark:bg-slate-800" />
+                        <div className="h-2.5 w-20 rounded bg-slate-200/80 dark:bg-slate-800/80" />
+                      </div>
+                    </div>
+                    <div className="h-3 w-12 rounded bg-slate-200 dark:bg-slate-800 shrink-0" />
+                  </div>
+                ))}
+              </div>
             </div>
           ) : !leaderboard || leaderboard.entries.length === 0 ? (
             <div className="relative overflow-hidden p-8 rounded-2xl bg-white dark:bg-[#0b1325] border border-slate-200/90 dark:border-cyan-400/20 text-center">
@@ -1009,7 +1035,7 @@ export function OnlineHubScreen({
             <>
               {/* Top 3 Champions Podium Showcase */}
               {leaderboard.entries.length >= 2 && (
-                <div className="grid grid-cols-3 gap-2 sm:gap-3 items-end pt-1">
+                <div className="grid grid-cols-3 gap-1.5 sm:gap-3 items-end pt-1">
                   {[
                     leaderboard.entries[1] ?? null,
                     leaderboard.entries[0] ?? null,
@@ -1019,7 +1045,7 @@ export function OnlineHubScreen({
                       return (
                         <div
                           key={`empty-podium-${slotIdx}`}
-                          className="h-32 rounded-2xl border border-dashed border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-900/30 flex items-center justify-center text-[11px] text-slate-400"
+                          className="h-28 sm:h-32 rounded-2xl border border-dashed border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-900/30 flex items-center justify-center text-[11px] text-slate-400"
                         >
                           #3 Open
                         </div>
@@ -1036,10 +1062,10 @@ export function OnlineHubScreen({
                       ][slotIdx] ?? TROPHY_MIXED_BANNER;
                     const podiumArtKey = `podium_${slotIdx}`;
                     const cardTheme = isFirst
-                      ? 'bg-gradient-to-b from-amber-400/18 via-white to-amber-500/10 dark:from-amber-500/20 dark:via-[#11192a] dark:to-amber-600/10 border-amber-400/60 shadow-md min-h-[154px]'
+                      ? 'bg-gradient-to-b from-amber-400/18 via-white to-amber-500/10 dark:from-amber-500/20 dark:via-[#0d1629] dark:to-amber-600/10 border-amber-400/60 shadow-md min-h-[126px] sm:min-h-[154px]'
                       : isSecond
-                        ? 'bg-gradient-to-b from-slate-200/45 via-white to-slate-100/40 dark:from-slate-700/30 dark:via-[#11192a] dark:to-slate-800/25 border-slate-300 dark:border-slate-700 min-h-[136px]'
-                        : 'bg-gradient-to-b from-orange-300/20 via-white to-orange-400/10 dark:from-orange-500/15 dark:via-[#11192a] dark:to-orange-700/10 border-orange-400/45 min-h-[128px]';
+                        ? 'bg-gradient-to-b from-slate-200/45 via-white to-slate-100/40 dark:from-slate-700/30 dark:via-[#0d1629] dark:to-slate-800/25 border-slate-300 dark:border-slate-700 min-h-[112px] sm:min-h-[136px]'
+                        : 'bg-gradient-to-b from-orange-300/20 via-white to-orange-400/10 dark:from-orange-500/15 dark:via-[#0d1629] dark:to-orange-700/10 border-orange-400/45 min-h-[108px] sm:min-h-[128px]';
 
                     return (
                       <button
@@ -1050,8 +1076,8 @@ export function OnlineHubScreen({
                           setFriendFeedback(null);
                           setInspectedPlayer(podiumEntry);
                         }}
-                        className={`relative overflow-hidden rounded-2xl border p-2.5 sm:p-3.5 text-center flex flex-col items-center justify-between gap-1.5 transition-transform hover:-translate-y-0.5 cursor-pointer ${cardTheme} ${
-                          isMe ? 'ring-2 ring-blue-500/60' : ''
+                        className={`relative overflow-hidden rounded-2xl border p-2 sm:p-3.5 text-center flex flex-col items-center justify-between gap-1 sm:gap-1.5 transition-transform hover:-translate-y-0.5 cursor-pointer ${cardTheme} ${
+                          isMe ? 'ring-2 ring-blue-500/60 dark:ring-cyan-400/60' : ''
                         }`}
                       >
                         {!failedImages[podiumArtKey] && (
@@ -1063,7 +1089,7 @@ export function OnlineHubScreen({
                             onError={() =>
                               setFailedImages((prev) => ({ ...prev, [podiumArtKey]: true }))
                             }
-                            className="pointer-events-none select-none art-reveal-corner absolute inset-0 w-full h-full object-cover object-right opacity-[0.22] dark:opacity-[0.40]"
+                            className="pointer-events-none select-none art-reveal-corner absolute inset-0 w-full h-full object-cover object-right opacity-[0.14] dark:opacity-[0.26]"
                           />
                         )}
                         <div className="relative z-10 flex items-center gap-1 text-[11px] font-extrabold">
@@ -1108,8 +1134,8 @@ export function OnlineHubScreen({
 
               {/* Remaining Standings Table (or single entry card when only 1 player) */}
               {(leaderboard.entries.length === 1 || leaderboard.entries.length > 3) && (
-                <div className="rounded-2xl bg-white dark:bg-[#0b1325] border border-slate-200/90 dark:border-cyan-400/20 game-card overflow-hidden">
-                  <div className="relative overflow-hidden px-3.5 py-2 border-b border-slate-200/80 dark:border-slate-800/80 bg-slate-50/80 dark:bg-slate-900/50 flex items-center justify-between text-[11px] font-semibold text-slate-600 dark:text-slate-300">
+                <div className="rounded-2xl bg-white dark:bg-[#0d1629] border border-slate-200/90 dark:border-cyan-400/20 game-card overflow-hidden">
+                  <div className="relative overflow-hidden px-3 sm:px-3.5 py-2 border-b border-slate-200/80 dark:border-slate-800/80 bg-slate-50/90 dark:bg-[#081020]/70 flex items-center justify-between text-[11px] font-semibold text-slate-600 dark:text-slate-300">
                     {!failedImages['lb_table_head'] && (
                       <img
                         src={ONLINE_MIXED_BANNER}
@@ -1119,7 +1145,7 @@ export function OnlineHubScreen({
                         onError={() =>
                           setFailedImages((prev) => ({ ...prev, lb_table_head: true }))
                         }
-                        className="pointer-events-none select-none art-reveal-right absolute inset-0 w-full h-full object-cover object-right opacity-[0.22] dark:opacity-[0.38]"
+                        className="pointer-events-none select-none art-reveal-right absolute inset-0 w-full h-full object-cover object-right opacity-[0.14] dark:opacity-[0.24]"
                       />
                     )}
                     <span className="relative z-10">
@@ -1144,12 +1170,12 @@ export function OnlineHubScreen({
                             setFriendFeedback(null);
                             setInspectedPlayer(entry);
                           }}
-                          className={`w-full text-left px-3.5 py-2.5 flex items-center justify-between gap-3 transition-colors cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-900/70 ${
-                            isMe ? 'bg-blue-50/75 dark:bg-blue-950/25' : ''
+                          className={`w-full text-left px-2.5 sm:px-3.5 py-2 sm:py-2.5 flex items-center justify-between gap-2 sm:gap-3 transition-colors cursor-pointer hover:bg-slate-50 dark:hover:bg-[#081020]/70 ${
+                            isMe ? 'bg-blue-50/75 dark:bg-cyan-500/8' : ''
                           }`}
                         >
-                          <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
-                            <span className="w-8 h-8 rounded-xl border bg-slate-100 dark:bg-slate-900 text-slate-600 dark:text-slate-400 border-slate-200 dark:border-slate-800 text-xs font-extrabold flex items-center justify-center shrink-0 tabular-nums">
+                          <div className="flex items-center gap-2 sm:gap-3 min-w-0">
+                            <span className="w-7 h-7 sm:w-8 sm:h-8 rounded-xl border bg-slate-100 dark:bg-slate-900 text-slate-600 dark:text-slate-400 border-slate-200 dark:border-slate-800 text-[11px] sm:text-xs font-extrabold flex items-center justify-center shrink-0 tabular-nums">
                               #{entry.rank}
                             </span>
                             <Avatar avatarKey={entry.avatarKey} size="sm" />
@@ -1272,7 +1298,7 @@ export function OnlineHubScreen({
                   Per-Game Standing
                 </p>
                 <div className="grid grid-cols-2 gap-2">
-                  {GAME_CATALOG.map((g) => {
+                  {GAME_CATALOG.map((g, idx) => {
                     const gs = inspectedPlayer.byGame?.[g.id] ?? {
                       matchesPlayed: 0,
                       wins: 0,
@@ -1280,10 +1306,13 @@ export function OnlineHubScreen({
                       draws: 0,
                       points: 0,
                     };
+                    const isTrailing = idx === GAME_CATALOG.length - 1;
                     return (
                       <div
                         key={g.id}
-                        className="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-900/70 border border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2 tabular-nums"
+                        className={`p-2.5 rounded-xl bg-slate-50 dark:bg-[#081020] border border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2 tabular-nums ${
+                          isTrailing ? 'col-span-2' : ''
+                        }`}
                       >
                         <div className="flex items-center gap-2 min-w-0">
                           <CraftGameEmblem gameId={g.id} size={22} className="shrink-0" />

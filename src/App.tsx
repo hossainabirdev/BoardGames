@@ -83,6 +83,10 @@ export default function App() {
   const [preselectedOnlineGame, setPreselectedOnlineGame] = useState<GameId | undefined>(undefined);
   const [onlineInitialTab, setOnlineInitialTab] = useState<'matchmaking' | 'leaderboard'>('matchmaking');
   const [selectedGameForMode, setSelectedGameForMode] = useState<GameId | null>(null);
+  const [selectedGameModalMode, setSelectedGameModalMode] = useState<
+    'offline_ai' | 'pass_and_play' | 'online_quick' | 'friends' | undefined
+  >(undefined);
+  const [autoStartOnlineNonce, setAutoStartOnlineNonce] = useState(0);
 
   const [pendingLaunch, setPendingLaunch] = useState<PendingMatchEntry | null>(null);
   const [activeLudoConfig, setActiveLudoConfig] = useState<LudoMatchConfig | null>(null);
@@ -328,6 +332,17 @@ export default function App() {
       });
     });
 
+    const unsubConn = realtimeClient.onConnectionStateChange((nextState) => {
+      if (nextState !== 'connected') return;
+      const sessionUser = backendAdapter.getSessionUser();
+      if (!sessionUser || sessionUser.isGuest) return;
+      void backendAdapter.getPendingInvites().then((res) => {
+        if (res.ok && res.data) {
+          setPendingInvites(res.data);
+        }
+      });
+    });
+
     const expiryTimer = window.setInterval(() => {
       const now = Date.now();
       setPendingInvites((prev) => {
@@ -340,6 +355,7 @@ export default function App() {
       unsubReceived();
       unsubCancelled();
       unsubSession();
+      unsubConn();
       window.clearInterval(expiryTimer);
     };
   }, []);
@@ -467,7 +483,17 @@ export default function App() {
         // was revoked elsewhere (logout-everywhere, password change,
         // account deleted), the tab drops to signed-out at once instead of
         // showing a stale "logged in" state.
-        void backendAdapter.revalidateSession();
+        void backendAdapter.revalidateSession().then(() => {
+          const sessionUser = backendAdapter.getSessionUser();
+          if (sessionUser && !sessionUser.isGuest) {
+            realtimeClient.ensureConnected();
+            void backendAdapter.getPendingInvites().then((invRes) => {
+              if (invRes.ok && invRes.data) {
+                setPendingInvites(invRes.data);
+              }
+            });
+          }
+        });
         tryAutoSync();
       }
     };
@@ -642,26 +668,26 @@ export default function App() {
     }
   }, []);
 
-  if (loading) {
+  if ((loading || !profile || !settings) && !loadError) {
+    if (showBootSplash) {
+      return (
+        <SplashScreen
+          reducedMotion={false}
+          readyToDismiss={false}
+          onDismiss={dismissBootSplash}
+        />
+      );
+    }
     return (
-      <div className="min-h-screen bg-[#f5f7fb] dark:bg-[#080e1a] flex items-center justify-center">
+      <div className="min-h-screen bg-[#f4f6fb] dark:bg-[#050814] flex items-center justify-center">
         <LoadingState message="Loading BoardGames workspace..." />
       </div>
     );
   }
 
-  if (showBootSplash) {
-    return (
-      <SplashScreen
-        reducedMotion={Boolean(settings?.reducedMotion)}
-        onDismiss={dismissBootSplash}
-      />
-    );
-  }
-
   if (loadError || !profile || !settings) {
     return (
-      <div className="min-h-screen bg-[#f5f7fb] dark:bg-[#080e1a] flex items-center justify-center p-6">
+      <div className="min-h-screen bg-[#f4f6fb] dark:bg-[#050814] flex items-center justify-center p-6">
         <div className="max-w-md w-full">
           <ErrorState
             title="Workspace Initialization Failed"
@@ -705,6 +731,9 @@ export default function App() {
     soundService.playChime();
     setPendingInvites((prev) => prev.filter((item) => item.inviteId !== invite.inviteId));
     setSelectedGameForMode(null);
+    setSelectedGameModalMode(undefined);
+    setAutoStartOnlineNonce(0);
+    setPendingLaunch(null);
     setAuthModalOpen(false);
     setPostMatchAdOpen(false);
     setActiveLudoConfig(null);
@@ -713,6 +742,7 @@ export default function App() {
     setActiveConnect4Config(null);
     setActiveCheckersConfig(null);
     setActiveTicTacToeConfig(null);
+    setActiveMemoryConfig(null);
     handleEnterOnlineRoom(res.data.room);
   };
 
@@ -932,7 +962,17 @@ export default function App() {
                 gameStats={gameStats}
                 achievements={achievements}
                 pendingSyncCount={syncStatus.pendingCount}
-                onSelectGame={(gameId) => setSelectedGameForMode(gameId)}
+                onSelectGame={(gameId) => {
+                  setSelectedGameModalMode(undefined);
+                  setAutoStartOnlineNonce(0);
+                  setSelectedGameForMode(gameId);
+                }}
+                onQuickOnline={(gameId) => {
+                  const targetGame = gameId === 'memory' ? 'ludo' : gameId;
+                  setSelectedGameModalMode('online_quick');
+                  setAutoStartOnlineNonce((n) => n + 1);
+                  setSelectedGameForMode(targetGame);
+                }}
                 onNavigate={(dest) => {
                   if (dest === 'online') {
                     setOnlineInitialTab('matchmaking');
@@ -1024,9 +1064,19 @@ export default function App() {
 
       <GameModeModal
         gameId={selectedGameForMode}
+        initialMode={selectedGameModalMode}
+        autoStartOnlineNonce={autoStartOnlineNonce}
         profile={profile}
-        onClose={() => setSelectedGameForMode(null)}
-        onSelectGame={(nextId) => setSelectedGameForMode(nextId)}
+        onClose={() => {
+          setSelectedGameForMode(null);
+          setSelectedGameModalMode(undefined);
+          setAutoStartOnlineNonce(0);
+        }}
+        onSelectGame={(nextId) => {
+          setSelectedGameModalMode(undefined);
+          setAutoStartOnlineNonce(0);
+          setSelectedGameForMode(nextId);
+        }}
         onOpenOnlineHub={(targetGameId) => {
           setSelectedGameForMode(null);
           setPreselectedOnlineGame(targetGameId);
@@ -1227,6 +1277,16 @@ export default function App() {
       />
       <OfflineIndicator onPlayOffline={() => setActiveNav('home')} />
       {renderDirectInvitePopup()}
+      <AnimatePresence>
+        {showBootSplash && (
+          <SplashScreen
+            key="boot-splash-overlay"
+            reducedMotion={settings.reducedMotion}
+            readyToDismiss
+            onDismiss={dismissBootSplash}
+          />
+        )}
+      </AnimatePresence>
     </MotionConfig>
   );
 }

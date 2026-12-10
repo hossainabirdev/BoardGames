@@ -104,14 +104,14 @@ export function MatchChatBox({
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: 10, scale: 0.96 }}
             transition={{ duration: 0.16, ease: [0.16, 1, 0.3, 1] }}
-            className="pointer-events-auto w-[min(calc(100vw-24px),280px)] rounded-2xl bg-white/95 dark:bg-[#11192a]/95 backdrop-blur-md border border-slate-200 dark:border-slate-700/80 shadow-2xl overflow-hidden flex flex-col"
+            className="pointer-events-auto w-[min(calc(100vw-24px),292px)] rounded-2xl bg-white/95 dark:bg-[#0c1528]/95 backdrop-blur-md border border-slate-200 dark:border-cyan-400/25 shadow-2xl dark:shadow-[0_20px_50px_-12px_rgba(2,6,23,0.9)] overflow-hidden flex flex-col"
           >
             {/* Header */}
-            <div className="px-3 py-2 bg-slate-100/90 dark:bg-slate-900/90 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2">
+            <div className="px-3.5 py-2.5 bg-slate-100/85 dark:bg-[#0a1122]/90 border-b border-slate-200 dark:border-cyan-400/15 flex items-center justify-between gap-2">
               <div className="flex items-center gap-2 min-w-0">
-                <MessageCircle size={14} className="text-blue-600 dark:text-blue-400 shrink-0" />
+                <MessageCircle size={14} className="text-blue-600 dark:text-cyan-400 shrink-0" />
                 <div className="min-w-0">
-                  <p className="text-xs font-bold leading-tight truncate">Match Chat</p>
+                  <p className="text-xs font-bold leading-tight truncate text-slate-900 dark:text-slate-100">Match Chat</p>
                   <p className="text-[10px] text-slate-500 dark:text-slate-400 leading-tight truncate">
                     Temporary · Vanishes after match
                   </p>
@@ -121,7 +121,7 @@ export function MatchChatBox({
                 type="button"
                 onClick={() => setIsOpen(false)}
                 aria-label="Minimize match chat"
-                className="w-7 h-7 rounded-lg inline-flex items-center justify-center text-slate-500 hover:bg-slate-200/70 dark:hover:bg-slate-800 cursor-pointer"
+                className="w-7 h-7 rounded-lg inline-flex items-center justify-center text-slate-500 hover:bg-slate-200/70 dark:text-slate-400 dark:hover:bg-slate-800 cursor-pointer transition-colors"
               >
                 <X size={14} />
               </button>
@@ -131,7 +131,7 @@ export function MatchChatBox({
             <div className="h-44 overflow-y-auto px-2.5 py-2 space-y-2 text-xs">
               {messages.length === 0 ? (
                 <div className="h-full flex flex-col items-center justify-center text-center px-3 text-slate-400 dark:text-slate-500 gap-1">
-                  <Sparkles size={16} className="text-blue-500/70" />
+                  <Sparkles size={16} className="text-blue-500/70 dark:text-cyan-400/70" />
                   <p className="text-[11px] font-medium">
                     Say hello! Messages clear automatically when this match ends.
                   </p>
@@ -152,8 +152,8 @@ export function MatchChatBox({
                       <div
                         className={`max-w-[82%] px-2.5 py-1.5 rounded-xl leading-snug ${
                           isMine
-                            ? 'bg-blue-600 text-white rounded-br-xs'
-                            : 'bg-slate-100 dark:bg-slate-800 text-slate-800 dark:text-slate-100 rounded-bl-xs'
+                            ? 'bg-gradient-to-b from-blue-500 to-blue-600 dark:from-cyan-500 dark:to-blue-600 text-white rounded-br-xs shadow-xs'
+                            : 'bg-slate-100 dark:bg-slate-800/90 text-slate-800 dark:text-slate-100 rounded-bl-xs border border-slate-200/60 dark:border-slate-700/60'
                         }`}
                       >
                         <p className="text-[9px] font-semibold opacity-75 mb-0.5 truncate">
@@ -169,7 +169,7 @@ export function MatchChatBox({
             </div>
 
             {/* 5 One-Tap Quick Emoji Reactions + Quick Phrases */}
-            <div className="px-2 py-1.5 border-t border-slate-200/70 dark:border-slate-800/70 space-y-1.5 bg-slate-50/70 dark:bg-slate-900/50">
+            <div className="px-2.5 py-2 border-t border-slate-200/70 dark:border-cyan-400/15 space-y-1.5 bg-slate-50/80 dark:bg-[#091020]/70">
               <div className="grid grid-cols-5 gap-1">
                 {QUICK_EMOJIS.map((emoji) => (
                   <button
@@ -177,7 +177,7 @@ export function MatchChatBox({
                     type="button"
                     onClick={() => sendText(emoji)}
                     aria-label={`React ${emoji}`}
-                    className="h-7 rounded-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm hover:scale-105 hover:border-blue-400 active:scale-95 transition-transform cursor-pointer flex items-center justify-center"
+                    className="h-7 rounded-lg bg-white dark:bg-slate-800/90 border border-slate-200 dark:border-slate-700/80 text-sm hover:scale-105 hover:border-blue-400 dark:hover:border-cyan-400/60 active:scale-95 transition-all cursor-pointer flex items-center justify-center"
                   >
                     {emoji}
                   </button>
@@ -189,7 +189,7 @@ export function MatchChatBox({
                     key={phrase}
                     type="button"
                     onClick={() => sendText(phrase)}
-                    className="px-2 py-0.5 rounded-md bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-[10px] font-semibold text-slate-700 dark:text-slate-200 hover:bg-blue-50 dark:hover:bg-blue-900/30 hover:border-blue-400 transition-colors cursor-pointer"
+                    className="px-2 py-0.5 rounded-md bg-white dark:bg-slate-800/90 border border-slate-200 dark:border-slate-700/80 text-[10px] font-semibold text-slate-700 dark:text-slate-200 hover:bg-blue-50 dark:hover:bg-cyan-500/15 hover:border-blue-400 dark:hover:border-cyan-400/50 transition-colors cursor-pointer"
                   >
                     {phrase}
                   </button>
@@ -200,7 +200,7 @@ export function MatchChatBox({
             {/* Input Bar */}
             <form
               onSubmit={handleSubmit}
-              className="p-2 border-t border-slate-200 dark:border-slate-800 flex items-center gap-1.5 bg-white dark:bg-[#11192a]"
+              className="p-2 border-t border-slate-200 dark:border-cyan-400/15 flex items-center gap-1.5 bg-white dark:bg-[#0c1528]"
             >
               <input
                 type="text"
@@ -208,13 +208,13 @@ export function MatchChatBox({
                 value={draft}
                 onChange={(e) => setDraft(e.target.value)}
                 placeholder="Type a quick message..."
-                className="flex-1 min-w-0 h-8 px-2.5 rounded-lg bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-[11px] text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-500"
+                className="flex-1 min-w-0 h-8 px-2.5 rounded-lg bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 text-[11px] text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-500 dark:focus:ring-cyan-400"
               />
               <button
                 type="submit"
                 disabled={!draft.trim()}
                 aria-label="Send chat message"
-                className="w-8 h-8 rounded-lg bg-blue-600 text-white inline-flex items-center justify-center disabled:opacity-40 cursor-pointer shrink-0 hover:bg-blue-500 transition-colors"
+                className="w-8 h-8 rounded-lg bg-blue-600 dark:bg-cyan-500 text-white inline-flex items-center justify-center disabled:opacity-40 cursor-pointer shrink-0 hover:bg-blue-500 dark:hover:bg-cyan-400 transition-colors"
               >
                 <Send size={13} />
               </button>
@@ -232,7 +232,7 @@ export function MatchChatBox({
           setUnreadCount(0);
         }}
         aria-label={isOpen ? 'Close match chat' : 'Open match chat'}
-        className="pointer-events-auto relative w-11 h-11 rounded-2xl bg-gradient-to-br from-blue-600 to-indigo-700 text-white shadow-lg border border-blue-400/50 flex items-center justify-center hover:scale-105 active:scale-95 transition-transform cursor-pointer"
+        className="pointer-events-auto relative w-11 h-11 rounded-2xl bg-gradient-to-br from-blue-600 to-indigo-700 dark:from-cyan-500 dark:to-blue-600 text-white shadow-lg dark:shadow-[0_0_20px_-4px_rgba(34,211,238,0.5)] border border-blue-400/50 dark:border-cyan-300/50 flex items-center justify-center hover:scale-105 active:scale-95 transition-transform cursor-pointer"
       >
         {isOpen ? <X size={18} /> : <MessageCircle size={18} />}
         {unreadCount > 0 && !isOpen && (

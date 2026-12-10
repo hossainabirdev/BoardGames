@@ -42,12 +42,12 @@ function SingleNameplate({
 
   return (
     <div
-      className={`min-w-0 min-h-[54px] px-2 sm:px-3 py-1.5 rounded-2xl border border-b-[3px] flex items-center gap-1.5 sm:gap-2.5 transition-colors ${
+      className={`min-w-0 min-h-[54px] px-2.5 sm:px-3 py-1.5 rounded-2xl border border-b-[3px] flex items-center gap-2 sm:gap-2.5 transition-all duration-150 ${
         isRight ? 'flex-row-reverse text-right' : 'flex-row text-left'
       } ${
         isActive
-          ? 'bg-white dark:bg-[#101c34] border-blue-500 border-b-blue-600 dark:border-cyan-400/85 dark:border-b-cyan-500 shadow-sm shadow-blue-500/15 dark:shadow-[0_0_20px_-4px_rgba(34,211,238,0.45)]'
-          : 'bg-white/90 dark:bg-[#0b1324] border-slate-200/95 border-b-slate-300 dark:border-slate-800/90 dark:border-b-slate-950'
+          ? 'bg-white dark:bg-[#101c36] border-blue-500 border-b-blue-600 dark:border-cyan-400/85 dark:border-b-cyan-500 shadow-[0_4px_14px_-4px_rgba(37,99,235,0.22)] dark:shadow-[0_0_22px_-4px_rgba(34,211,238,0.45)]'
+          : 'bg-white/95 dark:bg-[#0b1324] border-slate-200/95 border-b-slate-300 dark:border-slate-800/90 dark:border-b-slate-950'
       }`}
     >
       <div className="relative shrink-0">
@@ -55,7 +55,7 @@ function SingleNameplate({
         {player.accentHex && (
           <span
             style={{ backgroundColor: player.accentHex }}
-            className="absolute -bottom-0.5 -right-0.5 w-3 h-3 rounded-full border-2 border-white dark:border-[#11192a] shadow-xs"
+            className="absolute -bottom-0.5 -right-0.5 w-3 h-3 rounded-full border-2 border-white dark:border-[#0b1324] shadow-xs"
             aria-hidden="true"
           />
         )}

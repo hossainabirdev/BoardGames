@@ -386,20 +386,20 @@ export function ChessGameScreen({
   }
 
   return (
-    <div className="fixed inset-0 z-50 h-[100dvh] w-full flex flex-col bg-[#f5f7fb] dark:bg-[#050814] text-slate-900 dark:text-slate-100 overflow-hidden pt-safe pb-safe">
+    <div className="fixed inset-0 z-50 h-[100dvh] w-full flex flex-col bg-[#f4f6fb] dark:bg-[#050814] bg-[radial-gradient(circle_at_50%_45%,rgba(37,99,235,0.05),transparent_65%)] dark:bg-[radial-gradient(circle_at_50%_45%,rgba(34,211,238,0.07),transparent_65%)] text-slate-900 dark:text-slate-100 overflow-hidden pt-safe pb-safe">
       {/* Compact Fullscreen Top Bar */}
-      <header className="h-12 shrink-0 px-3 sm:px-6 border-b border-slate-200/80 dark:border-cyan-400/15 bg-white/95 dark:bg-[#080d1c]/95 backdrop-blur-md flex items-center justify-between gap-2">
+      <header className="h-12 shrink-0 px-3 sm:px-6 border-b border-slate-200/80 dark:border-cyan-400/20 bg-white/95 dark:bg-[#080d1c]/95 backdrop-blur-md shadow-xs flex items-center justify-between gap-2">
         <button
           type="button"
           onClick={onExit}
-          className="min-h-[40px] px-2.5 -ml-1 inline-flex items-center gap-1.5 rounded-xl text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+          className="min-h-[38px] px-2.5 -ml-1 inline-flex items-center gap-1.5 rounded-xl text-xs font-semibold text-slate-700 dark:text-slate-200 bg-slate-50/80 dark:bg-[#0d1629]/80 border border-slate-200/80 dark:border-cyan-400/15 hover:bg-slate-100 dark:hover:bg-[#13203b] transition-colors cursor-pointer"
         >
           <ArrowLeft size={16} />
           <span>Exit</span>
         </button>
 
         <div className="text-center min-w-0">
-          <p className="text-sm font-bold truncate">
+          <p className="text-sm font-bold tracking-tight truncate">
             Chess · {config.mode === 'offline_ai' ? `vs AI (${config.aiDifficulty})` : '2P Local'}
           </p>
           <p className="text-[11px] text-slate-500 dark:text-slate-400">
@@ -413,13 +413,13 @@ export function ChessGameScreen({
           </p>
         </div>
 
-        <div className="flex items-center gap-1">
+        <div className="flex items-center gap-1.5">
           <button
             type="button"
             onClick={handleUndo}
             disabled={aiThinking || isGameOver || isPaused || snapshot.historySan.length === 0}
             aria-label="Undo move"
-            className="min-h-[40px] min-w-[40px] inline-flex items-center justify-center rounded-xl text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-35 cursor-pointer"
+            className="min-h-[38px] min-w-[38px] inline-flex items-center justify-center rounded-xl text-slate-700 dark:text-slate-200 bg-slate-50/80 dark:bg-[#0d1629]/80 border border-slate-200/80 dark:border-cyan-400/15 hover:bg-slate-100 dark:hover:bg-[#13203b] transition-colors disabled:opacity-35 cursor-pointer"
           >
             <Undo2 size={16} />
           </button>
@@ -427,7 +427,7 @@ export function ChessGameScreen({
             type="button"
             onClick={() => setHistoryOpen((prev) => !prev)}
             aria-label="Toggle move history"
-            className="min-h-[40px] min-w-[40px] inline-flex items-center justify-center rounded-xl text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+            className="min-h-[38px] min-w-[38px] inline-flex items-center justify-center rounded-xl text-slate-700 dark:text-slate-200 bg-slate-50/80 dark:bg-[#0d1629]/80 border border-slate-200/80 dark:border-cyan-400/15 hover:bg-slate-100 dark:hover:bg-[#13203b] transition-colors cursor-pointer"
           >
             <List size={16} />
           </button>
@@ -439,7 +439,7 @@ export function ChessGameScreen({
             }}
             disabled={isGameOver}
             aria-label="Pause Chess match"
-            className="min-h-[40px] min-w-[40px] inline-flex items-center justify-center rounded-xl text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-35 cursor-pointer"
+            className="min-h-[38px] min-w-[38px] inline-flex items-center justify-center rounded-xl text-slate-700 dark:text-slate-200 bg-slate-50/80 dark:bg-[#0d1629]/80 border border-slate-200/80 dark:border-cyan-400/15 hover:bg-slate-100 dark:hover:bg-[#13203b] transition-colors disabled:opacity-35 cursor-pointer"
           >
             <Pause size={16} />
           </button>
@@ -447,7 +447,7 @@ export function ChessGameScreen({
             type="button"
             onClick={handleRematch}
             aria-label="Restart Chess match"
-            className="min-h-[40px] min-w-[40px] inline-flex items-center justify-center rounded-xl text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+            className="min-h-[38px] min-w-[38px] inline-flex items-center justify-center rounded-xl text-slate-700 dark:text-slate-200 bg-slate-50/80 dark:bg-[#0d1629]/80 border border-slate-200/80 dark:border-cyan-400/15 hover:bg-slate-100 dark:hover:bg-[#13203b] transition-colors cursor-pointer"
           >
             <RotateCcw size={16} />
           </button>
@@ -513,7 +513,7 @@ export function ChessGameScreen({
             <div className="flex items-center gap-2">
               {renderCapturedStrip(snapshot.capturedByBlack, 'w')}
               {snapshot.materialAdvantage < 0 && (
-                <span className="text-[11px] font-mono font-semibold text-slate-500">
+                <span className="text-[11px] font-mono font-semibold text-slate-500 dark:text-cyan-300">
                   +{Math.abs(snapshot.materialAdvantage)}
                 </span>
               )}
@@ -523,10 +523,10 @@ export function ChessGameScreen({
 
         {config.clockSeconds !== null && (
           <div
-            className={`px-3 py-1.5 rounded-xl font-mono text-sm font-bold tabular-nums border ${
+            className={`px-3 py-1.5 rounded-xl font-mono text-sm font-bold tabular-nums border shadow-xs ${
               snapshot.turn === 'b' && !isGameOver
-                ? 'bg-slate-900 text-white border-slate-900 dark:bg-blue-600 dark:border-blue-500'
-                : 'bg-white dark:bg-[#11192a] border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-400'
+                ? 'bg-slate-900 text-white border-slate-900 dark:bg-cyan-500/20 dark:text-cyan-200 dark:border-cyan-400/50'
+                : 'bg-white dark:bg-[#0d1629] border-slate-200 dark:border-cyan-400/20 text-slate-600 dark:text-slate-400'
             }`}
           >
             {formatClock(blackClock)}
@@ -536,7 +536,7 @@ export function ChessGameScreen({
 
       {/* Auto-Fit Square Board */}
       <div className="flex-1 min-h-0 flex items-center justify-center px-2 py-1">
-        <div className="w-[min(94vw,58dvh)] sm:w-[min(84vw,64dvh)] lg:w-[min(68vw,70dvh)] aspect-square">
+        <div className="w-[min(94vw,58dvh)] sm:w-[min(84vw,64dvh)] lg:w-[min(68vw,70dvh)] aspect-square drop-shadow-[0_14px_28px_rgba(15,23,42,0.14)] dark:drop-shadow-[0_18px_36px_rgba(0,0,0,0.55)]">
           <ChessBoard
             snapshot={snapshot}
             selectedSquare={selectedSquare}
@@ -559,7 +559,7 @@ export function ChessGameScreen({
             <div className="flex items-center gap-2">
               {renderCapturedStrip(snapshot.capturedByWhite, 'b')}
               {snapshot.materialAdvantage > 0 && (
-                <span className="text-[11px] font-mono font-semibold text-blue-600 dark:text-blue-400">
+                <span className="text-[11px] font-mono font-semibold text-blue-600 dark:text-cyan-400">
                   +{snapshot.materialAdvantage}
                 </span>
               )}
@@ -569,10 +569,10 @@ export function ChessGameScreen({
 
         {config.clockSeconds !== null && (
           <div
-            className={`px-3 py-1.5 rounded-xl font-mono text-sm font-bold tabular-nums border ${
+            className={`px-3 py-1.5 rounded-xl font-mono text-sm font-bold tabular-nums border shadow-xs ${
               snapshot.turn === 'w' && !isGameOver
-                ? 'bg-blue-600 text-white border-blue-600'
-                : 'bg-white dark:bg-[#11192a] border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-400'
+                ? 'bg-blue-600 text-white border-blue-600 dark:bg-cyan-500/20 dark:text-cyan-200 dark:border-cyan-400/50'
+                : 'bg-white dark:bg-[#0d1629] border-slate-200 dark:border-cyan-400/20 text-slate-600 dark:text-slate-400'
             }`}
           >
             {formatClock(whiteClock)}
@@ -586,9 +586,9 @@ export function ChessGameScreen({
           role="dialog"
           aria-modal="true"
           aria-label="Choose pawn promotion piece"
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 backdrop-blur-xs p-4"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/65 backdrop-blur-sm p-4"
         >
-          <div className="bg-white dark:bg-[#0b1325] border border-slate-200 dark:border-cyan-400/25 rounded-2xl p-5 shadow-2xl dark:shadow-[0_20px_50px_-14px_rgba(34,211,238,0.22)] space-y-3 text-center">
+          <div className="bg-white dark:bg-[#0d1629] border border-slate-200 dark:border-cyan-400/25 rounded-2xl p-5 shadow-2xl dark:shadow-[0_20px_50px_-14px_rgba(34,211,238,0.22)] space-y-3 text-center">
             <p className="text-sm font-bold">Promote Pawn</p>
             <div className="flex items-center gap-3">
               {(['q', 'r', 'b', 'n'] as ChessPromotionPiece[]).map((piece) => (
@@ -598,7 +598,7 @@ export function ChessGameScreen({
                   onClick={() =>
                     executeMove(pendingPromotion.from, pendingPromotion.to, piece)
                   }
-                  className="w-14 h-14 rounded-xl bg-slate-100 hover:bg-blue-500/15 dark:bg-[#101a30] dark:hover:bg-cyan-500/15 border border-slate-200 dark:border-cyan-400/25 flex items-center justify-center cursor-pointer"
+                  className="w-14 h-14 rounded-xl bg-slate-100 hover:bg-blue-500/15 dark:bg-[#081020] dark:hover:bg-cyan-500/20 border border-slate-200 dark:border-cyan-400/25 transition-colors flex items-center justify-center cursor-pointer"
                 >
                   <ChessPieceSvg type={piece} color={snapshot.turn} />
                 </button>
@@ -611,20 +611,20 @@ export function ChessGameScreen({
       {/* Move History Drawer */}
       {historyOpen && (
         <div
-          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-slate-950/55 backdrop-blur-xs p-0 sm:p-4"
+          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-slate-950/60 backdrop-blur-sm p-0 sm:p-4"
           onClick={(e) => {
             if (e.target === e.currentTarget) setHistoryOpen(false);
           }}
         >
-          <div className="w-full max-w-md max-h-[65dvh] flex flex-col rounded-t-3xl sm:rounded-2xl bg-white dark:bg-[#0b1325] border border-slate-200 dark:border-cyan-400/25 p-5 shadow-2xl dark:shadow-[0_20px_50px_-14px_rgba(34,211,238,0.22)]">
-            <div className="flex items-center justify-between mb-3">
+          <div className="w-full max-w-md max-h-[65dvh] flex flex-col rounded-t-3xl sm:rounded-2xl bg-white dark:bg-[#0d1629] border border-slate-200 dark:border-cyan-400/25 p-5 shadow-2xl dark:shadow-[0_20px_50px_-14px_rgba(34,211,238,0.22)]">
+            <div className="flex items-center justify-between mb-3 pb-2 border-b border-slate-200/80 dark:border-cyan-400/15">
               <h3 className="text-base font-bold">Move History</h3>
               <Button variant="ghost" size="sm" onClick={() => setHistoryOpen(false)}>
                 Close
               </Button>
             </div>
             {snapshot.historySan.length === 0 ? (
-              <p className="text-xs text-slate-500 py-6 text-center">
+              <p className="text-xs text-slate-500 dark:text-slate-400 py-6 text-center">
                 No moves played yet.
               </p>
             ) : (

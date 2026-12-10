@@ -568,8 +568,8 @@ export function OnlineGameArena({
     const allReady = room.seats.every((s) => s.ready);
 
     return (
-      <div className="min-h-[100dvh] bg-[#f5f7fb] dark:bg-[#050814] text-slate-900 dark:text-slate-100 flex items-center justify-center p-4">
-        <div className="w-full max-w-lg rounded-3xl bg-white dark:bg-[#0b1325] border border-slate-200 dark:border-cyan-400/25 shadow-xl dark:shadow-[0_24px_60px_-14px_rgba(34,211,238,0.2)] p-6 space-y-5">
+      <div className="min-h-[100dvh] bg-[#f4f6fb] dark:bg-[#050814] bg-[radial-gradient(circle_at_50%_20%,rgba(37,99,235,0.06),transparent_60%)] dark:bg-[radial-gradient(circle_at_50%_20%,rgba(34,211,238,0.08),transparent_60%)] text-slate-900 dark:text-slate-100 flex items-center justify-center p-4">
+        <div className="w-full max-w-lg rounded-3xl bg-white dark:bg-[#0b1325] border border-slate-200 dark:border-cyan-400/25 shadow-xl dark:shadow-[0_24px_60px_-14px_rgba(34,211,238,0.2)] p-5 sm:p-6 space-y-5">
           <div className="flex items-center justify-between gap-3">
             <Button variant="ghost" size="sm" onClick={() => void handleLeave()}>
               <ArrowLeft size={16} />
@@ -581,7 +581,7 @@ export function OnlineGameArena({
           </div>
 
           {room.roomCode && (
-            <div className="p-4 rounded-2xl bg-slate-50 dark:bg-slate-900/80 border border-slate-200 dark:border-slate-800 text-center space-y-2.5">
+            <div className="p-4 rounded-2xl bg-slate-50 dark:bg-[#081020] border border-slate-200 dark:border-cyan-400/20 text-center space-y-2.5">
               <p className="text-xs font-medium text-slate-500 dark:text-slate-400">
                 Private Room Invite Code (Free Entry)
               </p>
@@ -625,7 +625,7 @@ export function OnlineGameArena({
                   return (
                     <div
                       key={idx}
-                      className="p-3 rounded-xl border border-dashed border-slate-300 dark:border-slate-700 text-xs text-slate-400 flex items-center justify-between"
+                      className="p-3 rounded-xl border border-dashed border-slate-300 dark:border-cyan-400/25 text-xs text-slate-400 flex items-center justify-between"
                     >
                       <span>Seat {idx + 1} · Open slot</span>
                       <span>Share room code</span>
@@ -636,7 +636,7 @@ export function OnlineGameArena({
                 return (
                   <div
                     key={seat.userId}
-                    className="p-3 rounded-xl bg-slate-50 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-800 flex items-center justify-between gap-3"
+                    className="p-3 rounded-xl bg-slate-50 dark:bg-[#081020] border border-slate-200 dark:border-slate-800 flex items-center justify-between gap-3"
                   >
                     <div className="flex items-center gap-2.5 min-w-0">
                       <Avatar avatarKey={seat.avatarKey} size="sm" />
@@ -676,7 +676,7 @@ export function OnlineGameArena({
 
           {/* Direct Friend & Username Invite Panel inside Private Waiting Lobby */}
           {room.mode === 'online_private' && !allJoined && (
-            <div className="p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-900/70 border border-slate-200 dark:border-slate-800 space-y-2.5">
+            <div className="p-3.5 rounded-2xl bg-slate-50 dark:bg-[#081020] border border-slate-200 dark:border-slate-800 space-y-2.5">
               <div className="flex items-center justify-between gap-2">
                 <span className="inline-flex items-center gap-1.5 text-xs font-bold text-slate-800 dark:text-slate-100">
                   <UserPlus size={14} className="text-emerald-500" />
@@ -697,7 +697,7 @@ export function OnlineGameArena({
                   value={lobbySearch}
                   onChange={(e) => setLobbySearch(e.target.value)}
                   placeholder="Search @username to invite directly..."
-                  className="w-full min-h-[34px] pl-8 pr-3 rounded-xl bg-white dark:bg-[#0f172a] border border-slate-300 dark:border-slate-700 text-xs text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-500"
+                  className="w-full min-h-[34px] pl-8 pr-3 rounded-xl bg-white dark:bg-[#0b1325] border border-slate-300 dark:border-cyan-400/20 text-xs text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-500 dark:focus:ring-cyan-400"
                 />
               </div>
 
@@ -820,20 +820,20 @@ export function OnlineGameArena({
   const isFinished = room.status === 'finished';
 
   return (
-    <div className="h-[100dvh] w-full overflow-hidden bg-[#f5f7fb] dark:bg-[#050814] text-slate-900 dark:text-slate-100 flex flex-col">
+    <div className="h-[100dvh] w-full overflow-hidden bg-[#f4f6fb] dark:bg-[#050814] bg-[radial-gradient(circle_at_50%_45%,rgba(37,99,235,0.05),transparent_65%)] dark:bg-[radial-gradient(circle_at_50%_45%,rgba(34,211,238,0.07),transparent_65%)] text-slate-900 dark:text-slate-100 flex flex-col">
       {/* Compact Top Bar */}
-      <header className="shrink-0 h-12 px-3 sm:px-5 border-b border-slate-200 dark:border-cyan-400/15 bg-white dark:bg-[#080d1c]/95 backdrop-blur-md flex items-center justify-between gap-2">
+      <header className="shrink-0 h-12 px-3 sm:px-5 border-b border-slate-200/80 dark:border-cyan-400/20 bg-white/95 dark:bg-[#080d1c]/95 backdrop-blur-md shadow-xs flex items-center justify-between gap-2">
         <button
           type="button"
           onClick={requestLeave}
-          className="min-h-[38px] px-2.5 rounded-xl inline-flex items-center gap-1.5 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer whitespace-nowrap shrink-0"
+          className="min-h-[38px] px-2.5 rounded-xl inline-flex items-center gap-1.5 text-xs font-semibold text-slate-700 dark:text-slate-200 bg-slate-50/80 dark:bg-[#0d1629]/80 border border-slate-200/80 dark:border-cyan-400/15 hover:bg-slate-100 dark:hover:bg-[#13203b] transition-colors cursor-pointer whitespace-nowrap shrink-0"
         >
           <ArrowLeft size={15} />
           <span>Leave</span>
         </button>
 
         <div className="flex items-center gap-2 min-w-0">
-          <span className="text-xs sm:text-sm font-bold truncate">
+          <span className="text-xs sm:text-sm font-bold tracking-tight truncate">
             0{gameMeta?.order ?? 1}. {gameMeta?.name ?? room.gameId}
           </span>
           <span className="text-[11px] px-2 py-0.5 rounded-md bg-blue-500/10 dark:bg-cyan-500/15 text-blue-700 dark:text-cyan-300 font-semibold whitespace-nowrap shrink-0">
@@ -863,7 +863,7 @@ export function OnlineGameArena({
               disabled={resyncing}
               aria-label="Resync match state"
               title="Resync match state"
-              className="min-h-[30px] px-2 inline-flex items-center gap-1 rounded-lg bg-slate-100 hover:bg-slate-200 dark:bg-[#101a30] dark:hover:bg-[#14223d] border border-slate-200 dark:border-cyan-400/25 text-[11px] font-semibold text-slate-700 dark:text-cyan-300 cursor-pointer disabled:opacity-50"
+              className="min-h-[30px] px-2 inline-flex items-center gap-1 rounded-lg bg-slate-100 hover:bg-slate-200 dark:bg-[#0d1629] dark:hover:bg-[#13203b] border border-slate-200 dark:border-cyan-400/25 text-[11px] font-semibold text-slate-700 dark:text-cyan-300 cursor-pointer disabled:opacity-50"
             >
               <RefreshCw size={11} className={resyncing ? 'animate-spin' : ''} />
               <span className="hidden sm:inline">Resync</span>
@@ -873,7 +873,7 @@ export function OnlineGameArena({
       </header>
 
       {/* Stable Symmetric Online VS Matchup Bar */}
-      <div className="shrink-0 py-2 bg-white/80 dark:bg-[#080d1c]/75 border-b border-slate-200/70 dark:border-cyan-400/15">
+      <div className="shrink-0 py-2 bg-white/75 dark:bg-[#080d1c]/80 border-b border-slate-200/70 dark:border-cyan-400/15">
         <MatchPlayersBar
           players={room.seats.map((seat) => {
             let isActive = false;
@@ -1067,7 +1067,7 @@ export function OnlineGameArena({
               </div>
 
               {pendingPromotion && (
-                <div className="flex items-center gap-2 p-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 shadow-lg">
+                <div className="flex items-center gap-2 p-2.5 rounded-2xl bg-white dark:bg-[#0d1629] border border-slate-200 dark:border-cyan-400/25 shadow-lg">
                   <span className="text-xs font-semibold">Promote to:</span>
                   {(['q', 'r', 'b', 'n'] as ChessPromotionPiece[]).map((p) => (
                     <Button
@@ -1355,7 +1355,7 @@ export function OnlineGameArena({
       {!isFinished && floatingReaction && (
         <div
           key={floatingReaction.id}
-          className="fixed bottom-24 left-1/2 -translate-x-1/2 z-40 pointer-events-none px-3.5 py-1.5 rounded-full bg-white/95 dark:bg-[#11192a]/95 border border-slate-200 dark:border-slate-700 shadow-lg flex items-center gap-2 animate-bounce"
+          className="fixed bottom-24 left-1/2 -translate-x-1/2 z-40 pointer-events-none px-3.5 py-1.5 rounded-full bg-white/95 dark:bg-[#0d1629]/95 border border-slate-200 dark:border-cyan-400/25 shadow-lg flex items-center gap-2 animate-bounce"
         >
           <span className="text-lg leading-none">{floatingReaction.emoji}</span>
           <span className="text-xs font-semibold text-slate-700 dark:text-slate-200 max-w-[140px] truncate">
@@ -1365,7 +1365,7 @@ export function OnlineGameArena({
       )}
 
       {!isFinished && (
-        <div className="fixed bottom-3 left-3 sm:bottom-5 sm:left-5 z-40 flex items-center gap-1 px-2 py-1.5 rounded-2xl bg-white/92 dark:bg-[#11192a]/92 backdrop-blur-md border border-slate-200 dark:border-slate-700/80 shadow-lg">
+        <div className="fixed bottom-3 left-3 sm:bottom-5 sm:left-5 z-40 flex items-center gap-1 px-2 py-1.5 rounded-2xl bg-white/92 dark:bg-[#0d1629]/92 backdrop-blur-md border border-slate-200 dark:border-cyan-400/25 shadow-lg">
           {(['👍', '👏', '🔥', '😮', '😄'] as const).map((emoji) => (
             <button
               key={emoji}
@@ -1376,7 +1376,7 @@ export function OnlineGameArena({
                 realtimeClient.sendRoomChat(room.roomId, emoji);
               }}
               aria-label={`Send reaction ${emoji}`}
-              className="w-8 h-8 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 active:scale-90 transition-transform text-base flex items-center justify-center cursor-pointer"
+              className="w-8 h-8 rounded-xl hover:bg-slate-100 dark:hover:bg-[#162340] active:scale-90 transition-transform text-base flex items-center justify-center cursor-pointer"
             >
               {emoji}
             </button>

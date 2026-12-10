@@ -29,6 +29,7 @@ import { soundService } from '../../services/audio/soundService';
 import { backendAdapter } from '../../services/backend/backendAdapter';
 import { realtimeClient } from '../../services/backend/realtimeClient';
 import { hapticService } from '../../services/haptics/hapticService';
+import { toastService } from '../../services/notifications/toastService';
 import { pickRandomBotIdentity } from '../../shared/constants/bots';
 import { COIN_ECONOMY, getAiBotWinReward } from '../../shared/constants/economy';
 import { GAME_CATALOG } from '../../shared/constants/games';
@@ -54,8 +55,12 @@ import type { CheckersMatchConfig } from '../checkers/CheckersGameScreen';
 import type { TicTacToeMatchConfig } from '../tictactoe/TicTacToeGameScreen';
 import type { MemoryMatchConfig } from '../memory/MemoryGameScreen';
 
+export type GameModalMode = 'offline_ai' | 'pass_and_play' | 'online_quick' | 'friends';
+
 interface GameModeModalProps {
   gameId: GameId | null;
+  initialMode?: GameModalMode;
+  autoStartOnlineNonce?: number;
   profile: PlayerProfile;
   onClose: () => void;
   onSelectGame?: (gameId: GameId) => void;
@@ -72,7 +77,7 @@ interface GameModeModalProps {
   onOpenAuth: () => void;
 }
 
-type SelectedMode = 'offline_ai' | 'pass_and_play' | 'online_quick' | 'friends';
+type SelectedMode = GameModalMode;
 
 const BOT_WAIT_TIMEOUT_SECONDS = 10;
 
@@ -95,6 +100,8 @@ const INTERNATIONAL_RULE_LABEL: Record<GameId, string> = {
 
 export function GameModeModal({
   gameId,
+  initialMode,
+  autoStartOnlineNonce = 0,
   profile,
   onClose,
   onSelectGame,
@@ -139,6 +146,7 @@ export function GameModeModal({
   const activeTicketRef = useRef<MatchmakingTicketStatus | null>(null);
   activeTicketRef.current = activeTicket;
   const autoFallbackInFlightRef = useRef<string | null>(null);
+  const lastAutoOnlineNonceRef = useRef(0);
   const onEnterRoomRef = useRef(onEnterRoom);
   onEnterRoomRef.current = onEnterRoom;
 
@@ -154,7 +162,12 @@ export function GameModeModal({
   };
 
   useEffect(() => {
-    setSelectedMode('offline_ai');
+    const isSoloOnly = gameId === 'memory';
+    const nextMode: SelectedMode =
+      isSoloOnly && (initialMode === 'online_quick' || initialMode === 'friends')
+        ? 'offline_ai'
+        : (initialMode ?? 'offline_ai');
+    setSelectedMode(nextMode);
     setImgFailed(false);
     setErrorMsg(null);
     setJoinCode('');
@@ -168,7 +181,7 @@ export function GameModeModal({
     autoFallbackInFlightRef.current = null;
     setActiveTicket(null);
     setElapsedSeconds(0);
-  }, [gameId]);
+  }, [gameId, initialMode]);
 
   useEffect(() => {
     if (!gameId || selectedMode !== 'friends' || !isCloudUser || !isOnline) return;
@@ -303,9 +316,14 @@ export function GameModeModal({
   };
 
   const handleFindOnlineMatch = async () => {
-    if (!gameId) return;
+    if (!gameId || gameId === 'memory') return;
     soundService.playClick();
     hapticService.tap();
+
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+      setErrorMsg('You are offline. Connect to the internet for Online Quick Match.');
+      return;
+    }
 
     if (!isCloudUser) {
       onOpenAuth();
@@ -349,8 +367,23 @@ export function GameModeModal({
     setActiveTicket(ticket);
   };
 
+  useEffect(() => {
+    if (
+      !gameId ||
+      gameId === 'memory' ||
+      autoStartOnlineNonce <= 0 ||
+      autoStartOnlineNonce === lastAutoOnlineNonceRef.current
+    ) {
+      return;
+    }
+    lastAutoOnlineNonceRef.current = autoStartOnlineNonce;
+    setSelectedMode('online_quick');
+    void handleFindOnlineMatch();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [gameId, autoStartOnlineNonce]);
+
   const handleCreatePrivateRoom = async () => {
-    if (!gameId) return;
+    if (!gameId || gameId === 'memory') return;
     soundService.playClick();
     hapticService.tap();
 
@@ -458,7 +491,7 @@ export function GameModeModal({
     }
 
     const room = res.data.room;
-    await backendAdapter.sendRoomInvite(room.roomId, friend.userId);
+    const inviteRes = await backendAdapter.sendRoomInvite(room.roomId, friend.userId);
     setInvitingFriendId(null);
 
     const inviteUrl = buildShareUrl({ room: room.roomCode ?? '' }) || (room.roomCode ?? '');
@@ -468,6 +501,14 @@ export function GameModeModal({
       } catch {
         // Ignore clipboard denial
       }
+    }
+
+    if (inviteRes.ok) {
+      toastService.success(`Invite popup sent to @${friend.username}!`);
+    } else {
+      toastService.info(
+        `Room ${room.roomCode ?? ''} created (link copied). Share the code with @${friend.username}.`,
+      );
     }
 
     soundService.playChime();
@@ -569,6 +610,8 @@ export function GameModeModal({
     Math.round((elapsedSeconds / BOT_WAIT_TIMEOUT_SECONDS) * 100),
   );
 
+  const isSoloOnlyGame = gameId === 'memory';
+
   const modeTiles: {
     id: SelectedMode;
     title: string;
@@ -591,18 +634,24 @@ export function GameModeModal({
     {
       id: 'online_quick',
       title: 'Online Match',
-      sub: isOnline
-        ? `${COIN_ECONOMY.ONLINE_MATCH_ENTRY_FEE} → +${COIN_ECONOMY.ONLINE_MATCH_WIN_PAYOUT}`
-        : 'Offline · No Internet',
+      sub: isSoloOnlyGame
+        ? 'Solo / Local Only'
+        : isOnline
+          ? `${COIN_ECONOMY.ONLINE_MATCH_ENTRY_FEE} → +${COIN_ECONOMY.ONLINE_MATCH_WIN_PAYOUT}`
+          : 'Offline · No Internet',
       icon: Globe,
-      disabled: !isOnline,
+      disabled: !isOnline || isSoloOnlyGame,
     },
     {
       id: 'friends',
       title: 'Play Friends',
-      sub: isOnline ? 'Free Private Room' : 'Offline · No Internet',
+      sub: isSoloOnlyGame
+        ? 'Solo / Local Only'
+        : isOnline
+          ? 'Free Private Room'
+          : 'Offline · No Internet',
       icon: Users,
-      disabled: !isOnline,
+      disabled: !isOnline || isSoloOnlyGame,
     },
   ];
 
@@ -717,7 +766,7 @@ export function GameModeModal({
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
           transition={{ duration: prefersReduced ? 0.05 : 0.16 }}
-          className="fixed inset-0 z-50 bg-slate-950/70 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4 overflow-y-auto"
+          className="fixed inset-0 z-50 bg-slate-950/70 backdrop-blur-md flex items-center justify-center p-3 sm:p-4 overflow-y-auto"
           onClick={(e) => {
             if (e.target === e.currentTarget) handleCloseSafely();
           }}
@@ -728,10 +777,10 @@ export function GameModeModal({
             animate={{ opacity: 1, scale: 1, y: 0 }}
             exit={prefersReduced ? { opacity: 0 } : { opacity: 0, scale: 0.96, y: 8 }}
             transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
-            className="w-full max-w-md rounded-2xl overflow-hidden bg-white dark:bg-[#11192a] border border-slate-200 dark:border-slate-800 shadow-2xl"
+            className="w-full max-w-md rounded-2xl overflow-hidden bg-white dark:bg-[#0b1325] border border-slate-200 dark:border-cyan-400/25 shadow-2xl dark:shadow-[0_24px_60px_-14px_rgba(34,211,238,0.22)]"
           >
             {/* Compact Board Banner */}
-            <div className="relative h-24 w-full bg-slate-900 overflow-hidden">
+            <div className="relative h-26 w-full bg-slate-900 overflow-hidden">
               {!imgFailed && (
                 <img
                   src={game.imageUrl}
@@ -750,7 +799,7 @@ export function GameModeModal({
                 type="button"
                 onClick={handleCloseSafely}
                 aria-label="Close mode selector"
-                className="absolute top-2.5 right-2.5 w-8 h-8 rounded-full bg-slate-950/60 hover:bg-slate-950/85 text-white flex items-center justify-center cursor-pointer transition-colors"
+                className="absolute top-2.5 right-2.5 w-8 h-8 rounded-full bg-slate-950/65 hover:bg-slate-950/90 border border-white/15 text-white flex items-center justify-center cursor-pointer transition-colors"
               >
                 <X size={16} />
               </button>
@@ -770,8 +819,8 @@ export function GameModeModal({
 
             {/* Compact Body: 4 Mode Tiles + Focused Options for Selected Mode */}
             <div className="p-4 space-y-3.5">
-              {/* Quick Game Switcher Row */}
-              <div className="grid grid-cols-3 gap-1.5 p-1 rounded-xl bg-slate-100 dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800">
+              {/* Quick Game Switcher Strip (clean single-row scroll for all 7 games) */}
+              <div className="flex items-center gap-1 overflow-x-auto no-scrollbar p-1 rounded-xl bg-slate-100 dark:bg-[#081020] border border-slate-200/80 dark:border-cyan-400/15">
                 {GAME_CATALOG.map((g) => {
                   const isActive = g.id === gameId;
                   return (
@@ -784,14 +833,14 @@ export function GameModeModal({
                         soundService.playClick();
                         onSelectGame?.(g.id);
                       }}
-                      className={`py-1.5 px-1 rounded-lg text-[11px] font-bold inline-flex items-center justify-center gap-1 transition-all ${
+                      className={`py-1.5 px-2.5 rounded-lg text-[11px] font-bold inline-flex items-center justify-center gap-1.5 shrink-0 transition-all ${
                         isActive
-                          ? 'bg-white dark:bg-slate-800 text-slate-900 dark:text-white shadow-xs border border-slate-200 dark:border-slate-700'
+                          ? 'bg-white dark:bg-[#13203d] text-slate-900 dark:text-cyan-200 shadow-xs border border-slate-200 dark:border-cyan-400/40'
                           : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
                       } disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer`}
                     >
                       <CraftGameEmblem gameId={g.id} size={15} />
-                      <span className="truncate">{g.name}</span>
+                      <span className="whitespace-nowrap">{g.name}</span>
                     </button>
                   );
                 })}
@@ -817,14 +866,14 @@ export function GameModeModal({
                         tile.disabled || blockedBySearch
                           ? 'bg-slate-100/80 dark:bg-slate-900/40 border-slate-200/70 dark:border-slate-800/70 text-slate-400 dark:text-slate-500 opacity-60 cursor-not-allowed'
                           : active
-                            ? 'bg-blue-600/10 border-blue-500 ring-1 ring-blue-500/35 text-slate-900 dark:text-white cursor-pointer'
-                            : 'bg-slate-50 dark:bg-slate-900/70 border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer'
+                            ? 'bg-blue-600/10 dark:bg-cyan-500/12 border-blue-500 dark:border-cyan-400/70 ring-1 ring-blue-500/35 dark:ring-cyan-400/35 text-slate-900 dark:text-white cursor-pointer'
+                            : 'bg-slate-50 dark:bg-[#0d1629] border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-[#13203d] cursor-pointer'
                       }`}
                     >
                       <span
                         className={`w-8 h-8 rounded-lg flex items-center justify-center shrink-0 ${
                           active
-                            ? 'bg-blue-600 text-white'
+                            ? 'bg-blue-600 dark:bg-cyan-500 text-white'
                             : 'bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700'
                         }`}
                       >
@@ -858,7 +907,7 @@ export function GameModeModal({
                   animate={{ opacity: 1, y: 0 }}
                   exit={prefersReduced ? { opacity: 0 } : { opacity: 0, y: -4 }}
                   transition={{ duration: 0.14 }}
-                  className="p-3 rounded-xl bg-slate-50 dark:bg-slate-900/75 border border-slate-200/80 dark:border-slate-800 space-y-2.5"
+                  className="p-3 rounded-xl bg-slate-50 dark:bg-[#081020] border border-slate-200/80 dark:border-cyan-400/15 space-y-2.5"
                 >
                   {(selectedMode === 'offline_ai' || selectedMode === 'pass_and_play') && (
                     <>

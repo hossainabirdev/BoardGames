@@ -66,7 +66,7 @@ export function AchievementsScreen({
   return (
     <div className="space-y-5">
       {/* Trophy Case Hero Progress Card with Directional Gradient Trophy & Game Reveal */}
-      <section className="relative overflow-hidden p-5 sm:p-6 rounded-2xl bg-white dark:bg-[#0b1325] border border-slate-200/90 dark:border-amber-400/25 game-card space-y-4">
+      <section className="relative overflow-hidden p-5 sm:p-6 rounded-2xl bg-white dark:bg-[#0d1629] border border-slate-200/90 dark:border-amber-400/25 game-card space-y-4">
         {!failedImages[heroArtKey] && (
           <img
             src={heroArtSrc}
@@ -76,29 +76,29 @@ export function AchievementsScreen({
             onError={() =>
               setFailedImages((prev) => ({ ...prev, [heroArtKey]: true }))
             }
-            className="pointer-events-none select-none art-reveal-right absolute inset-0 w-full h-full object-cover object-right opacity-[0.52] dark:opacity-[0.86] transition-opacity duration-300"
+            className="pointer-events-none select-none art-reveal-right absolute inset-0 w-full h-full object-cover object-right opacity-[0.42] dark:opacity-[0.72] transition-opacity duration-300"
           />
         )}
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute inset-0 bg-gradient-to-r from-white/92 via-white/52 to-transparent dark:from-[#070d1c]/92 dark:via-[#0a1328]/45 dark:to-transparent"
+          className="pointer-events-none absolute inset-0 bg-gradient-to-r from-white/95 via-white/62 to-transparent dark:from-[#081020]/94 dark:via-[#0b152a]/55 dark:to-transparent"
         />
 
         <div className="relative z-10 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div className="flex items-center gap-3.5">
             <CraftTrophyEmblem size={44} className="shrink-0 drop-shadow-xs" />
             <div>
-              <h1 className="text-xl sm:text-2xl font-bold tracking-tight">Trophy Case & Badges</h1>
+              <h1 className="text-xl sm:text-2xl font-bold tracking-tight">Trophy Case &amp; Badges</h1>
               <p className="mt-0.5 text-xs sm:text-sm text-slate-600 dark:text-slate-300">
                 Unique animated milestones unlocked by verified gameplay and Cloud sign-in.
               </p>
             </div>
           </div>
-          <div className="px-3 py-1 rounded-xl bg-white/85 dark:bg-[#091224]/85 backdrop-blur-xs border border-amber-400/35 text-sm font-bold tabular-nums text-amber-600 dark:text-amber-300 whitespace-nowrap shrink-0 self-start sm:self-auto">
+          <div className="px-3 py-1.5 rounded-xl bg-white/90 dark:bg-[#081020]/90 backdrop-blur-xs border border-amber-400/40 text-xs sm:text-sm font-bold tabular-nums text-amber-600 dark:text-amber-300 whitespace-nowrap shrink-0 self-start sm:self-auto shadow-2xs">
             {unlockedCount} / {ACHIEVEMENT_CATALOG.length} Unlocked · {overallPct}%
           </div>
         </div>
-        <div className="relative z-10 h-2.5 w-full rounded-full bg-slate-200/90 dark:bg-slate-800/90 overflow-hidden">
+        <div className="relative z-10 h-2.5 w-full rounded-full bg-slate-200/90 dark:bg-slate-800/90 overflow-hidden ring-1 ring-inset ring-slate-950/5 dark:ring-white/5">
           <div
             className="h-full rounded-full bg-gradient-to-r from-amber-500 to-rose-500 transition-all duration-300"
             style={{ width: `${overallPct}%` }}
@@ -107,7 +107,7 @@ export function AchievementsScreen({
       </section>
 
       {/* Ultra-Compact Single-Row Filter Strip */}
-      <div className="flex items-center justify-between gap-2 p-1.5 rounded-xl bg-white/90 dark:bg-[#0b1325]/95 border border-slate-200/90 dark:border-cyan-400/20">
+      <div className="flex items-center justify-between gap-2 p-1.5 rounded-xl bg-white/95 dark:bg-[#0d1629]/95 border border-slate-200/90 dark:border-cyan-400/20 shadow-2xs">
         <div
           role="tablist"
           aria-label="Filter achievements by category"
@@ -134,10 +134,10 @@ export function AchievementsScreen({
                   soundService.playClick();
                   setCategoryFilter(opt.value);
                 }}
-                className={`min-h-[28px] px-2.5 rounded-lg text-[11px] font-semibold whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
+                className={`min-h-[30px] px-2.5 rounded-lg text-[11px] font-semibold whitespace-nowrap shrink-0 cursor-pointer transition-all ${
                   active
-                    ? 'bg-slate-900 text-white dark:bg-cyan-500/20 dark:text-cyan-200 dark:border dark:border-cyan-400/35 shadow-2xs'
-                    : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800/70'
+                    ? 'bg-slate-900 text-white dark:bg-cyan-500/20 dark:text-cyan-200 border border-transparent dark:border-cyan-400/35 shadow-2xs'
+                    : 'text-slate-600 dark:text-slate-300 border border-transparent hover:bg-slate-100 dark:hover:bg-slate-800/70'
                 }`}
               >
                 {opt.label}
@@ -153,7 +153,7 @@ export function AchievementsScreen({
             soundService.playClick();
             setStatusFilter(e.target.value as AchievementStatusFilter);
           }}
-          className="min-h-[28px] px-2 rounded-lg bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-[11px] font-semibold text-slate-700 dark:text-slate-200 shrink-0 cursor-pointer focus:outline-none focus:ring-2 focus:ring-blue-500"
+          className="min-h-[30px] px-2.5 rounded-lg bg-slate-100 dark:bg-[#081020] border border-slate-200 dark:border-cyan-400/20 text-[11px] font-semibold text-slate-700 dark:text-slate-200 shrink-0 cursor-pointer focus:outline-none focus:ring-2 focus:ring-blue-500 dark:focus:ring-cyan-400"
         >
           <option value="all">All Status</option>
           <option value="unlocked">Unlocked</option>
@@ -169,7 +169,7 @@ export function AchievementsScreen({
               ? 'No Unlocked Achievements Here Yet'
               : 'No Matching Milestones'
           }
-          description="Complete matches across Ludo, Chess, Carrom, and Connect 4 to unlock verified milestones."
+          description="Complete matches across Ludo, Chess, Carrom, Connect 4, Checkers, Tic-Tac-Toe, and Memory Match to unlock verified milestones."
         />
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3.5">
@@ -203,7 +203,7 @@ export function AchievementsScreen({
             return (
               <article
                 key={achievement.id}
-                className={`relative overflow-hidden p-4 rounded-2xl bg-white dark:bg-[#0b1325] border game-card flex flex-col justify-between gap-3 transition-all hover:-translate-y-0.5 ${
+                className={`relative overflow-hidden p-4 rounded-2xl bg-white dark:bg-[#0d1629] border game-card flex flex-col justify-between gap-3 transition-all hover:-translate-y-0.5 ${
                   isUnlocked
                     ? 'border-amber-400/75 dark:border-amber-400/50 shadow-sm'
                     : 'border-slate-200/90 dark:border-cyan-400/20'
@@ -221,14 +221,14 @@ export function AchievementsScreen({
                     }
                     className={`pointer-events-none select-none art-reveal-right absolute inset-0 w-full h-full object-cover object-right transition-opacity duration-300 ${
                       isUnlocked
-                        ? 'opacity-[0.50] dark:opacity-[0.80]'
-                        : 'opacity-[0.42] dark:opacity-[0.68]'
+                        ? 'opacity-[0.16] dark:opacity-[0.30]'
+                        : 'opacity-[0.12] dark:opacity-[0.22]'
                     }`}
                   />
                 )}
                 <div
                   aria-hidden="true"
-                  className="pointer-events-none absolute inset-0 bg-gradient-to-r from-white/94 via-white/62 to-transparent dark:from-[#070d1c]/94 dark:via-[#0a1328]/60 dark:to-transparent"
+                  className="pointer-events-none absolute inset-0 bg-gradient-to-r from-white/96 via-white/84 to-white/40 dark:from-[#091224]/95 dark:via-[#0d1629]/82 dark:to-transparent"
                 />
 
                 <div className="relative z-10 flex items-start gap-3">
@@ -244,20 +244,20 @@ export function AchievementsScreen({
                         {achievement.title}
                       </h2>
                       <span
-                        className={`px-1.5 py-0.5 rounded-md bg-white/85 dark:bg-[#070d1c]/85 backdrop-blur-xs border text-[10px] font-mono font-bold shrink-0 ${
+                        className={`px-1.5 py-0.5 rounded-md bg-white/90 dark:bg-[#081020]/90 backdrop-blur-xs border text-[10px] font-mono font-bold shrink-0 ${
                           isUnlocked
-                            ? 'border-amber-400/45 text-amber-600 dark:text-amber-300'
-                            : 'border-slate-200/80 dark:border-slate-700/70 text-slate-500 dark:text-slate-300'
+                            ? 'border-amber-400/50 text-amber-600 dark:text-amber-300'
+                            : 'border-slate-200/80 dark:border-slate-700/80 text-slate-500 dark:text-slate-300'
                         }`}
                       >
                         {isUnlocked ? 'UNLOCKED' : 'LOCKED'}
                       </span>
                     </div>
-                    <p className="mt-0.5 text-xs text-slate-700 dark:text-slate-200 leading-snug max-w-[88%]">
+                    <p className="mt-0.5 text-xs text-slate-600 dark:text-slate-300 leading-snug max-w-[92%]">
                       {achievement.description}
                     </p>
-                    <div className="mt-1.5 flex flex-wrap items-center gap-1.5 text-[11px] text-slate-600 dark:text-slate-300">
-                      <span className="font-medium">
+                    <div className="mt-1.5 flex flex-wrap items-center gap-1.5 text-[11px] text-slate-500 dark:text-slate-400">
+                      <span className="font-semibold text-slate-700 dark:text-slate-300">
                         {gameMeta ? gameMeta.name : 'General'}
                       </span>
                       <span aria-hidden="true">·</span>
@@ -278,10 +278,10 @@ export function AchievementsScreen({
                   </div>
                 </div>
 
-                <div className="relative z-10 space-y-1">
-                  <div className="flex justify-between items-center text-[11px] tabular-nums text-slate-600 dark:text-slate-200">
-                    <span>Progress</span>
-                    <span className="px-1.5 py-0.5 rounded bg-white/80 dark:bg-[#070d1c]/80 backdrop-blur-xs font-semibold">
+                <div className="relative z-10 space-y-1.5">
+                  <div className="flex justify-between items-center text-[11px] tabular-nums text-slate-600 dark:text-slate-300">
+                    <span className="font-medium">Progress</span>
+                    <span className="px-1.5 py-0.5 rounded-md bg-slate-100/90 dark:bg-[#081020]/90 border border-slate-200/70 dark:border-slate-800 font-semibold text-slate-800 dark:text-slate-100">
                       {progress.currentValue} / {achievement.targetValue}
                     </span>
                   </div>

@@ -28,7 +28,7 @@ export const PRIMARY_NAV_ITEMS: readonly NavItem[] = [
     id: 'home',
     label: 'Home',
     mobileLabel: 'Home',
-    subtitle: 'Featured Arena · Daily Bonus · All 4 Boards',
+    subtitle: 'Featured Arena · Daily Bonus · All 7 Games',
     group: 'play',
   },
   {
@@ -64,7 +64,7 @@ export const PRIMARY_NAV_ITEMS: readonly NavItem[] = [
 const HEADER_META: Record<NavDestination, { label: string; subtitle: string }> = {
   home: {
     label: 'Home',
-    subtitle: 'Quick Play · Daily Bonus · All Four Boards',
+    subtitle: 'Quick Play · Daily Bonus · All 7 Games',
   },
   online: {
     label: 'Online Arena',
@@ -203,7 +203,7 @@ export function AppShell({
                       onClick={() => onNavigate(item.id)}
                       className={`w-full min-h-[46px] flex items-center gap-3 px-2.5 py-2 rounded-xl text-sm font-semibold transition-all cursor-pointer whitespace-nowrap ${
                         isActive
-                          ? 'bg-gradient-to-r from-blue-600 to-indigo-600 dark:from-cyan-500 dark:via-blue-600 dark:to-indigo-600 text-white shadow-sm shadow-blue-600/25 dark:shadow-[0_0_22px_-4px_rgba(34,211,238,0.45)] border border-blue-700 border-b-[3px] border-b-blue-800 dark:border-cyan-300/50 dark:border-b-blue-900'
+                          ? 'bg-gradient-to-r from-blue-600 to-indigo-600 dark:from-cyan-500 dark:via-blue-600 dark:to-indigo-600 text-white shadow-[0_1px_0_rgba(255,255,255,0.2)_inset,0_4px_14px_-4px_rgba(37,99,235,0.35)] dark:shadow-[0_1px_0_rgba(255,255,255,0.18)_inset,0_0_22px_-4px_rgba(34,211,238,0.45)] border border-blue-700 border-b-[3px] border-b-blue-800 dark:border-cyan-300/50 dark:border-b-blue-900'
                           : 'text-slate-700 hover:bg-slate-100/90 dark:text-slate-300 dark:hover:bg-cyan-500/10 dark:hover:text-cyan-100'
                       }`}
                     >
@@ -278,12 +278,14 @@ export function AppShell({
 
           <div className="flex items-center gap-2 text-xs text-slate-500 dark:text-slate-400 whitespace-nowrap">
             {isAdFree ? (
-              <span className="inline-flex items-center gap-1.5 font-semibold text-emerald-700 dark:text-emerald-300">
+              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-emerald-500/10 border border-emerald-500/25 font-semibold text-emerald-700 dark:text-emerald-300">
                 <Crown size={14} className="text-emerald-500" />
                 Ad-Free Pass Active
               </span>
             ) : (
-              <span>1. Ludo · 2. Chess · 3. Carrom · 4. Connect 4</span>
+              <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
+                Ludo · Chess · Carrom · Connect 4 · Checkers · Tic-Tac-Toe · Memory
+              </span>
             )}
           </div>
 
@@ -321,18 +323,18 @@ export function AppShell({
           </div>
         </header>
 
-        {/* Mobile Sticky Top App Bar (54px — Single Profile + Single Settings + Coin Vault) */}
-        <header className="lg:hidden sticky top-0 z-30 h-[54px] pt-safe flex items-center justify-between gap-1.5 px-2.5 border-b border-slate-200/80 dark:border-cyan-400/15 bg-white/95 dark:bg-[#080d1c]/92 backdrop-blur-md">
+        {/* Mobile Sticky Top App Bar (56px — Single Profile + Single Settings + Coin Vault) */}
+        <header className="lg:hidden sticky top-0 z-30 h-[56px] pt-safe flex items-center justify-between gap-2 px-3 border-b border-slate-200/85 dark:border-cyan-400/15 bg-white/95 dark:bg-[#080d1c]/92 backdrop-blur-md">
           <button
             type="button"
             onClick={() => onNavigate('home')}
-            className="flex items-center gap-1.5 text-[13px] font-bold font-display whitespace-nowrap shrink-0 cursor-pointer min-w-0"
+            className="flex items-center gap-2 text-sm font-bold font-display whitespace-nowrap shrink-0 cursor-pointer min-w-0"
           >
             <BrandGameLogo size={28} className="shrink-0" />
             <span className="truncate">BoardGames</span>
           </button>
 
-          <div className="flex items-center gap-1 shrink-0">
+          <div className="flex items-center gap-1.5 shrink-0">
             <PWAInstallButton compact />
             {onToggleTheme && (
               <button
@@ -340,7 +342,7 @@ export function AppShell({
                 onClick={onToggleTheme}
                 aria-label={themeMode === 'dark' ? 'Switch to Light Mode' : 'Switch to Neon Dark Mode'}
                 title={themeMode === 'dark' ? 'Switch to Light Mode' : 'Switch to Neon Dark Mode'}
-                className="min-h-[32px] min-w-[32px] inline-flex items-center justify-center rounded-xl bg-white dark:bg-[#101a30] border border-slate-200 border-b-2 border-b-slate-300 dark:border-cyan-400/25 dark:border-b-slate-950 text-slate-700 dark:text-cyan-300 cursor-pointer"
+                className="min-h-[34px] min-w-[34px] inline-flex items-center justify-center rounded-xl bg-white dark:bg-[#101a30] border border-slate-200 border-b-2 border-b-slate-300 dark:border-cyan-400/25 dark:border-b-slate-950 text-slate-700 dark:text-cyan-300 cursor-pointer active:translate-y-[1px] transition-all"
               >
                 {themeMode === 'dark' ? <Sun size={14} /> : <Moon size={14} />}
               </button>
@@ -349,7 +351,7 @@ export function AppShell({
               type="button"
               onClick={onOpenAuth}
               aria-label={isCloudUser ? 'Cloud Account Synced' : 'Sign In or Sync Account'}
-              className={`min-h-[32px] inline-flex items-center gap-1 px-1.5 rounded-xl border border-b-2 text-[11px] font-semibold whitespace-nowrap shrink-0 cursor-pointer ${
+              className={`min-h-[34px] inline-flex items-center gap-1 px-2 rounded-xl border border-b-2 text-[11px] font-semibold whitespace-nowrap shrink-0 cursor-pointer active:translate-y-[1px] transition-all ${
                 isCloudUser
                   ? 'bg-emerald-50 dark:bg-emerald-950/40 border-emerald-300/80 border-b-emerald-400/80 dark:border-emerald-500/40 text-emerald-700 dark:text-emerald-300'
                   : 'bg-white dark:bg-[#101a30] border-slate-200 border-b-slate-300 dark:border-cyan-400/20 dark:border-b-slate-950 text-slate-700 dark:text-slate-200'
@@ -363,7 +365,7 @@ export function AppShell({
               type="button"
               onClick={() => onNavigate('wallet')}
               aria-label="Open coin wallet"
-              className="min-h-[32px] inline-flex items-center gap-1 px-1.5 rounded-xl bg-amber-50 dark:bg-amber-950/45 border border-amber-300/80 border-b-2 border-b-amber-400/90 dark:border-amber-400/40 dark:shadow-[0_0_12px_-3px_rgba(251,191,36,0.3)] text-amber-900 dark:text-amber-300 text-xs font-extrabold tabular-nums whitespace-nowrap shrink-0 cursor-pointer"
+              className="min-h-[34px] inline-flex items-center gap-1 px-2 rounded-xl bg-amber-50 dark:bg-amber-950/45 border border-amber-300/80 border-b-2 border-b-amber-400/90 dark:border-amber-400/40 dark:shadow-[0_0_12px_-3px_rgba(251,191,36,0.3)] text-amber-900 dark:text-amber-300 text-xs font-extrabold tabular-nums whitespace-nowrap shrink-0 cursor-pointer active:translate-y-[1px] transition-all"
             >
               <CraftCoinEmblem size={14} />
               <span>{coinBalance !== null && coinBalance !== undefined ? coinBalance : '—'}</span>
@@ -373,7 +375,7 @@ export function AppShell({
               type="button"
               onClick={() => onNavigate('profile')}
               aria-label="Open Profile"
-              className={`min-h-[32px] min-w-[32px] flex items-center justify-center rounded-full transition-all cursor-pointer shrink-0 ${
+              className={`min-h-[34px] min-w-[34px] flex items-center justify-center rounded-full transition-all cursor-pointer shrink-0 ${
                 activeNav === 'profile' ? 'ring-2 ring-blue-500 dark:ring-cyan-400' : ''
               }`}
             >
@@ -384,7 +386,7 @@ export function AppShell({
               type="button"
               onClick={() => onNavigate('settings')}
               aria-label="Open Settings"
-              className={`min-h-[32px] min-w-[32px] flex items-center justify-center rounded-xl border border-b-2 transition-colors cursor-pointer shrink-0 ${
+              className={`min-h-[34px] min-w-[34px] flex items-center justify-center rounded-xl border border-b-2 transition-all cursor-pointer shrink-0 active:translate-y-[1px] ${
                 activeNav === 'settings'
                   ? 'bg-blue-600 dark:bg-cyan-600 border-blue-700 dark:border-cyan-400/60'
                   : 'bg-white dark:bg-[#101a30] border-slate-200 border-b-slate-300 dark:border-cyan-400/20 dark:border-b-slate-950'
@@ -396,7 +398,7 @@ export function AppShell({
         </header>
 
         {/* Scrollable Workspace */}
-        <main className="flex-1 w-full max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 py-3 sm:py-5 pb-24 lg:pb-8">
+        <main className="flex-1 w-full max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 py-4 sm:py-6 pb-24 lg:pb-8">
           {children}
 
           {!isAdFree && (
@@ -404,12 +406,11 @@ export function AppShell({
               aria-label="Advertisement slot and platform footer"
               className="mt-10 pt-4 border-t border-slate-200/80 dark:border-cyan-400/15"
             >
-              <div className="flex flex-col sm:flex-row items-center justify-between gap-3 px-4 py-3 rounded-xl bg-white/85 dark:bg-[#0c1324]/90 border border-slate-200/80 dark:border-cyan-400/15 text-xs text-slate-500 dark:text-slate-400">
+              <div className="game-card flex flex-col sm:flex-row items-center justify-between gap-3 px-4 py-3 rounded-2xl bg-white/90 dark:bg-[#0c1324]/90 border border-slate-200/80 dark:border-cyan-400/15 text-xs text-slate-500 dark:text-slate-400">
                 <div className="flex items-center gap-2">
-                  <span className="font-mono font-semibold text-slate-600 dark:text-slate-300">
+                  <span className="px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 font-mono text-[10px] font-bold text-slate-600 dark:text-slate-300">
                     AD SLOT
                   </span>
-                  <span aria-hidden="true">·</span>
                   <span>
                     {adStatus.isBannerSupported
                       ? 'Adaptive Banner Active'
@@ -419,7 +420,7 @@ export function AppShell({
                 <button
                   type="button"
                   onClick={() => onNavigate('wallet')}
-                  className="text-blue-600 dark:text-cyan-400 font-semibold hover:underline cursor-pointer"
+                  className="text-blue-600 dark:text-cyan-400 font-bold hover:underline cursor-pointer"
                 >
                   Remove Ads
                 </button>
@@ -429,10 +430,10 @@ export function AppShell({
         </main>
       </div>
 
-      {/* Mobile Fixed Bottom Navigation Bar (62px) */}
+      {/* Mobile Fixed Bottom Navigation Bar (64px) */}
       <nav
         aria-label="Mobile navigation"
-        className="lg:hidden fixed bottom-0 left-0 right-0 z-40 h-[62px] pb-safe bg-white/95 dark:bg-[#080d1c]/95 backdrop-blur-md border-t border-slate-200 dark:border-cyan-400/15 grid grid-cols-5 items-center shadow-lg"
+        className="lg:hidden fixed bottom-0 left-0 right-0 z-40 h-[64px] pb-safe bg-white/95 dark:bg-[#080d1c]/95 backdrop-blur-md border-t border-slate-200 dark:border-cyan-400/15 grid grid-cols-5 items-center shadow-[0_-4px_20px_-6px_rgba(15,23,42,0.08)] dark:shadow-[0_-4px_24px_-6px_rgba(2,6,23,0.85)]"
       >
         {MOBILE_BOTTOM_TABS.map((tabId) => {
           const item = PRIMARY_NAV_ITEMS.find((n) => n.id === tabId)!;
@@ -442,12 +443,12 @@ export function AppShell({
               key={tabId}
               type="button"
               onClick={() => onNavigate(tabId)}
-              className={`h-full flex flex-col items-center justify-center gap-1 cursor-pointer transition-transform ${
-                isActive ? 'scale-105' : 'opacity-80 hover:opacity-100'
+              className={`h-full flex flex-col items-center justify-center gap-1 cursor-pointer transition-all ${
+                isActive ? 'scale-[1.03]' : 'opacity-75 hover:opacity-100'
               }`}
             >
               <span
-                className={`w-10 h-7 rounded-xl flex items-center justify-center transition-colors ${
+                className={`w-11 h-7 rounded-xl flex items-center justify-center transition-colors ${
                   isActive
                     ? 'bg-blue-600/12 dark:bg-cyan-500/15 ring-1 ring-blue-500/30 dark:ring-cyan-400/45 dark:shadow-[0_0_12px_-3px_rgba(34,211,238,0.4)]'
                     : ''

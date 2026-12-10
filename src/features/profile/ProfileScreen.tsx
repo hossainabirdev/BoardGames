@@ -28,7 +28,7 @@ import {
   CraftTrophyEmblem,
 } from '../../design-system/components/GameCraftIcons';
 import { SegmentedControl } from '../../design-system/components/SegmentedControl';
-import { EmptyState, LoadingState } from '../../design-system/components/StateViews';
+import { EmptyState } from '../../design-system/components/StateViews';
 import {
   localRepository,
   type PaginatedMatchHistory,
@@ -223,7 +223,7 @@ export function ProfileScreen({
   return (
     <div className="space-y-4">
       {/* Compact Player Identity Card with Royal Profile Crest Artwork */}
-      <section className="relative overflow-hidden p-3.5 sm:p-4 rounded-2xl bg-white dark:bg-[#0b1325] border border-slate-200/90 dark:border-cyan-400/20 game-card">
+      <section className="relative overflow-hidden p-4 sm:p-5 rounded-2xl bg-white dark:bg-[#0d1629] border border-slate-200/90 dark:border-cyan-400/20 game-card">
         {!failedThumb['profile_identity'] && (
           <img
             src={PROFILE_IDENTITY_BANNER}
@@ -233,12 +233,12 @@ export function ProfileScreen({
             onError={() =>
               setFailedThumb((prev) => ({ ...prev, profile_identity: true }))
             }
-            className="pointer-events-none select-none art-reveal-right absolute inset-0 w-full h-full object-cover object-right opacity-[0.52] dark:opacity-[0.86]"
+            className="pointer-events-none select-none art-reveal-right absolute inset-0 w-full h-full object-cover object-right opacity-[0.42] dark:opacity-[0.72]"
           />
         )}
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute inset-0 bg-gradient-to-r from-white/94 via-white/62 to-transparent dark:from-[#070d1c]/94 dark:via-[#0a1328]/56 dark:to-transparent"
+          className="pointer-events-none absolute inset-0 bg-gradient-to-r from-white/95 via-white/65 to-transparent dark:from-[#081020]/94 dark:via-[#0b152a]/58 dark:to-transparent"
         />
 
         <div className="relative z-10 flex flex-col md:flex-row md:items-center justify-between gap-3">
@@ -315,13 +315,13 @@ export function ProfileScreen({
         )}
 
         {avatarStudioOpen && (
-          <div className="relative z-10 mt-3.5 pt-3.5 border-t border-slate-200/80 dark:border-slate-800/80 bg-white/80 dark:bg-[#070d1c]/80 backdrop-blur-xs rounded-xl p-3 space-y-2.5">
+          <div className="relative z-10 mt-3.5 pt-3.5 border-t border-slate-200/80 dark:border-cyan-400/15 bg-white/90 dark:bg-[#081020]/88 backdrop-blur-xs rounded-xl p-3.5 space-y-2.5">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <p className="text-xs font-bold text-slate-900 dark:text-slate-100">
                 Select Avatar ({AVATAR_OPTIONS.length} Styles · Free Equip)
               </p>
               {savingAvatar && (
-                <span className="text-[11px] font-semibold text-blue-600 dark:text-blue-400">
+                <span className="text-[11px] font-semibold text-blue-600 dark:text-cyan-300">
                   Saving...
                 </span>
               )}
@@ -337,8 +337,8 @@ export function ProfileScreen({
                     onClick={() => setAvatarCategory(cat)}
                     className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold border transition-colors cursor-pointer ${
                       active
-                        ? 'bg-blue-600 text-white border-blue-600'
-                        : 'bg-slate-50 dark:bg-slate-900 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800'
+                        ? 'bg-blue-600 text-white border-blue-600 dark:bg-cyan-500/20 dark:text-cyan-200 dark:border-cyan-400/40'
+                        : 'bg-slate-50 dark:bg-[#0d1629] text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800'
                     }`}
                   >
                     {cat}
@@ -361,7 +361,7 @@ export function ProfileScreen({
                     onClick={() => void handleQuickAvatarSelect(opt.key)}
                     className={`p-2 rounded-xl border flex flex-col items-center gap-1 text-center cursor-pointer transition-all ${
                       selected
-                        ? 'border-blue-500 bg-blue-500/10 ring-1 ring-blue-500/30'
+                        ? 'border-blue-500 dark:border-cyan-400 bg-blue-500/10 dark:bg-cyan-500/12 ring-1 ring-blue-500/30 dark:ring-cyan-400/35'
                         : 'border-slate-200 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-800/60'
                     }`}
                   >
@@ -379,7 +379,7 @@ export function ProfileScreen({
         {editing && (
           <form
             onSubmit={(e) => void handleSaveProfile(e)}
-            className="relative z-10 mt-3.5 pt-3.5 border-t border-slate-200/80 dark:border-slate-800/80 bg-white/85 dark:bg-[#070d1c]/85 backdrop-blur-xs rounded-xl p-3 space-y-3"
+            className="relative z-10 mt-3.5 pt-3.5 border-t border-slate-200/80 dark:border-cyan-400/15 bg-white/90 dark:bg-[#081020]/88 backdrop-blur-xs rounded-xl p-3.5 space-y-3"
           >
             <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
               <div>
@@ -400,7 +400,7 @@ export function ProfileScreen({
                   maxLength={28}
                   value={displayName}
                   onChange={(e) => setDisplayName(e.target.value)}
-                  className="w-full min-h-[38px] px-3 rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-xs focus:outline-none focus:ring-2 focus:ring-blue-500"
+                  className="w-full min-h-[38px] px-3 rounded-xl bg-slate-50 dark:bg-[#0d1629] border border-slate-300 dark:border-cyan-400/20 text-xs focus:outline-none focus:ring-2 focus:ring-blue-500 dark:focus:ring-cyan-400"
                 />
               </div>
 
@@ -423,7 +423,7 @@ export function ProfileScreen({
                   disabled={isUsernameYearlyLocked}
                   value={username}
                   onChange={(e) => setUsername(e.target.value)}
-                  className="w-full min-h-[38px] px-3 rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-xs font-mono focus:outline-none focus:ring-2 focus:ring-blue-500 disabled:opacity-60"
+                  className="w-full min-h-[38px] px-3 rounded-xl bg-slate-50 dark:bg-[#0d1629] border border-slate-300 dark:border-cyan-400/20 text-xs font-mono focus:outline-none focus:ring-2 focus:ring-blue-500 dark:focus:ring-cyan-400 disabled:opacity-60"
                 />
                 {isUsernameYearlyLocked && usernameLockedUntil && (
                   <p className="mt-1 text-[10px] text-slate-500 dark:text-slate-400">
@@ -450,7 +450,7 @@ export function ProfileScreen({
                     id="profile-country"
                     value={countryCode}
                     onChange={(e) => setCountryCode(e.target.value)}
-                    className="flex-1 min-h-[38px] px-2.5 rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-xs focus:outline-none focus:ring-2 focus:ring-blue-500"
+                    className="flex-1 min-h-[38px] px-2.5 rounded-xl bg-slate-50 dark:bg-[#0d1629] border border-slate-300 dark:border-cyan-400/20 text-xs focus:outline-none focus:ring-2 focus:ring-blue-500 dark:focus:ring-cyan-400"
                   >
                     {COUNTRY_OPTIONS.map((c) => (
                       <option key={c.code} value={c.code}>
@@ -536,13 +536,15 @@ export function ProfileScreen({
               iconClass: 'bg-indigo-500/15 text-indigo-600 dark:text-indigo-400',
               art: BADGE_MIXED_GRANDMASTER_VAULT,
             },
-          ].map((stat) => {
+          ].map((stat, idx) => {
             const Icon = stat.icon;
             const kpiKey = `kpi_${stat.label}`;
             return (
               <div
                 key={stat.label}
-                className="relative overflow-hidden px-3 py-2.5 rounded-xl bg-white dark:bg-[#0b1325] border border-slate-200/90 dark:border-cyan-400/20 shadow-xs flex items-center gap-2.5"
+                className={`relative overflow-hidden px-3 py-2.5 rounded-xl bg-white dark:bg-[#0d1629] border border-slate-200/90 dark:border-cyan-400/20 shadow-xs flex items-center gap-2.5 ${
+                  idx === 4 ? 'col-span-2 sm:col-span-1' : ''
+                }`}
               >
                 {!failedThumb[kpiKey] && (
                   <img
@@ -554,12 +556,12 @@ export function ProfileScreen({
                     onError={() =>
                       setFailedThumb((prev) => ({ ...prev, [kpiKey]: true }))
                     }
-                    className="pointer-events-none select-none art-reveal-right absolute inset-0 w-full h-full object-cover object-right opacity-[0.38] dark:opacity-[0.62]"
+                    className="pointer-events-none select-none art-reveal-right absolute inset-0 w-full h-full object-cover object-right opacity-[0.15] dark:opacity-[0.26]"
                   />
                 )}
                 <div
                   aria-hidden="true"
-                  className="pointer-events-none absolute inset-0 bg-gradient-to-r from-white/94 via-white/70 to-white/25 dark:from-[#070d1c]/92 dark:via-[#0a1328]/64 dark:to-transparent"
+                  className="pointer-events-none absolute inset-0 bg-gradient-to-r from-white/95 via-white/82 to-white/40 dark:from-[#081020]/94 dark:via-[#0d1629]/78 dark:to-transparent"
                 />
                 <span
                   className={`relative z-10 w-8 h-8 rounded-lg flex items-center justify-center shrink-0 backdrop-blur-xs ${stat.iconClass}`}
@@ -567,10 +569,10 @@ export function ProfileScreen({
                   <Icon size={15} />
                 </span>
                 <div className="relative z-10 min-w-0">
-                  <p className="text-[10px] font-medium text-slate-600 dark:text-slate-300 truncate">
+                  <p className="text-[10px] font-medium text-slate-500 dark:text-slate-400 truncate">
                     {stat.label}
                   </p>
-                  <p className="text-sm font-extrabold tabular-nums truncate">
+                  <p className="text-sm font-extrabold tabular-nums truncate text-slate-900 dark:text-slate-100">
                     {stat.value}
                   </p>
                 </div>
@@ -579,7 +581,7 @@ export function ProfileScreen({
           })}
         </div>
 
-        {/* Sleek Per-Game Breakdown Grid */}
+        {/* Sleek Per-Game Breakdown Grid (trailing 7th card spans cleanly) */}
         <div className="grid grid-cols-2 lg:grid-cols-3 gap-3">
           {GAME_CATALOG.map((game, idx) => {
             const theme = GAME_VISUAL_THEMES[game.id];
@@ -590,11 +592,14 @@ export function ProfileScreen({
             const currentStreak = rows.reduce((max, r) => Math.max(max, r.currentStreak), 0);
             const gameWinRate = played > 0 ? Math.round((wins / played) * 100) : 0;
             const bodyArt = BADGE_MIXED_GALLERY[idx % BADGE_MIXED_GALLERY.length];
+            const isTrailingCard = idx === GAME_CATALOG.length - 1;
 
             return (
               <div
                 key={game.id}
-                className="rounded-xl overflow-hidden bg-white dark:bg-[#0b1325] border border-slate-200/80 dark:border-cyan-400/20 game-card flex flex-col"
+                className={`rounded-xl overflow-hidden bg-white dark:bg-[#0d1629] border border-slate-200/80 dark:border-cyan-400/20 game-card flex flex-col ${
+                  isTrailingCard ? 'col-span-2 lg:col-span-3' : ''
+                }`}
               >
                 <div className="relative h-12 w-full bg-slate-900 overflow-hidden">
                   {!failedThumb[game.id] && (
@@ -620,7 +625,7 @@ export function ProfileScreen({
                   </div>
                 </div>
 
-                <div className="relative overflow-hidden p-2.5 space-y-1.5 text-[11px] text-slate-600 dark:text-slate-300 tabular-nums">
+                <div className="relative overflow-hidden p-3 space-y-1.5 text-[11px] text-slate-600 dark:text-slate-300 tabular-nums">
                   {!failedThumb[`body_${game.id}`] && bodyArt && (
                     <img
                       src={bodyArt}
@@ -631,14 +636,14 @@ export function ProfileScreen({
                       onError={() =>
                         setFailedThumb((prev) => ({ ...prev, [`body_${game.id}`]: true }))
                       }
-                      className="pointer-events-none select-none art-reveal-corner absolute inset-0 w-full h-full object-cover object-right opacity-[0.22] dark:opacity-[0.38]"
+                      className="pointer-events-none select-none art-reveal-corner absolute inset-0 w-full h-full object-cover object-right opacity-[0.11] dark:opacity-[0.20]"
                     />
                   )}
                   <div
                     aria-hidden="true"
-                    className="pointer-events-none absolute inset-0 bg-gradient-to-br from-white/94 via-white/82 to-white/45 dark:from-[#070d1c]/94 dark:via-[#0b1325]/78 dark:to-transparent"
+                    className="pointer-events-none absolute inset-0 bg-gradient-to-br from-white/95 via-white/86 to-white/55 dark:from-[#081020]/95 dark:via-[#0d1629]/84 dark:to-transparent"
                   />
-                  <div className="relative z-10 h-1 w-full rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
+                  <div className="relative z-10 h-1.5 w-full rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
                     <div
                       className={`h-full rounded-full ${theme.barFill}`}
                       style={{ width: `${gameWinRate}%` }}
@@ -666,7 +671,7 @@ export function ProfileScreen({
       {/* Two-Column PC Split: Trophy Showcase (5 cols) + Match History (7 cols) */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
         {/* Compact Trophy Showcase */}
-        <section className="relative overflow-hidden lg:col-span-5 p-4 rounded-2xl bg-white dark:bg-[#0b1325] border border-slate-200 dark:border-amber-400/20 game-card space-y-3">
+        <section className="relative overflow-hidden lg:col-span-5 p-4 rounded-2xl bg-white dark:bg-[#0d1629] border border-slate-200 dark:border-amber-400/20 game-card space-y-3">
           {!failedThumb['profile_badges'] && (
             <img
               src={TROPHY_MIXED_BANNER}
@@ -677,12 +682,12 @@ export function ProfileScreen({
               onError={() =>
                 setFailedThumb((prev) => ({ ...prev, profile_badges: true }))
               }
-              className="pointer-events-none select-none art-reveal-corner absolute inset-0 w-full h-full object-cover object-right opacity-[0.26] dark:opacity-[0.46]"
+              className="pointer-events-none select-none art-reveal-corner absolute inset-0 w-full h-full object-cover object-right opacity-[0.14] dark:opacity-[0.24]"
             />
           )}
           <div
             aria-hidden="true"
-            className="pointer-events-none absolute inset-0 bg-gradient-to-br from-white/94 via-white/80 to-white/40 dark:from-[#070d1c]/94 dark:via-[#0b1325]/76 dark:to-transparent"
+            className="pointer-events-none absolute inset-0 bg-gradient-to-br from-white/95 via-white/86 to-white/55 dark:from-[#081020]/95 dark:via-[#0d1629]/84 dark:to-transparent"
           />
 
           <div className="relative z-10 flex items-center justify-between gap-2">
@@ -690,7 +695,7 @@ export function ProfileScreen({
               <CraftTrophyEmblem size={28} className="shrink-0" />
               <div>
                 <h2 className="text-sm font-bold">Badge Showcase</h2>
-                <p className="text-[11px] text-slate-500 dark:text-slate-300 tabular-nums">
+                <p className="text-[11px] text-slate-500 dark:text-slate-400 tabular-nums">
                   {unlockedItems.length} / {ACHIEVEMENT_CATALOG.length} unlocked
                 </p>
               </div>
@@ -708,7 +713,7 @@ export function ProfileScreen({
           </div>
 
           {unlockedItems.length === 0 ? (
-            <div className="relative z-10 p-3 rounded-xl bg-slate-50/90 dark:bg-slate-900/75 backdrop-blur-xs border border-slate-200/80 dark:border-slate-800 flex items-center gap-3">
+            <div className="relative z-10 p-3 rounded-xl bg-slate-50/90 dark:bg-[#081020]/80 backdrop-blur-xs border border-slate-200/80 dark:border-slate-800 flex items-center gap-3">
               <AchievementBadgeIcon
                 achievementId="general_first_victory"
                 gameId={null}
@@ -729,7 +734,7 @@ export function ProfileScreen({
                 return (
                   <div
                     key={def.id}
-                    className="p-2.5 rounded-xl bg-slate-50/90 dark:bg-slate-900/75 backdrop-blur-xs border border-amber-400/45 dark:border-amber-500/30 flex flex-col items-center text-center gap-1.5"
+                    className="p-2.5 rounded-xl bg-slate-50/90 dark:bg-[#081020]/80 backdrop-blur-xs border border-amber-400/45 dark:border-amber-500/30 flex flex-col items-center text-center gap-1.5"
                   >
                     <AchievementBadgeIcon
                       achievementId={def.id}
@@ -756,7 +761,7 @@ export function ProfileScreen({
         </section>
 
         {/* Compact Paginated Match History */}
-        <section className="relative overflow-hidden lg:col-span-7 p-4 rounded-2xl bg-white dark:bg-[#0b1325] border border-slate-200 dark:border-cyan-400/20 game-card space-y-3">
+        <section className="relative overflow-hidden lg:col-span-7 p-4 rounded-2xl bg-white dark:bg-[#0d1629] border border-slate-200 dark:border-cyan-400/20 game-card space-y-3">
           {!failedThumb['profile_history'] && (
             <img
               src={PROFILE_CAREER_BANNER}
@@ -767,46 +772,69 @@ export function ProfileScreen({
               onError={() =>
                 setFailedThumb((prev) => ({ ...prev, profile_history: true }))
               }
-              className="pointer-events-none select-none art-reveal-corner absolute inset-0 w-full h-full object-cover object-right opacity-[0.26] dark:opacity-[0.46]"
+              className="pointer-events-none select-none art-reveal-corner absolute inset-0 w-full h-full object-cover object-right opacity-[0.14] dark:opacity-[0.24]"
             />
           )}
           <div
             aria-hidden="true"
-            className="pointer-events-none absolute inset-0 bg-gradient-to-br from-white/94 via-white/80 to-white/40 dark:from-[#070d1c]/94 dark:via-[#0b1325]/76 dark:to-transparent"
+            className="pointer-events-none absolute inset-0 bg-gradient-to-br from-white/95 via-white/86 to-white/55 dark:from-[#081020]/95 dark:via-[#0d1629]/84 dark:to-transparent"
           />
 
-          <div className="relative z-10 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-            <div className="flex items-center gap-2">
-              <h2 className="text-sm font-bold">Recent Matches</h2>
-              {historyData && historyData.totalCount > 0 && (
-                <span className="text-[11px] text-slate-500 dark:text-slate-400 tabular-nums">
-                  ({historyData.totalCount})
-                </span>
-              )}
+          <div className="relative z-10 flex flex-col gap-2">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <h2 className="text-sm font-bold">Recent Matches</h2>
+                {historyData && historyData.totalCount > 0 && (
+                  <span className="text-[11px] text-slate-500 dark:text-slate-400 tabular-nums">
+                    ({historyData.totalCount})
+                  </span>
+                )}
+              </div>
             </div>
-            <SegmentedControl
-              ariaLabel="Match history game filter"
-              value={historyFilter}
-              onChange={(val) => {
-                soundService.playClick();
-                setHistoryFilter(val);
-                setHistoryPage(1);
-              }}
-              options={[
-                { value: 'all', label: 'All' },
-                ...GAME_CATALOG.map((g) => ({ value: g.id, label: g.name })),
-              ]}
-            />
+            <div className="overflow-x-auto no-scrollbar pb-0.5">
+              <SegmentedControl
+                ariaLabel="Match history game filter"
+                value={historyFilter}
+                onChange={(val) => {
+                  soundService.playClick();
+                  setHistoryFilter(val);
+                  setHistoryPage(1);
+                }}
+                options={[
+                  { value: 'all', label: 'All' },
+                  ...GAME_CATALOG.map((g) => ({ value: g.id, label: g.name })),
+                ]}
+              />
+            </div>
           </div>
 
-          <div className="relative z-10">
+          <div className="relative z-10 min-h-[300px]">
           {loadingHistory ? (
-            <LoadingState message="Loading match history..." />
+            <div className="space-y-2" aria-busy="true" aria-label="Loading match history">
+              {[0, 1, 2, 3].map((idx) => (
+                <div
+                  key={idx}
+                  className="px-3 py-2.5 rounded-xl bg-slate-50/85 dark:bg-[#081020]/75 border border-slate-200/80 dark:border-slate-800 flex items-center justify-between gap-2.5 animate-pulse"
+                >
+                  <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                    <span className="w-7 h-7 rounded-lg bg-slate-200 dark:bg-slate-800 shrink-0" />
+                    <div className="space-y-1.5 flex-1">
+                      <div className="h-3 w-36 rounded bg-slate-200 dark:bg-slate-800" />
+                      <div className="h-2.5 w-28 rounded bg-slate-200/80 dark:bg-slate-800/80" />
+                    </div>
+                  </div>
+                  <div className="space-y-1.5 shrink-0 flex flex-col items-end">
+                    <div className="h-2.5 w-10 rounded bg-slate-200 dark:bg-slate-800" />
+                    <div className="h-2 w-14 rounded bg-slate-200/80 dark:bg-slate-800/80" />
+                  </div>
+                </div>
+              ))}
+            </div>
           ) : !historyData || historyData.items.length === 0 ? (
             <EmptyState
               icon={<History size={20} />}
               title="No Completed Matches Yet"
-              description="Finished Ludo, Chess, Carrom, Connect 4, Checkers, and Tic-Tac-Toe matches appear here."
+              description="Finished Ludo, Chess, Carrom, Connect 4, Checkers, Tic-Tac-Toe, and Memory matches appear here."
             />
           ) : (
             <div className="space-y-2">
@@ -822,7 +850,7 @@ export function ProfileScreen({
                 return (
                   <div
                     key={match.id}
-                    className="px-3 py-2.5 rounded-xl bg-slate-50/70 dark:bg-slate-900/50 border border-slate-200/80 dark:border-slate-800 flex items-center justify-between gap-2.5 text-xs"
+                    className="px-3 py-2.5 rounded-xl bg-slate-50/85 dark:bg-[#081020]/75 border border-slate-200/80 dark:border-slate-800 hover:border-slate-300 dark:hover:border-cyan-400/25 transition-colors flex items-center justify-between gap-2.5 text-xs"
                   >
                     <div className="flex items-center gap-2.5 min-w-0">
                       <span

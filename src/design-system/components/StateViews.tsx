@@ -37,14 +37,14 @@ interface EmptyStateProps {
 
 export function EmptyState({ icon, title, description, action }: EmptyStateProps) {
   return (
-    <div className="flex flex-col items-center justify-center py-12 px-6 text-center rounded-2xl border border-slate-200/80 dark:border-slate-800/80 bg-white/60 dark:bg-[#11192a]/60">
-      <div className="w-12 h-12 rounded-2xl bg-slate-100 dark:bg-slate-800/90 text-slate-500 dark:text-slate-400 flex items-center justify-center">
+    <div className="game-card flex flex-col items-center justify-center py-12 px-6 text-center rounded-2xl border border-slate-200/90 dark:border-cyan-400/15 bg-white/85 dark:bg-[#0d1629]/85">
+      <div className="w-12 h-12 rounded-2xl bg-slate-100 dark:bg-slate-800/90 border border-slate-200/80 dark:border-cyan-400/20 text-slate-500 dark:text-cyan-300 flex items-center justify-center shadow-xs">
         {icon}
       </div>
-      <h3 className="mt-4 text-base font-semibold text-slate-900 dark:text-slate-100">
+      <h3 className="mt-4 text-base font-bold text-slate-900 dark:text-slate-100">
         {title}
       </h3>
-      <p className="mt-1.5 max-w-md text-sm text-slate-600 dark:text-slate-400">
+      <p className="mt-1.5 max-w-md text-sm text-slate-600 dark:text-slate-400 leading-relaxed">
         {description}
       </p>
       {action && <div className="mt-5">{action}</div>}
@@ -66,9 +66,9 @@ export function ErrorState({
   return (
     <div
       role="alert"
-      className="flex flex-col items-center justify-center py-12 px-6 text-center rounded-2xl border border-red-200 dark:border-red-900/50 bg-red-50/70 dark:bg-red-950/20"
+      className="flex flex-col items-center justify-center py-12 px-6 text-center rounded-2xl border border-rose-200 dark:border-rose-500/30 bg-rose-50/80 dark:bg-rose-950/25 shadow-sm"
     >
-      <div className="w-12 h-12 rounded-2xl bg-red-100 dark:bg-red-900/40 text-red-600 dark:text-red-400 flex items-center justify-center">
+      <div className="w-12 h-12 rounded-2xl bg-rose-100 dark:bg-rose-900/40 border border-rose-200 dark:border-rose-500/30 text-rose-600 dark:text-rose-400 flex items-center justify-center">
         <AlertTriangle size={22} />
       </div>
       <h3 className="mt-4 text-base font-semibold text-slate-900 dark:text-slate-100">

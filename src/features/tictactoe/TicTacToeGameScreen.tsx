@@ -242,20 +242,20 @@ export function TicTacToeGameScreen({
       : null;
 
   return (
-    <div className="fixed inset-0 z-50 h-[100dvh] w-full flex flex-col bg-[#f5f7fb] dark:bg-[#050814] text-slate-900 dark:text-slate-100 overflow-hidden pt-safe pb-safe">
+    <div className="fixed inset-0 z-50 h-[100dvh] w-full flex flex-col bg-[#f4f6fb] dark:bg-[#050814] bg-[radial-gradient(circle_at_50%_45%,rgba(37,99,235,0.05),transparent_65%)] dark:bg-[radial-gradient(circle_at_50%_45%,rgba(34,211,238,0.07),transparent_65%)] text-slate-900 dark:text-slate-100 overflow-hidden pt-safe pb-safe">
       {/* Compact Header */}
-      <header className="h-12 shrink-0 px-3 sm:px-6 border-b border-slate-200/80 dark:border-cyan-400/15 bg-white/95 dark:bg-[#080d1c]/95 backdrop-blur-md flex items-center justify-between gap-2">
+      <header className="h-12 shrink-0 px-3 sm:px-6 border-b border-slate-200/80 dark:border-cyan-400/20 bg-white/95 dark:bg-[#080d1c]/95 backdrop-blur-md shadow-xs flex items-center justify-between gap-2">
         <button
           type="button"
           onClick={onExit}
-          className="min-h-[40px] px-2.5 -ml-1 inline-flex items-center gap-1.5 rounded-xl text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer whitespace-nowrap shrink-0"
+          className="min-h-[38px] px-2.5 -ml-1 inline-flex items-center gap-1.5 rounded-xl text-xs font-semibold text-slate-700 dark:text-slate-200 bg-slate-50/80 dark:bg-[#0d1629]/80 border border-slate-200/80 dark:border-cyan-400/15 hover:bg-slate-100 dark:hover:bg-[#13203b] transition-colors cursor-pointer whitespace-nowrap shrink-0"
         >
           <ArrowLeft size={16} />
           <span>Exit</span>
         </button>
 
         <div className="text-center min-w-0">
-          <p className="text-sm font-bold truncate">
+          <p className="text-sm font-bold tracking-tight truncate">
             Tic-Tac-Toe ·{' '}
             {config.mode === 'offline_ai'
               ? `vs AI (${config.aiDifficulty})`
@@ -268,7 +268,7 @@ export function TicTacToeGameScreen({
           </p>
         </div>
 
-        <div className="flex items-center gap-1 shrink-0">
+        <div className="flex items-center gap-1.5 shrink-0">
           <button
             type="button"
             onClick={handleUndo}
@@ -279,7 +279,7 @@ export function TicTacToeGameScreen({
               gameState.moveHistory.length === 0
             }
             aria-label="Undo last move"
-            className="min-h-[40px] min-w-[40px] inline-flex items-center justify-center rounded-xl text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-35 cursor-pointer"
+            className="min-h-[38px] min-w-[38px] inline-flex items-center justify-center rounded-xl text-slate-700 dark:text-slate-200 bg-slate-50/80 dark:bg-[#0d1629]/80 border border-slate-200/80 dark:border-cyan-400/15 hover:bg-slate-100 dark:hover:bg-[#13203b] transition-colors disabled:opacity-35 cursor-pointer"
           >
             <Undo2 size={16} />
           </button>
@@ -291,7 +291,7 @@ export function TicTacToeGameScreen({
             }}
             disabled={gameState.phase === 'finished'}
             aria-label="Pause Tic-Tac-Toe match"
-            className="min-h-[40px] min-w-[40px] inline-flex items-center justify-center rounded-xl text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-35 cursor-pointer"
+            className="min-h-[38px] min-w-[38px] inline-flex items-center justify-center rounded-xl text-slate-700 dark:text-slate-200 bg-slate-50/80 dark:bg-[#0d1629]/80 border border-slate-200/80 dark:border-cyan-400/15 hover:bg-slate-100 dark:hover:bg-[#13203b] transition-colors disabled:opacity-35 cursor-pointer"
           >
             <Pause size={16} />
           </button>
@@ -299,7 +299,7 @@ export function TicTacToeGameScreen({
             type="button"
             onClick={handleRematch}
             aria-label="Restart Tic-Tac-Toe match"
-            className="min-h-[40px] min-w-[40px] inline-flex items-center justify-center rounded-xl text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+            className="min-h-[38px] min-w-[38px] inline-flex items-center justify-center rounded-xl text-slate-700 dark:text-slate-200 bg-slate-50/80 dark:bg-[#0d1629]/80 border border-slate-200/80 dark:border-cyan-400/15 hover:bg-slate-100 dark:hover:bg-[#13203b] transition-colors cursor-pointer"
           >
             <RotateCcw size={16} />
           </button>
@@ -307,7 +307,7 @@ export function TicTacToeGameScreen({
       </header>
 
       {/* Player Nameplates */}
-      <div className="shrink-0 py-2 bg-white/70 dark:bg-[#080d1c]/75 border-b border-slate-200/70 dark:border-cyan-400/15">
+      <div className="shrink-0 py-2 bg-white/75 dark:bg-[#080d1c]/80 border-b border-slate-200/70 dark:border-cyan-400/15">
         <MatchPlayersBar
           players={gameState.players.map((p) => {
             const isActive =
@@ -335,7 +335,7 @@ export function TicTacToeGameScreen({
 
       {/* Centered 3x3 Board */}
       <div className="flex-1 min-h-0 flex items-center justify-center px-4 py-2">
-        <div className="w-[min(88vw,56dvh)] sm:w-[min(78vw,58dvh)] max-w-[420px]">
+        <div className="w-[min(88vw,56dvh)] sm:w-[min(78vw,58dvh)] max-w-[420px] drop-shadow-[0_14px_28px_rgba(15,23,42,0.14)] dark:drop-shadow-[0_18px_36px_rgba(0,0,0,0.55)]">
           <TicTacToeBoard
             board={gameState.board}
             currentTurn={gameState.currentTurn}
@@ -349,7 +349,7 @@ export function TicTacToeGameScreen({
 
       {/* Bottom Status Bar */}
       <div className="shrink-0 max-w-xl w-full mx-auto px-3 pt-1 pb-2.5">
-        <div className="rounded-2xl bg-white/95 dark:bg-[#0a1020]/95 backdrop-blur-md border border-slate-200/85 dark:border-cyan-400/20 dark:shadow-[0_12px_30px_-14px_rgba(34,211,238,0.22)] px-4 py-2.5 flex items-center justify-between gap-3 shadow-xs">
+        <div className="rounded-2xl bg-white/95 dark:bg-[#0d1629]/95 backdrop-blur-md border border-slate-200/85 dark:border-cyan-400/20 dark:shadow-[0_12px_30px_-14px_rgba(34,211,238,0.22)] px-4 py-2.5 flex items-center justify-between gap-3 shadow-xs">
           <p className="text-xs font-medium text-slate-700 dark:text-slate-300 truncate">
             {gameState.lastActionSummary}
           </p>
