@@ -885,7 +885,7 @@ export function FriendsHubScreen({
                   My Friend List ({friends.length})
                 </h2>
                 <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
-                  Tap Invite to launch {gameMeta.name} together
+                  {friends.filter((f) => f.isOnline).length} active · Tap Invite to launch {gameMeta.name} together
                 </p>
               </div>
             </div>
@@ -1128,7 +1128,9 @@ export function FriendsHubScreen({
             </div>
           ) : (
             <div className="space-y-2 max-h-[360px] overflow-y-auto pr-0.5">
-              {friends.map((friend) => (
+              {[...friends]
+                .sort((a, b) => Number(Boolean(b.isOnline)) - Number(Boolean(a.isOnline)))
+                .map((friend) => (
                 <div
                   key={friend.userId}
                   className="p-2.5 rounded-xl bg-slate-50/90 dark:bg-[#081020]/80 border border-slate-200/80 dark:border-slate-800 hover:border-slate-300 dark:hover:border-cyan-400/30 transition-colors flex items-center justify-between gap-2"

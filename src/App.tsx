@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { AnimatePresence, MotionConfig, motion } from 'motion/react';
+import { AnimatePresence, MotionConfig } from 'motion/react';
 import { Button } from './design-system/components/Button';
 import { ErrorState, LoadingState } from './design-system/components/StateViews';
 import { ToastViewport } from './design-system/components/ToastViewport';
@@ -436,6 +436,17 @@ export default function App() {
       });
     });
 
+    return () => {
+      unsubReceived();
+      unsubCancelled();
+      unsubNotification();
+      unsubSession();
+      unsubConn();
+    };
+  }, []);
+
+  useEffect(() => {
+    if (pendingInvites.length === 0) return;
     const expiryTimer = window.setInterval(() => {
       const now = Date.now();
       setPendingInvites((prev) => {
@@ -443,16 +454,8 @@ export default function App() {
         return filtered.length === prev.length ? prev : filtered;
       });
     }, 2000);
-
-    return () => {
-      unsubReceived();
-      unsubCancelled();
-      unsubNotification();
-      unsubSession();
-      unsubConn();
-      window.clearInterval(expiryTimer);
-    };
-  }, []);
+    return () => window.clearInterval(expiryTimer);
+  }, [pendingInvites.length]);
 
   const handleNotificationClick = useCallback((notification: AppNotification) => {
     soundService.playClick();
@@ -1302,15 +1305,8 @@ export default function App() {
           </div>
         )}
 
-        <AnimatePresence mode="wait" initial={false}>
-          <motion.div
-            key={activeNav}
-            initial={{ opacity: 0, y: 6 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -4 }}
-            transition={{ duration: 0.16, ease: [0.16, 1, 0.3, 1] }}
-          >
-            {activeNav === 'home' && (
+        <div>
+          {activeNav === 'home' && (
               <HomeDashboard
                 profile={profile}
                 wallet={wallet}
@@ -1345,8 +1341,9 @@ export default function App() {
                   const res = await backendAdapter.claimDailyReward();
                   if (res.ok && res.data) {
                     setWallet(res.data);
-                    toastService.success('+15 daily coins added to Vault!');
-                    return { ok: true, message: '+15 daily coins added to Vault!' };
+                    const rewardMsg = `+${COIN_ECONOMY.DAILY_FREE_REWARD} daily coins added to Vault!`;
+                    toastService.success(rewardMsg);
+                    return { ok: true, message: rewardMsg };
                   }
                   const errMsg = res.error?.message ?? 'Already claimed today.';
                   toastService.info(errMsg);
@@ -1414,8 +1411,7 @@ export default function App() {
                 onOpenAuth={() => setAuthModalOpen(true)}
               />
             )}
-          </motion.div>
-        </AnimatePresence>
+        </div>
       </AppShell>
 
       <GameModeModal

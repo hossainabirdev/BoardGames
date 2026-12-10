@@ -198,16 +198,7 @@ function raycastPreview(
   };
 }
 
-function drawBoard(
-  ctx: CanvasRenderingContext2D,
-  coins: readonly CarromFrameCoin[],
-  strikerPos: { x: number; y: number },
-  activeSide: CarromPlayer['baselineSide'],
-  interactive: boolean,
-  showAimGuide: boolean,
-  aim: AimDragState | null,
-  strikerTrail: readonly { x: number; y: number }[],
-) {
+function drawStaticBoardLayer(ctx: CanvasRenderingContext2D) {
   ctx.clearRect(0, 0, BOARD_SIZE, BOARD_SIZE);
 
   // 1. Rich Rosewood Cabinet Outer Frame
@@ -319,6 +310,82 @@ function drawBoard(
   ctx.lineWidth = 2.2;
   ctx.stroke();
 
+  // Diagonal foul arrows pointing toward corner pockets
+  ctx.strokeStyle = 'rgba(58, 31, 18, 0.55)';
+  ctx.lineWidth = 2;
+  for (const p of POCKETS) {
+    const dirX = p.x < cx ? -1 : 1;
+    const dirY = p.y < cy ? -1 : 1;
+    const ax1 = cx + dirX * 145;
+    const ay1 = cy + dirY * 145;
+    const ax2 = p.x - dirX * 52;
+    const ay2 = p.y - dirY * 52;
+    ctx.beginPath();
+    ctx.moveTo(ax1, ay1);
+    ctx.lineTo(ax2, ay2);
+    ctx.stroke();
+
+    ctx.beginPath();
+    ctx.arc(ax2, ay2, 4.5, 0, Math.PI * 2);
+    ctx.fillStyle = '#fff7e6';
+    ctx.fill();
+    ctx.strokeStyle = '#3a1f12';
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+  }
+
+  // 5. Four Corner Pockets with Woven Mesh Texture
+  for (const p of POCKETS) {
+    ctx.fillStyle = '#291208';
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, POCKET_RADIUS + 5, 0, Math.PI * 2);
+    ctx.fill();
+
+    const pGrad = ctx.createRadialGradient(p.x - 4, p.y - 4, 3, p.x, p.y, POCKET_RADIUS);
+    pGrad.addColorStop(0, '#040302');
+    pGrad.addColorStop(0.85, '#120a06');
+    pGrad.addColorStop(1, '#3a1e12');
+    ctx.fillStyle = pGrad;
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, POCKET_RADIUS, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, POCKET_RADIUS - 2, 0, Math.PI * 2);
+    ctx.clip();
+    ctx.strokeStyle = 'rgba(180, 145, 110, 0.24)';
+    ctx.lineWidth = 1;
+    for (let d = -POCKET_RADIUS; d <= POCKET_RADIUS; d += 7) {
+      ctx.beginPath();
+      ctx.moveTo(p.x + d, p.y - POCKET_RADIUS);
+      ctx.lineTo(p.x + d, p.y + POCKET_RADIUS);
+      ctx.moveTo(p.x - POCKET_RADIUS, p.y + d);
+      ctx.lineTo(p.x + POCKET_RADIUS, p.y + d);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+}
+
+function drawBoard(
+  ctx: CanvasRenderingContext2D,
+  staticBoard: HTMLCanvasElement | null,
+  coins: readonly CarromFrameCoin[],
+  strikerPos: { x: number; y: number },
+  activeSide: CarromPlayer['baselineSide'],
+  interactive: boolean,
+  showAimGuide: boolean,
+  aim: AimDragState | null,
+  strikerTrail: readonly { x: number; y: number }[],
+) {
+  ctx.clearRect(0, 0, BOARD_SIZE, BOARD_SIZE);
+  if (staticBoard) {
+    ctx.drawImage(staticBoard, 0, 0, BOARD_SIZE, BOARD_SIZE);
+  } else {
+    drawStaticBoardLayer(ctx);
+  }
+
   // 4. Four Cream-Gold & Obsidian Baselines
   const drawBaseline = (
     x1: number,
@@ -377,63 +444,6 @@ function drawBoard(
   drawBaseline(BASELINE_MIN, BASELINE_OFFSET, BASELINE_MAX, BASELINE_OFFSET, true, activeSide === 'top');
   drawBaseline(BASELINE_OFFSET, BASELINE_MIN, BASELINE_OFFSET, BASELINE_MAX, false, activeSide === 'left');
   drawBaseline(BOARD_SIZE - BASELINE_OFFSET, BASELINE_MIN, BOARD_SIZE - BASELINE_OFFSET, BASELINE_MAX, false, activeSide === 'right');
-
-  // Diagonal foul arrows pointing toward corner pockets
-  ctx.strokeStyle = 'rgba(58, 31, 18, 0.55)';
-  ctx.lineWidth = 2;
-  for (const p of POCKETS) {
-    const dirX = p.x < cx ? -1 : 1;
-    const dirY = p.y < cy ? -1 : 1;
-    const ax1 = cx + dirX * 145;
-    const ay1 = cy + dirY * 145;
-    const ax2 = p.x - dirX * 52;
-    const ay2 = p.y - dirY * 52;
-    ctx.beginPath();
-    ctx.moveTo(ax1, ay1);
-    ctx.lineTo(ax2, ay2);
-    ctx.stroke();
-
-    ctx.beginPath();
-    ctx.arc(ax2, ay2, 4.5, 0, Math.PI * 2);
-    ctx.fillStyle = '#fff7e6';
-    ctx.fill();
-    ctx.strokeStyle = '#3a1f12';
-    ctx.lineWidth = 1.5;
-    ctx.stroke();
-  }
-
-  // 5. Four Corner Pockets with Woven Mesh Texture
-  for (const p of POCKETS) {
-    ctx.fillStyle = '#291208';
-    ctx.beginPath();
-    ctx.arc(p.x, p.y, POCKET_RADIUS + 5, 0, Math.PI * 2);
-    ctx.fill();
-
-    const pGrad = ctx.createRadialGradient(p.x - 4, p.y - 4, 3, p.x, p.y, POCKET_RADIUS);
-    pGrad.addColorStop(0, '#040302');
-    pGrad.addColorStop(0.85, '#120a06');
-    pGrad.addColorStop(1, '#3a1e12');
-    ctx.fillStyle = pGrad;
-    ctx.beginPath();
-    ctx.arc(p.x, p.y, POCKET_RADIUS, 0, Math.PI * 2);
-    ctx.fill();
-
-    ctx.save();
-    ctx.beginPath();
-    ctx.arc(p.x, p.y, POCKET_RADIUS - 2, 0, Math.PI * 2);
-    ctx.clip();
-    ctx.strokeStyle = 'rgba(180, 145, 110, 0.24)';
-    ctx.lineWidth = 1;
-    for (let d = -POCKET_RADIUS; d <= POCKET_RADIUS; d += 7) {
-      ctx.beginPath();
-      ctx.moveTo(p.x + d, p.y - POCKET_RADIUS);
-      ctx.lineTo(p.x + d, p.y + POCKET_RADIUS);
-      ctx.moveTo(p.x - POCKET_RADIUS, p.y + d);
-      ctx.lineTo(p.x + POCKET_RADIUS, p.y + d);
-      ctx.stroke();
-    }
-    ctx.restore();
-  }
 
   // 6. Lathe-Turned Glossy Coins
   for (const c of coins) {
@@ -777,8 +787,19 @@ export function CarromBoardCanvas({
   onShoot,
 }: CarromBoardCanvasProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const staticBoardRef = useRef<{ dpr: number; canvas: HTMLCanvasElement } | null>(null);
   const strikerTrailRef = useRef<{ x: number; y: number }[]>([]);
+  const aimRafRef = useRef<number | null>(null);
+  const pendingAimRef = useRef<AimDragState | null>(null);
   const [aimState, setAimState] = useState<AimDragState | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (aimRafRef.current !== null) {
+        window.cancelAnimationFrame(aimRafRef.current);
+      }
+    };
+  }, []);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -789,6 +810,19 @@ export function CarromBoardCanvas({
       canvas.width = targetPx;
       canvas.height = targetPx;
     }
+
+    if (!staticBoardRef.current || staticBoardRef.current.dpr !== dpr) {
+      const offscreen = document.createElement('canvas');
+      offscreen.width = targetPx;
+      offscreen.height = targetPx;
+      const offCtx = offscreen.getContext('2d');
+      if (offCtx) {
+        offCtx.scale(dpr, dpr);
+        drawStaticBoardLayer(offCtx);
+        staticBoardRef.current = { dpr, canvas: offscreen };
+      }
+    }
+
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
 
@@ -810,6 +844,7 @@ export function CarromBoardCanvas({
     ctx.scale(dpr, dpr);
     drawBoard(
       ctx,
+      staticBoardRef.current?.canvas ?? null,
       coins,
       strikerPos,
       activeSide,
@@ -903,34 +938,48 @@ export function CarromBoardCanvas({
       Math.min(MAX_SHOT_POWER, MIN_SHOT_POWER + norm * (MAX_SHOT_POWER - MIN_SHOT_POWER)),
     );
 
-    setAimState({
+    pendingAimRef.current = {
       ...aimState,
       pullX,
       pullY,
       angleRad,
       power,
       isValidShot,
-    });
+    };
+    if (aimRafRef.current === null) {
+      aimRafRef.current = window.requestAnimationFrame(() => {
+        aimRafRef.current = null;
+        if (pendingAimRef.current) {
+          setAimState(pendingAimRef.current);
+        }
+      });
+    }
   };
 
   const handlePointerUpOrCancel = (e: ReactPointerEvent<HTMLCanvasElement>) => {
     if (!aimState || aimState.pointerId !== e.pointerId) return;
+    if (aimRafRef.current !== null) {
+      window.cancelAnimationFrame(aimRafRef.current);
+      aimRafRef.current = null;
+    }
+    const latestAim = pendingAimRef.current ?? aimState;
+    pendingAimRef.current = null;
     const canvas = canvasRef.current;
     if (canvas && canvas.hasPointerCapture(e.pointerId)) {
       canvas.releasePointerCapture(e.pointerId);
     }
 
     const pt = canvas ? clientToBoardCoords(canvas, e.clientX, e.clientY) : null;
-    const dragMoved = pt ? Math.hypot(pt.x - aimState.startX, pt.y - aimState.startY) : 0;
+    const dragMoved = pt ? Math.hypot(pt.x - latestAim.startX, pt.y - latestAim.startY) : 0;
 
-    if (aimState.wasBaselineCandidate && dragMoved < 16 && interactive) {
-      onTapBaseline(aimState.baselineNorm);
-    } else if (aimState.isValidShot && interactive) {
+    if (latestAim.wasBaselineCandidate && dragMoved < 16 && interactive) {
+      onTapBaseline(latestAim.baselineNorm);
+    } else if (latestAim.isValidShot && interactive) {
       onShoot({
         strikerX: strikerPos.x,
         strikerY: strikerPos.y,
-        angleRad: aimState.angleRad,
-        power: aimState.power,
+        angleRad: latestAim.angleRad,
+        power: latestAim.power,
       });
     }
     setAimState(null);

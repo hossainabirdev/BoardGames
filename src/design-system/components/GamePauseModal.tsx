@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   BookOpen,
   LogOut,
@@ -82,6 +82,12 @@ export function GamePauseModal({
 }: GamePauseModalProps) {
   const [soundOn, setSoundOn] = useState<boolean>(() => soundService.isSoundEnabled());
   const [showRules, setShowRules] = useState(false);
+
+  useEffect(() => {
+    if (isOpen) {
+      setSoundOn(soundService.isSoundEnabled());
+    }
+  }, [isOpen]);
 
   if (!isOpen) return null;
 

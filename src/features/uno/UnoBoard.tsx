@@ -51,14 +51,14 @@ function OpponentSeatBadge({
           : vertical
             ? 'flex-col min-w-[88px] max-w-[108px] px-2.5 py-1.5 gap-1 rounded-2xl'
             : 'flex-col sm:flex-row sm:gap-2.5 px-2.5 py-1.5 gap-1 rounded-2xl'
-      } items-center border backdrop-blur-md transition-all ${
+      } items-center border transition-colors ${
         isCurrentTurn
-          ? 'bg-amber-50/95 dark:bg-amber-500/20 border-amber-400 ring-2 ring-amber-400/60 shadow-md shadow-amber-500/15'
-          : 'bg-white/94 dark:bg-[#13233b]/88 border-slate-200/90 dark:border-white/15 shadow-sm'
+          ? 'bg-amber-50 dark:bg-amber-950/90 border-amber-400 ring-2 ring-amber-400/60 shadow-md shadow-amber-500/15'
+          : 'bg-white/96 dark:bg-[#13233b]/95 border-slate-200/90 dark:border-white/15 shadow-sm'
       }`}
     >
       <div className="flex items-center justify-center gap-1 min-w-0 max-w-full">
-        <span className={`w-2 h-2 rounded-full shrink-0 ${seatDot} ${isCurrentTurn ? 'animate-ping' : ''}`} />
+        <span className={`w-2 h-2 rounded-full shrink-0 ${seatDot}`} />
         <span
           className={`text-[11px] font-extrabold text-slate-900 dark:text-white truncate ${
             compact ? 'max-w-[54px]' : 'max-w-[78px] sm:max-w-[110px]'

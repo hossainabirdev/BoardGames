@@ -1,5 +1,4 @@
 import { useEffect, useState } from 'react';
-import { motion } from 'motion/react';
 import {
   Clock,
   Flame,
@@ -262,13 +261,10 @@ export function HomeDashboard({
             const isTrailingRow = idx === GAME_CATALOG.length - 1 && GAME_CATALOG.length % 2 === 1;
 
             return (
-              <motion.article
+              <article
                 key={game.id}
-                whileHover={{ y: -3 }}
-                whileTap={{ scale: 0.985 }}
-                transition={{ duration: 0.14, ease: 'easeOut' }}
                 onClick={() => handleOpenGame(game.id)}
-                className={`game-card group flex overflow-hidden rounded-2xl bg-white dark:bg-[#0d1629] border border-b-[3px] border-slate-200/90 border-b-slate-300/80 dark:border-cyan-400/15 dark:border-b-slate-950 hover:shadow-xl transition-all cursor-pointer ${theme.hoverBorder} ${
+                className={`game-card group flex overflow-hidden rounded-2xl bg-white dark:bg-[#0d1629] border border-b-[3px] border-slate-200/90 border-b-slate-300/80 dark:border-cyan-400/15 dark:border-b-slate-950 hover:-translate-y-0.5 active:scale-[0.985] transition-transform duration-150 cursor-pointer ${theme.hoverBorder} ${
                   isTrailingRow ? 'col-span-2 lg:col-span-1 flex-row lg:flex-col items-stretch' : 'flex-col'
                 }`}
               >
@@ -293,7 +289,7 @@ export function HomeDashboard({
                       onError={() =>
                         setFailedCardImages((prev) => ({ ...prev, [game.id]: true }))
                       }
-                      className={`w-full h-full object-cover transition-all duration-300 group-hover:scale-[1.06] ${
+                      className={`w-full h-full object-cover transition-[transform,opacity] duration-200 group-hover:scale-[1.04] ${
                         imgLoaded ? 'opacity-100' : 'opacity-85'
                       }`}
                     />
@@ -304,7 +300,7 @@ export function HomeDashboard({
                   )}
                   <div className="absolute inset-0 bg-gradient-to-t from-slate-950/92 via-slate-950/28 to-transparent" />
 
-                  <span className="absolute top-2 right-2 px-1.5 py-0.5 rounded-md bg-slate-950/65 backdrop-blur-xs border border-white/15 text-[10px] font-mono font-bold tabular-nums text-amber-300">
+                  <span className="absolute top-2 right-2 px-1.5 py-0.5 rounded-md bg-slate-950/80 border border-white/15 text-[10px] font-mono font-bold tabular-nums text-amber-300">
                     {stats.wins}W
                   </span>
 
@@ -389,7 +385,7 @@ export function HomeDashboard({
                     )}
                   </div>
                 </div>
-              </motion.article>
+              </article>
             );
           })}
         </div>
@@ -452,7 +448,7 @@ export function HomeDashboard({
                   onNavigate('online');
                 }
               }}
-              className="min-h-[40px] px-3.5 rounded-xl bg-white/14 hover:bg-white/22 backdrop-blur-xs border border-white/25 text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer transition-colors whitespace-nowrap"
+              className="min-h-[40px] px-3.5 rounded-xl bg-white/16 hover:bg-white/24 border border-white/25 text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer transition-colors whitespace-nowrap"
             >
               <CraftTrophyEmblem size={16} />
               <span>Leaderboard</span>

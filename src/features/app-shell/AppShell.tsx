@@ -266,7 +266,7 @@ export function AppShell({
   return (
     <div className="min-h-screen flex text-slate-900 dark:text-slate-100">
       {/* Desktop Left Sidebar — Single Clear Home for Navigation + Docked Profile & Settings */}
-      <aside className="hidden lg:flex lg:w-64 lg:flex-col lg:fixed lg:inset-y-0 border-r border-slate-200/90 dark:border-cyan-400/15 bg-white/95 dark:bg-[#080d1c]/95 backdrop-blur-md">
+      <aside className="hidden lg:flex lg:w-64 lg:flex-col lg:fixed lg:inset-y-0 border-r border-slate-200/90 dark:border-cyan-400/15 bg-white dark:bg-[#080d1c]">
         <div className="h-16 flex items-center gap-3 px-5 border-b border-slate-200/80 dark:border-cyan-400/15">
           <button
             type="button"
@@ -368,7 +368,7 @@ export function AppShell({
       {/* Main Content Area */}
       <div className="flex-1 flex flex-col min-w-0 lg:pl-64">
         {/* Desktop Top Bar — Clean 3-Zone Header (Title | Status | Coin Vault + Sync) */}
-        <header className="hidden lg:flex h-16 items-center justify-between gap-6 px-8 border-b border-slate-200/80 dark:border-cyan-400/15 bg-white/85 dark:bg-[#080d1c]/90 backdrop-blur-md sticky top-0 z-30">
+        <header className="hidden lg:flex h-16 items-center justify-between gap-6 px-8 border-b border-slate-200/80 dark:border-cyan-400/15 bg-white/98 dark:bg-[#080d1c]/98 sticky top-0 z-30">
           <div className="min-w-0 flex items-center gap-3">
             <span className="shrink-0">{renderNavCraftIcon(activeNav, profile, 28)}</span>
             <div className="min-w-0">
@@ -450,7 +450,7 @@ export function AppShell({
         </header>
 
         {/* Mobile Sticky Top App Bar (56px — Single Profile + Single Settings + Coin Vault) */}
-        <header className="lg:hidden sticky top-0 z-30 h-[56px] pt-safe flex items-center justify-between gap-1.5 px-2.5 border-b border-slate-200/85 dark:border-cyan-400/15 bg-white/95 dark:bg-[#080d1c]/92 backdrop-blur-md">
+        <header className="lg:hidden sticky top-0 z-30 h-[56px] pt-safe flex items-center justify-between gap-1.5 px-2.5 border-b border-slate-200/85 dark:border-cyan-400/15 bg-white/98 dark:bg-[#080d1c]/98">
           <button
             type="button"
             onClick={() => onNavigate('home')}
@@ -576,7 +576,7 @@ export function AppShell({
       {/* Mobile Fixed Bottom Navigation Bar (64px) */}
       <nav
         aria-label="Mobile navigation"
-        className="lg:hidden fixed bottom-0 left-0 right-0 z-40 h-[64px] pb-safe bg-white/95 dark:bg-[#080d1c]/95 backdrop-blur-md border-t border-slate-200 dark:border-cyan-400/15 grid grid-cols-5 items-center shadow-[0_-4px_20px_-6px_rgba(15,23,42,0.08)] dark:shadow-[0_-4px_24px_-6px_rgba(2,6,23,0.85)]"
+        className="lg:hidden fixed bottom-0 left-0 right-0 z-40 h-[64px] pb-safe bg-white/98 dark:bg-[#080d1c]/98 border-t border-slate-200 dark:border-cyan-400/15 grid grid-cols-5 items-center shadow-[0_-4px_20px_-6px_rgba(15,23,42,0.08)] dark:shadow-[0_-4px_24px_-6px_rgba(2,6,23,0.85)]"
       >
         {MOBILE_BOTTOM_TABS.map((tabId) => {
           const item = PRIMARY_NAV_ITEMS.find((n) => n.id === tabId)!;

@@ -1240,7 +1240,10 @@ export function GameModeModal({
                               </p>
                             ) : (
                               <div className="space-y-1.5 max-h-28 overflow-y-auto pr-0.5">
-                                {quickFriends.slice(0, 4).map((friend) => (
+                                {[...quickFriends]
+                                  .sort((a, b) => Number(Boolean(b.isOnline)) - Number(Boolean(a.isOnline)))
+                                  .slice(0, 4)
+                                  .map((friend) => (
                                   <div
                                     key={friend.userId}
                                     className="px-2.5 py-1.5 rounded-lg bg-white dark:bg-slate-800/80 border border-slate-200/80 dark:border-slate-700/80 flex items-center justify-between gap-2"
@@ -1249,18 +1252,32 @@ export function GameModeModal({
                                       <div className="relative shrink-0">
                                         <Avatar avatarKey={friend.avatarKey} size="sm" />
                                         <span
+                                          title={friend.isOnline ? 'Active now' : 'Offline'}
                                           className={`absolute -bottom-0.5 -right-0.5 w-2 h-2 rounded-full border border-white dark:border-slate-800 ${
                                             friend.isOnline ? 'bg-emerald-500' : 'bg-slate-400'
                                           }`}
                                         />
                                       </div>
-                                      <span className="text-xs font-semibold text-slate-800 dark:text-slate-100 truncate">
-                                        {friend.displayName}
-                                      </span>
-                                      <CountryFlag countryCode={friend.countryCode} size="xs" />
-                                      <span className="text-[10px] font-mono text-slate-400 truncate hidden sm:inline">
-                                        @{friend.username}
-                                      </span>
+                                      <div className="min-w-0">
+                                        <div className="flex items-center gap-1.5 min-w-0">
+                                          <span className="text-xs font-semibold text-slate-800 dark:text-slate-100 truncate">
+                                            {friend.displayName}
+                                          </span>
+                                          <CountryFlag countryCode={friend.countryCode} size="xs" />
+                                        </div>
+                                        <p className="text-[10px] font-mono text-slate-400 truncate">
+                                          <span className="hidden sm:inline">@{friend.username} · </span>
+                                          <span
+                                            className={`font-sans font-semibold ${
+                                              friend.isOnline
+                                                ? 'text-emerald-600 dark:text-emerald-400'
+                                                : 'text-slate-400 dark:text-slate-500'
+                                            }`}
+                                          >
+                                            {friend.isOnline ? 'Active' : 'Offline'}
+                                          </span>
+                                        </p>
+                                      </div>
                                     </div>
                                     <button
                                       type="button"

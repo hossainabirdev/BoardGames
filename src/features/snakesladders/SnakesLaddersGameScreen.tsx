@@ -366,15 +366,24 @@ export function SnakesLaddersGameScreen({
                 soundService.playClick();
                 onToggleMusic();
               }}
+              aria-pressed={Boolean(musicEnabled)}
               aria-label={musicEnabled ? 'Turn background music off' : 'Turn background music on'}
               title={musicEnabled ? 'Music: On' : 'Music: Off'}
-              className={`min-h-[38px] min-w-[38px] px-2 inline-flex items-center gap-1 rounded-xl text-xs font-semibold ${
+              className={`min-h-[38px] min-w-[38px] px-2 inline-flex items-center justify-center gap-1 rounded-xl text-xs font-semibold ${
                 musicEnabled
                   ? 'text-emerald-600 dark:text-emerald-300 bg-emerald-50/80 dark:bg-emerald-500/15 border border-emerald-200 dark:border-emerald-400/30'
                   : 'text-slate-500 dark:text-slate-400 bg-slate-50/80 dark:bg-slate-800/80 border border-slate-200/80 dark:border-slate-700'
               } hover:bg-emerald-100 dark:hover:bg-emerald-500/25 transition-colors cursor-pointer`}
             >
-              <Music size={15} />
+              <span className="relative inline-flex items-center justify-center">
+                <Music size={15} />
+                {!musicEnabled && (
+                  <span
+                    aria-hidden="true"
+                    className="absolute w-4 h-[1.75px] bg-current rotate-45 rounded-full"
+                  />
+                )}
+              </span>
             </button>
           )}
           <button

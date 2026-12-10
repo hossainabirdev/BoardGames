@@ -845,7 +845,10 @@ export function OnlineGameArena({
                   lobbySearch.trim().replace(/^@+/, '').length >= 2
                     ? lobbySearchResults
                     : lobbyFriends;
-                const invitable = list.filter((p) => !seatedIds.has(p.userId)).slice(0, 6);
+                const invitable = [...list]
+                  .filter((p) => !seatedIds.has(p.userId))
+                  .sort((a, b) => Number(Boolean(b.isOnline)) - Number(Boolean(a.isOnline)))
+                  .slice(0, 6);
 
                 if (invitable.length === 0) {
                   return (
@@ -871,6 +874,7 @@ export function OnlineGameArena({
                             <div className="relative shrink-0">
                               <Avatar avatarKey={player.avatarKey} size="sm" />
                               <span
+                                title={player.isOnline ? 'Active now' : 'Offline'}
                                 className={`absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 rounded-full border-2 border-white dark:border-[#10192b] ${
                                   player.isOnline ? 'bg-emerald-500' : 'bg-slate-400'
                                 }`}
@@ -882,6 +886,15 @@ export function OnlineGameArena({
                               </p>
                               <p className="text-[10px] font-mono text-slate-500 dark:text-slate-400 truncate">
                                 @{player.username}
+                                <span
+                                  className={`ml-1.5 font-sans font-semibold ${
+                                    player.isOnline
+                                      ? 'text-emerald-600 dark:text-emerald-400'
+                                      : 'text-slate-400 dark:text-slate-500'
+                                  }`}
+                                >
+                                  • {player.isOnline ? 'Active' : 'Offline'}
+                                </span>
                               </p>
                             </div>
                           </div>
@@ -987,6 +1000,7 @@ export function OnlineGameArena({
                 soundService.playClick();
                 onToggleMusic();
               }}
+              aria-pressed={Boolean(musicEnabled)}
               aria-label={musicEnabled ? 'Turn background music off' : 'Turn background music on'}
               title={musicEnabled ? 'Music: On' : 'Music: Off'}
               className={`min-h-[34px] px-2 inline-flex items-center gap-1 rounded-xl text-xs font-semibold ${
@@ -995,7 +1009,15 @@ export function OnlineGameArena({
                   : 'text-slate-500 dark:text-slate-400 bg-slate-50/80 dark:bg-[#0d1629]/80 border border-slate-200/80 dark:border-cyan-400/15'
               } hover:bg-blue-100 dark:hover:bg-cyan-500/25 transition-colors cursor-pointer`}
             >
-              <Music size={14} />
+              <span className="relative inline-flex items-center justify-center">
+                <Music size={14} />
+                {!musicEnabled && (
+                  <span
+                    aria-hidden="true"
+                    className="absolute w-4 h-[1.75px] bg-current rotate-45 rounded-full"
+                  />
+                )}
+              </span>
               <span className="hidden sm:inline">{musicEnabled ? 'Music' : 'Muted'}</span>
             </button>
           )}

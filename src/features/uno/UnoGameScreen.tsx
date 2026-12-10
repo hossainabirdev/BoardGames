@@ -264,6 +264,16 @@ export function UnoGameScreen({
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (
+        target &&
+        (target.tagName === 'INPUT' ||
+          target.tagName === 'TEXTAREA' ||
+          target.tagName === 'SELECT' ||
+          target.isContentEditable)
+      ) {
+        return;
+      }
       if (e.key === 'Escape' && gameState.winnerIndex === null) {
         e.preventDefault();
         soundService.playClick();
@@ -315,15 +325,24 @@ export function UnoGameScreen({
                 soundService.playClick();
                 onToggleMusic();
               }}
+              aria-pressed={Boolean(musicEnabled)}
               aria-label={musicEnabled ? 'Turn background music off' : 'Turn background music on'}
               title={musicEnabled ? 'Music: On' : 'Music: Off'}
-              className={`min-h-[38px] min-w-[38px] px-2 inline-flex items-center gap-1 rounded-xl text-xs font-semibold ${
+              className={`min-h-[38px] min-w-[38px] px-2 inline-flex items-center justify-center gap-1 rounded-xl text-xs font-semibold ${
                 musicEnabled
                   ? 'text-blue-600 dark:text-cyan-300 bg-blue-50/80 dark:bg-cyan-500/15 border border-blue-200 dark:border-cyan-400/30'
                   : 'text-slate-500 dark:text-slate-400 bg-slate-100 dark:bg-white/10 border border-slate-200 dark:border-white/15'
               } hover:bg-blue-100 dark:hover:bg-cyan-500/25 transition-colors cursor-pointer`}
             >
-              <Music size={15} />
+              <span className="relative inline-flex items-center justify-center">
+                <Music size={15} />
+                {!musicEnabled && (
+                  <span
+                    aria-hidden="true"
+                    className="absolute w-4 h-[1.75px] bg-current rotate-45 rounded-full"
+                  />
+                )}
+              </span>
             </button>
           )}
           <button

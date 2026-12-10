@@ -129,6 +129,18 @@ function getStaticCellMeta(row: number, col: number): {
   };
 }
 
+const STATIC_LUDO_GRID_CELLS = Array.from({ length: 15 * 15 }, (_, idx) => {
+  const row = Math.floor(idx / 15);
+  const col = idx % 15;
+  const hidden =
+    (row < 6 && col < 6) ||
+    (row < 6 && col > 8) ||
+    (row > 8 && col > 8) ||
+    (row > 8 && col < 6) ||
+    (row >= 6 && row <= 8 && col >= 6 && col <= 8);
+  return hidden ? null : getStaticCellMeta(row, col);
+});
+
 function Ludo3DPawnSvg({
   color,
   isMovable,
@@ -529,7 +541,7 @@ function LudoHexBoard({
                     })`,
                     zIndex: isMovable ? 35 : 12 + Math.round(pt.y / 40),
                   }}
-                  className={`absolute pointer-events-auto w-[6.2%] h-[7.8%] min-w-[19px] min-h-[24px] transition-all duration-200 flex items-center justify-center ${
+                  className={`absolute pointer-events-auto w-[6.2%] h-[7.8%] min-w-[19px] min-h-[24px] transition-[top,left,transform] duration-200 flex items-center justify-center ${
                     isMovable
                       ? 'cursor-pointer drop-shadow-[0_0_10px_rgba(250,204,21,0.9)]'
                       : 'cursor-default'
@@ -584,27 +596,10 @@ export function LudoBoard({
         <div className="relative w-full h-full rounded-[10px] overflow-hidden border border-[#5a3514] bg-[#fbf4e4]">
           {/* 15x15 Warm Parchment Ludo Grid */}
           <div className="grid grid-cols-[repeat(15,minmax(0,1fr))] grid-rows-[repeat(15,minmax(0,1fr))] w-full h-full">
-            {Array.from({ length: 15 * 15 }).map((_, idx) => {
-              const row = Math.floor(idx / 15);
-              const col = idx % 15;
-
-              const inTopLeftYard = row < 6 && col < 6;
-              const inTopRightYard = row < 6 && col > 8;
-              const inBottomRightYard = row > 8 && col > 8;
-              const inBottomLeftYard = row > 8 && col < 6;
-              const inCenterGoal = row >= 6 && row <= 8 && col >= 6 && col <= 8;
-
-              if (
-                inTopLeftYard ||
-                inTopRightYard ||
-                inBottomRightYard ||
-                inBottomLeftYard ||
-                inCenterGoal
-              ) {
+            {STATIC_LUDO_GRID_CELLS.map((cell, idx) => {
+              if (!cell) {
                 return <div key={idx} className="pointer-events-none" aria-hidden="true" />;
               }
-
-              const cell = getStaticCellMeta(row, col);
               return (
                 <div
                   key={idx}
@@ -736,7 +731,7 @@ export function LudoBoard({
                     })`,
                     zIndex: isMovable ? 35 : 12 + Math.round(coord.row),
                   }}
-                  className={`absolute pointer-events-auto w-[7.2%] h-[8.8%] min-w-[22px] min-h-[26px] transition-all duration-200 flex items-center justify-center ${
+                  className={`absolute pointer-events-auto w-[7.2%] h-[8.8%] min-w-[22px] min-h-[26px] transition-[top,left,transform] duration-200 flex items-center justify-center ${
                     isMovable
                       ? 'cursor-pointer drop-shadow-[0_0_10px_rgba(250,204,21,0.9)]'
                       : 'cursor-default'
