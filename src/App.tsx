@@ -23,6 +23,12 @@ import {
 import { HomeDashboard } from './features/home/HomeDashboard';
 import { LudoGameScreen, type LudoMatchConfig } from './features/ludo/LudoGameScreen';
 import { OnlineGameArena } from './features/online/OnlineGameArena';
+import { RejoinMatchPopup, type RejoinCandidate } from './features/online/RejoinMatchPopup';
+import {
+  REJOIN_WINDOW_MS,
+  clearSavedActiveOnlineMatch,
+  getSavedActiveOnlineMatch,
+} from './features/online/rejoinStorage';
 import { OnlineHubScreen } from './features/online/OnlineHubScreen';
 import { ProfileScreen } from './features/profile/ProfileScreen';
 import { SettingsScreen } from './features/settings/SettingsScreen';
@@ -139,6 +145,23 @@ export default function App() {
     statusLabel: 'Checking sync state...',
     lastCheckedAt: Date.now(),
   });
+  const [updateTrigger, setUpdateTrigger] = useState<(() => void) | null>(null);
+  const [rejoinCandidate, setRejoinCandidate] = useState<RejoinCandidate | null>(null);
+  const [rejoinBusyAction, setRejoinBusyAction] = useState<'rejoin' | 'resign' | null>(null);
+  const [rejoinError, setRejoinError] = useState<string | null>(null);
+
+  useEffect(() => {
+    const handleUpdateAvailable = (e: Event) => {
+      const customEvent = e as CustomEvent<() => void>;
+      if (customEvent.detail) {
+        setUpdateTrigger(() => customEvent.detail);
+      }
+    };
+    window.addEventListener('boardgames_update_available', handleUpdateAvailable as EventListener);
+    return () => {
+      window.removeEventListener('boardgames_update_available', handleUpdateAvailable as EventListener);
+    };
+  }, []);
 
   // Detect ?room=CODE, ?ref=CODE, ?tab=, and ?game= deep-links / PWA shortcuts
   useEffect(() => {
@@ -638,6 +661,118 @@ export default function App() {
     return result;
   };
 
+  const checkPendingRejoinMatch = useCallback(async () => {
+    if (!profile) return;
+    const saved = getSavedActiveOnlineMatch();
+    if (!saved) return;
+
+    const sessionUser = backendAdapter.getSessionUser();
+    const myUserId = sessionUser?.userId ?? profile.playerId;
+    if (saved.userId !== myUserId) return;
+
+    const elapsed = Date.now() - saved.lastActiveAt;
+    if (elapsed > REJOIN_WINDOW_MS) {
+      // Outside the 30s rejoin window: resign cleanly if still active on server
+      if (typeof navigator === 'undefined' || navigator.onLine) {
+        const snap = await backendAdapter.getRoomSnapshot(saved.roomId);
+        if (snap.ok && snap.data && snap.data.status === 'active') {
+          await backendAdapter.leaveRoom(saved.roomId);
+        }
+        clearSavedActiveOnlineMatch(saved.roomId);
+      }
+      return;
+    }
+
+    if (typeof navigator !== 'undefined' && !navigator.onLine) return;
+
+    const res = await backendAdapter.getRoomSnapshot(saved.roomId);
+    if (!res.ok || !res.data || res.data.status !== 'active') {
+      clearSavedActiveOnlineMatch(saved.roomId);
+      return;
+    }
+
+    const oppSeat =
+      res.data.seats.find((s) => s.userId !== myUserId) ??
+      res.data.seats[1] ??
+      res.data.seats[0];
+
+    setRejoinError(null);
+    setRejoinCandidate({
+      room: res.data,
+      opponentName: oppSeat?.displayName ?? saved.opponentName,
+      expiresAt: Math.max(Date.now() + 6_000, saved.lastActiveAt + REJOIN_WINDOW_MS),
+    });
+  }, [profile]);
+
+  useEffect(() => {
+    if (loading || !profile || !settings) return;
+    if (activeOnlineRoom || pendingLaunch || rejoinCandidate) return;
+    void checkPendingRejoinMatch();
+
+    const handleOnline = () => {
+      if (!activeOnlineRoom && !pendingLaunch && !rejoinCandidate) {
+        void checkPendingRejoinMatch();
+      }
+    };
+    window.addEventListener('online', handleOnline);
+    return () => window.removeEventListener('online', handleOnline);
+  }, [
+    activeOnlineRoom,
+    checkPendingRejoinMatch,
+    loading,
+    pendingLaunch,
+    profile,
+    rejoinCandidate,
+    settings,
+  ]);
+
+  const handleRejoinMatch = useCallback(async () => {
+    if (!rejoinCandidate) return;
+    setRejoinBusyAction('rejoin');
+    setRejoinError(null);
+    const res = await backendAdapter.getRoomSnapshot(rejoinCandidate.room.roomId);
+    setRejoinBusyAction(null);
+
+    if (!res.ok || !res.data) {
+      setRejoinError(res.error?.message ?? 'Could not reconnect to match.');
+      if (res.error?.code === 'ROOM_NOT_FOUND') {
+        clearSavedActiveOnlineMatch(rejoinCandidate.room.roomId);
+        setRejoinCandidate(null);
+      }
+      return;
+    }
+
+    hapticService.success();
+    soundService.playChime();
+    setRejoinCandidate(null);
+    if (res.data.status !== 'active') {
+      clearSavedActiveOnlineMatch(res.data.roomId);
+    }
+    setActiveOnlineRoom(res.data);
+  }, [rejoinCandidate]);
+
+  const handleResignRejoinMatch = useCallback(
+    async (isTimeout = false) => {
+      if (!rejoinCandidate) return;
+      const targetRoomId = rejoinCandidate.room.roomId;
+      setRejoinBusyAction('resign');
+      setRejoinError(null);
+      await backendAdapter.leaveRoom(targetRoomId);
+      clearSavedActiveOnlineMatch(targetRoomId);
+      setRejoinBusyAction(null);
+      setRejoinCandidate(null);
+      if (!isTimeout) {
+        soundService.playClick();
+      }
+      toastService.info(
+        isTimeout
+          ? '30s rejoin timer expired — match resigned.'
+          : 'You resigned from the match.',
+      );
+    },
+    [rejoinCandidate],
+  );
+
   const handleExitArena = useCallback(() => {
     const didComplete = matchCompletedInArenaRef.current;
     matchCompletedInArenaRef.current = false;
@@ -657,7 +792,9 @@ export default function App() {
     if (didComplete && !isAdFree) {
       setPostMatchAdOpen(true);
     }
-  }, [wallet]);
+
+    void checkPendingRejoinMatch();
+  }, [checkPendingRejoinMatch, wallet]);
 
   const handleEnterOnlineRoom = useCallback(
     (room: OnlineRoomSnapshot) => {
@@ -809,6 +946,25 @@ export default function App() {
     setPendingInvites((prev) => prev.filter((item) => item.inviteId !== invite.inviteId));
   };
 
+  const renderUpdateBanner = () => {
+    if (!updateTrigger) return null;
+    return (
+      <div className="fixed bottom-4 left-1/2 -translate-x-1/2 z-[100] flex items-center gap-3 px-4 py-3 rounded-2xl bg-slate-900/95 dark:bg-cyan-950/95 border border-cyan-400/40 text-white shadow-2xl backdrop-blur-md">
+        <span className="text-xs font-medium">New version available!</span>
+        <Button
+          size="sm"
+          variant="primary"
+          onClick={() => {
+            soundService.playClick();
+            updateTrigger();
+          }}
+        >
+          Update
+        </Button>
+      </div>
+    );
+  };
+
   const renderDirectInvitePopup = () => (
     <>
       <DirectInvitePopup
@@ -819,7 +975,16 @@ export default function App() {
         onAccept={(inv) => void handleAcceptDirectInvite(inv)}
         onDecline={(inv) => void handleDeclineDirectInvite(inv)}
       />
+      <RejoinMatchPopup
+        candidate={!activeOnlineRoom ? rejoinCandidate : null}
+        busyAction={rejoinBusyAction}
+        errorMessage={rejoinError}
+        onRejoin={() => void handleRejoinMatch()}
+        onResign={() => void handleResignRejoinMatch(false)}
+        onTimeout={() => void handleResignRejoinMatch(true)}
+      />
       <ToastViewport />
+      {renderUpdateBanner()}
     </>
   );
 
@@ -843,6 +1008,8 @@ export default function App() {
         <OnlineGameArena
           initialRoom={activeOnlineRoom}
           profile={profile}
+          musicEnabled={settings.musicEnabled}
+          onToggleMusic={() => void handleUpdateSettings({ musicEnabled: !settings.musicEnabled })}
           onRecordMatch={handleRecordMatch}
           onExit={handleExitArena}
         />
@@ -857,6 +1024,8 @@ export default function App() {
         <LudoGameScreen
           config={activeLudoConfig}
           profile={profile}
+          musicEnabled={settings.musicEnabled}
+          onToggleMusic={() => void handleUpdateSettings({ musicEnabled: !settings.musicEnabled })}
           onRecordMatch={handleRecordMatch}
           onExit={handleExitArena}
         />
@@ -871,6 +1040,8 @@ export default function App() {
         <ChessGameScreen
           config={activeChessConfig}
           profile={profile}
+          musicEnabled={settings.musicEnabled}
+          onToggleMusic={() => void handleUpdateSettings({ musicEnabled: !settings.musicEnabled })}
           onRecordMatch={handleRecordMatch}
           onExit={handleExitArena}
         />
@@ -885,6 +1056,8 @@ export default function App() {
         <CarromGameScreen
           config={activeCarromConfig}
           profile={profile}
+          musicEnabled={settings.musicEnabled}
+          onToggleMusic={() => void handleUpdateSettings({ musicEnabled: !settings.musicEnabled })}
           onRecordMatch={handleRecordMatch}
           onExit={handleExitArena}
         />
@@ -899,6 +1072,8 @@ export default function App() {
         <Connect4GameScreen
           config={activeConnect4Config}
           profile={profile}
+          musicEnabled={settings.musicEnabled}
+          onToggleMusic={() => void handleUpdateSettings({ musicEnabled: !settings.musicEnabled })}
           onRecordMatch={handleRecordMatch}
           onExit={handleExitArena}
         />
@@ -913,6 +1088,8 @@ export default function App() {
         <CheckersGameScreen
           config={activeCheckersConfig}
           profile={profile}
+          musicEnabled={settings.musicEnabled}
+          onToggleMusic={() => void handleUpdateSettings({ musicEnabled: !settings.musicEnabled })}
           onRecordMatch={handleRecordMatch}
           onExit={handleExitArena}
         />
@@ -927,6 +1104,8 @@ export default function App() {
         <TicTacToeGameScreen
           config={activeTicTacToeConfig}
           profile={profile}
+          musicEnabled={settings.musicEnabled}
+          onToggleMusic={() => void handleUpdateSettings({ musicEnabled: !settings.musicEnabled })}
           onRecordMatch={handleRecordMatch}
           onExit={handleExitArena}
         />
@@ -941,6 +1120,8 @@ export default function App() {
         <MemoryGameScreen
           config={activeMemoryConfig}
           profile={profile}
+          musicEnabled={settings.musicEnabled}
+          onToggleMusic={() => void handleUpdateSettings({ musicEnabled: !settings.musicEnabled })}
           onRecordMatch={handleRecordMatch}
           onExit={handleExitArena}
         />
@@ -955,6 +1136,8 @@ export default function App() {
         <SnakesLaddersGameScreen
           config={activeSnakesLaddersConfig}
           profile={profile}
+          musicEnabled={settings.musicEnabled}
+          onToggleMusic={() => void handleUpdateSettings({ musicEnabled: !settings.musicEnabled })}
           onRecordMatch={handleRecordMatch}
           onExit={handleExitArena}
         />
@@ -969,6 +1152,8 @@ export default function App() {
         <UnoGameScreen
           config={activeUnoConfig}
           profile={profile}
+          musicEnabled={settings.musicEnabled}
+          onToggleMusic={() => void handleUpdateSettings({ musicEnabled: !settings.musicEnabled })}
           onRecordMatch={handleRecordMatch}
           onExit={handleExitArena}
         />

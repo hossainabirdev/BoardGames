@@ -4,6 +4,7 @@ import {
   ChevronLeft,
   ChevronRight,
   Crosshair,
+  Music,
   Pause,
   RotateCcw,
 } from 'lucide-react';
@@ -46,6 +47,8 @@ export interface CarromMatchConfig {
 interface CarromGameScreenProps {
   config: CarromMatchConfig;
   profile: PlayerProfile;
+  musicEnabled?: boolean;
+  onToggleMusic?: () => void;
   onRecordMatch: (input: RecordMatchInput) => Promise<RecordMatchResult>;
   onExit: () => void;
 }
@@ -111,6 +114,8 @@ function buildPlayersSetup(
 export function CarromGameScreen({
   config,
   profile,
+  musicEnabled,
+  onToggleMusic,
   onRecordMatch,
   onExit,
 }: CarromGameScreenProps) {
@@ -436,6 +441,24 @@ export function CarromGameScreen({
         </div>
 
         <div className="flex items-center gap-1.5 shrink-0">
+          {onToggleMusic && (
+            <button
+              type="button"
+              onClick={() => {
+                soundService.playClick();
+                onToggleMusic();
+              }}
+              aria-label={musicEnabled ? 'Turn background music off' : 'Turn background music on'}
+              title={musicEnabled ? 'Music: On' : 'Music: Off'}
+              className={`min-h-[38px] min-w-[38px] px-2 inline-flex items-center gap-1 rounded-xl text-xs font-semibold ${
+                musicEnabled
+                  ? 'text-blue-600 dark:text-cyan-300 bg-blue-50/80 dark:bg-cyan-500/15 border border-blue-200 dark:border-cyan-400/30'
+                  : 'text-slate-500 dark:text-slate-400 bg-slate-50/80 dark:bg-[#0d1629]/80 border border-slate-200/80 dark:border-cyan-400/15'
+              } hover:bg-blue-100 dark:hover:bg-cyan-500/25 transition-colors cursor-pointer`}
+            >
+              <Music size={15} />
+            </button>
+          )}
           <button
             type="button"
             onClick={() => {

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ArrowLeft, Pause, RotateCcw, Undo2 } from 'lucide-react';
+import { ArrowLeft, Music, Pause, RotateCcw, Undo2 } from 'lucide-react';
 import { chooseConnect4Column } from '../../ai/connect4/connect4Ai';
 import { Button } from '../../design-system/components/Button';
 import { GamePauseModal } from '../../design-system/components/GamePauseModal';
@@ -33,6 +33,8 @@ export interface Connect4MatchConfig {
 interface Connect4GameScreenProps {
   config: Connect4MatchConfig;
   profile: PlayerProfile;
+  musicEnabled?: boolean;
+  onToggleMusic?: () => void;
   onRecordMatch: (input: RecordMatchInput) => Promise<RecordMatchResult>;
   onExit: () => void;
 }
@@ -63,6 +65,8 @@ function buildPlayersSetup(
 export function Connect4GameScreen({
   config,
   profile,
+  musicEnabled,
+  onToggleMusic,
   onRecordMatch,
   onExit,
 }: Connect4GameScreenProps) {
@@ -255,6 +259,24 @@ export function Connect4GameScreen({
         </div>
 
         <div className="flex items-center gap-1.5 shrink-0">
+          {onToggleMusic && (
+            <button
+              type="button"
+              onClick={() => {
+                soundService.playClick();
+                onToggleMusic();
+              }}
+              aria-label={musicEnabled ? 'Turn background music off' : 'Turn background music on'}
+              title={musicEnabled ? 'Music: On' : 'Music: Off'}
+              className={`min-h-[38px] min-w-[38px] px-2 inline-flex items-center gap-1 rounded-xl text-xs font-semibold ${
+                musicEnabled
+                  ? 'text-blue-600 dark:text-cyan-300 bg-blue-50/80 dark:bg-cyan-500/15 border border-blue-200 dark:border-cyan-400/30'
+                  : 'text-slate-500 dark:text-slate-400 bg-slate-50/80 dark:bg-[#0d1629]/80 border border-slate-200/80 dark:border-cyan-400/15'
+              } hover:bg-blue-100 dark:hover:bg-cyan-500/25 transition-colors cursor-pointer`}
+            >
+              <Music size={15} />
+            </button>
+          )}
           <button
             type="button"
             onClick={handleUndo}

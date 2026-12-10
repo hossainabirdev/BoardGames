@@ -8,9 +8,10 @@
 }
 
 @layer base {
-  html {
+  html, body {
     font-family: var(--font-sans);
     -webkit-tap-highlight-color: transparent;
+    overscroll-behavior: none;
   }
 
   body {
@@ -23,6 +24,11 @@
     overflow-x: hidden;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
+    overscroll-behavior: none;
+  }
+
+  button, a, input, select, textarea, [role="button"] {
+    touch-action: manipulation;
   }
 
   .dark body {

@@ -6,10 +6,17 @@ import { ErrorBoundary } from './features/app-shell/ErrorBoundary.tsx';
 import './index.css';
 
 if (typeof window !== 'undefined' && 'serviceWorker' in navigator) {
-  registerSW({
+  const updateSW = registerSW({
     immediate: true,
     onOfflineReady() {
       // Service worker cached app shell for offline mobile play
+    },
+    onNeedRefresh() {
+      window.dispatchEvent(
+        new CustomEvent('boardgames_update_available', {
+          detail: () => updateSW(true),
+        })
+      );
     },
   });
 }

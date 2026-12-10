@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ArrowLeft, Dices, Pause, RotateCcw } from 'lucide-react';
+import { ArrowLeft, Dices, Music, Pause, RotateCcw } from 'lucide-react';
 import { chooseSnakesLaddersBotRoll } from '../../ai/snakesladders/snakesLaddersAi';
 import { GamePauseModal } from '../../design-system/components/GamePauseModal';
 import { MatchChatBox } from '../../design-system/components/MatchChatBox';
@@ -40,6 +40,8 @@ export interface SnakesLaddersMatchConfig {
 interface SnakesLaddersGameScreenProps {
   config: SnakesLaddersMatchConfig;
   profile: PlayerProfile;
+  musicEnabled?: boolean;
+  onToggleMusic?: () => void;
   onRecordMatch: (input: RecordMatchInput) => Promise<RecordMatchResult>;
   onExit: () => void;
 }
@@ -85,6 +87,8 @@ function buildSetup(
 export function SnakesLaddersGameScreen({
   config,
   profile,
+  musicEnabled,
+  onToggleMusic,
   onRecordMatch,
   onExit,
 }: SnakesLaddersGameScreenProps) {
@@ -355,6 +359,24 @@ export function SnakesLaddersGameScreen({
         </div>
 
         <div className="flex items-center gap-1.5 shrink-0">
+          {onToggleMusic && (
+            <button
+              type="button"
+              onClick={() => {
+                soundService.playClick();
+                onToggleMusic();
+              }}
+              aria-label={musicEnabled ? 'Turn background music off' : 'Turn background music on'}
+              title={musicEnabled ? 'Music: On' : 'Music: Off'}
+              className={`min-h-[38px] min-w-[38px] px-2 inline-flex items-center gap-1 rounded-xl text-xs font-semibold ${
+                musicEnabled
+                  ? 'text-emerald-600 dark:text-emerald-300 bg-emerald-50/80 dark:bg-emerald-500/15 border border-emerald-200 dark:border-emerald-400/30'
+                  : 'text-slate-500 dark:text-slate-400 bg-slate-50/80 dark:bg-slate-800/80 border border-slate-200/80 dark:border-slate-700'
+              } hover:bg-emerald-100 dark:hover:bg-emerald-500/25 transition-colors cursor-pointer`}
+            >
+              <Music size={15} />
+            </button>
+          )}
           <button
             type="button"
             onClick={() => {

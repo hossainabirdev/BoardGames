@@ -30,22 +30,28 @@ function OpponentSeatBadge({
   isVulnerable,
   onCatch,
   vertical = false,
+  compact = false,
 }: {
   player: UnoPlayer;
   isCurrentTurn: boolean;
   isVulnerable: boolean;
   onCatch: (() => void) | null;
   vertical?: boolean;
+  compact?: boolean;
 }) {
-  const miniCount = Math.min(5, player.hand.length);
+  const miniCount = Math.min(compact ? 4 : 5, player.hand.length);
   const cleanName = player.name.replace(/\s+Bot$/i, '').trim() || player.name;
   const seatDot = SEAT_DOT_COLORS[player.index % SEAT_DOT_COLORS.length];
 
   return (
     <div
       className={`flex ${
-        vertical ? 'flex-col min-w-[88px] max-w-[108px]' : 'flex-col sm:flex-row sm:gap-2.5'
-      } items-center gap-1 px-2.5 py-1.5 rounded-2xl border backdrop-blur-md transition-all ${
+        compact
+          ? 'flex-col w-full min-w-0 px-1.5 py-1 gap-0.5 rounded-xl'
+          : vertical
+            ? 'flex-col min-w-[88px] max-w-[108px] px-2.5 py-1.5 gap-1 rounded-2xl'
+            : 'flex-col sm:flex-row sm:gap-2.5 px-2.5 py-1.5 gap-1 rounded-2xl'
+      } items-center border backdrop-blur-md transition-all ${
         isCurrentTurn
           ? 'bg-amber-50/95 dark:bg-amber-500/20 border-amber-400 ring-2 ring-amber-400/60 shadow-md shadow-amber-500/15'
           : 'bg-white/94 dark:bg-[#13233b]/88 border-slate-200/90 dark:border-white/15 shadow-sm'
@@ -53,7 +59,11 @@ function OpponentSeatBadge({
     >
       <div className="flex items-center justify-center gap-1 min-w-0 max-w-full">
         <span className={`w-2 h-2 rounded-full shrink-0 ${seatDot} ${isCurrentTurn ? 'animate-ping' : ''}`} />
-        <span className="text-[11px] font-extrabold text-slate-900 dark:text-white truncate max-w-[78px] sm:max-w-[110px]">
+        <span
+          className={`text-[11px] font-extrabold text-slate-900 dark:text-white truncate ${
+            compact ? 'max-w-[54px]' : 'max-w-[78px] sm:max-w-[110px]'
+          }`}
+        >
           {cleanName}
         </span>
         {player.isBot && (
@@ -64,7 +74,7 @@ function OpponentSeatBadge({
       </div>
 
       {/* Clear Card Count Badge + Mini Fanned UNO Stack */}
-      <div className={`flex ${vertical ? 'flex-col' : 'flex-row'} items-center gap-1.5`}>
+      <div className={`flex ${vertical || compact ? 'flex-col' : 'flex-row'} items-center ${compact ? 'gap-1' : 'gap-1.5'}`}>
         <span
           className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-extrabold tabular-nums border shrink-0 ${
             player.hand.length === 1
@@ -168,30 +178,69 @@ export function UnoBoard({
 
   return (
     <div className="relative w-full h-full flex flex-col justify-between gap-2 max-w-4xl mx-auto px-2 sm:px-4 py-1.5 select-none">
-      {/* Top Opponent Seat */}
+      {/* Top Opponent Seat(s) — On mobile 4P, place all 3 opponents across top so center cards have full width */}
       <div className="flex flex-col items-center gap-1 shrink-0">
-        {topOpponent && (
-          <OpponentSeatBadge
-            player={topOpponent}
-            isCurrentTurn={
-              gameState.winnerIndex === null &&
-              gameState.currentTurnIndex === topOpponent.index
-            }
-            isVulnerable={gameState.vulnerableUnoSeatIndex === topOpponent.index}
-            onCatch={
-              gameState.vulnerableUnoSeatIndex === topOpponent.index
-                ? () => onCatchUno(topOpponent.index)
-                : null
-            }
-          />
+        {playerCount === 4 && leftOpponent && topOpponent && rightOpponent ? (
+          <>
+            <div className="grid grid-cols-3 gap-1.5 w-full sm:hidden">
+              {[leftOpponent, topOpponent, rightOpponent].map((opp) => (
+                <OpponentSeatBadge
+                  key={opp.index}
+                  player={opp}
+                  compact
+                  isCurrentTurn={
+                    gameState.winnerIndex === null &&
+                    gameState.currentTurnIndex === opp.index
+                  }
+                  isVulnerable={gameState.vulnerableUnoSeatIndex === opp.index}
+                  onCatch={
+                    gameState.vulnerableUnoSeatIndex === opp.index
+                      ? () => onCatchUno(opp.index)
+                      : null
+                  }
+                />
+              ))}
+            </div>
+            <div className="hidden sm:flex justify-center">
+              <OpponentSeatBadge
+                player={topOpponent}
+                isCurrentTurn={
+                  gameState.winnerIndex === null &&
+                  gameState.currentTurnIndex === topOpponent.index
+                }
+                isVulnerable={gameState.vulnerableUnoSeatIndex === topOpponent.index}
+                onCatch={
+                  gameState.vulnerableUnoSeatIndex === topOpponent.index
+                    ? () => onCatchUno(topOpponent.index)
+                    : null
+                }
+              />
+            </div>
+          </>
+        ) : (
+          topOpponent && (
+            <OpponentSeatBadge
+              player={topOpponent}
+              isCurrentTurn={
+                gameState.winnerIndex === null &&
+                gameState.currentTurnIndex === topOpponent.index
+              }
+              isVulnerable={gameState.vulnerableUnoSeatIndex === topOpponent.index}
+              onCatch={
+                gameState.vulnerableUnoSeatIndex === topOpponent.index
+                  ? () => onCatchUno(topOpponent.index)
+                  : null
+              }
+            />
+          )
         )}
       </div>
 
       {/* Middle Arena Felt: Left Seat + Center Piles + Right Seat */}
       <div className="flex-1 min-h-0 flex items-center justify-between gap-2 sm:gap-4">
-        {/* Left Seat (4P only) */}
+        {/* Left Seat (4P desktop/tablet only) */}
         {leftOpponent ? (
-          <div className="shrink-0">
+          <div className="hidden sm:block shrink-0">
             <OpponentSeatBadge
               player={leftOpponent}
               vertical
@@ -212,7 +261,7 @@ export function UnoBoard({
         )}
 
         {/* Center Classic Emerald Felt Table */}
-        <div className="flex-1 h-full max-h-[268px] rounded-[36px] bg-gradient-to-br from-emerald-600 via-emerald-700 to-teal-800 dark:from-emerald-800 dark:via-emerald-900 dark:to-teal-950 border-[3px] border-emerald-300/65 dark:border-emerald-500/40 ring-1 ring-inset ring-white/20 shadow-[inset_0_2px_28px_rgba(0,0,0,0.28),0_16px_32px_-8px_rgba(15,23,42,0.24)] flex flex-col items-center justify-center gap-2.5 p-3 relative overflow-hidden">
+        <div className="w-full flex-1 h-full min-h-[180px] max-h-[268px] rounded-[28px] sm:rounded-[36px] bg-gradient-to-br from-emerald-600 via-emerald-700 to-teal-800 dark:from-emerald-800 dark:via-emerald-900 dark:to-teal-950 border-[3px] border-emerald-300/65 dark:border-emerald-500/40 ring-1 ring-inset ring-white/20 shadow-[inset_0_2px_28px_rgba(0,0,0,0.28),0_16px_32px_-8px_rgba(15,23,42,0.24)] flex flex-col items-center justify-center gap-2.5 p-3 sm:p-4 relative overflow-hidden">
           {/* Active Color + Direction Indicator */}
           <div className="flex flex-wrap items-center justify-center gap-2">
             <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold border border-white/30 bg-white/92 dark:bg-slate-950/75 text-slate-900 dark:text-white shadow-xs">
@@ -316,9 +365,9 @@ export function UnoBoard({
           </div>
         </div>
 
-        {/* Right Seat (4P only) */}
+        {/* Right Seat (4P desktop/tablet only) */}
         {rightOpponent ? (
-          <div className="shrink-0">
+          <div className="hidden sm:block shrink-0">
             <OpponentSeatBadge
               player={rightOpponent}
               vertical

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ArrowLeft, Eye, Pause, RotateCcw } from 'lucide-react';
+import { ArrowLeft, Eye, Music, Pause, RotateCcw } from 'lucide-react';
 import { chooseUnoBotMove } from '../../ai/uno/unoAi';
 import { GamePauseModal } from '../../design-system/components/GamePauseModal';
 import { MatchChatBox } from '../../design-system/components/MatchChatBox';
@@ -40,6 +40,8 @@ export interface UnoMatchConfig {
 interface UnoGameScreenProps {
   config: UnoMatchConfig;
   profile: PlayerProfile;
+  musicEnabled?: boolean;
+  onToggleMusic?: () => void;
   onRecordMatch: (input: RecordMatchInput) => Promise<RecordMatchResult>;
   onExit: () => void;
 }
@@ -69,6 +71,8 @@ function buildUnoSetup(
 export function UnoGameScreen({
   config,
   profile,
+  musicEnabled,
+  onToggleMusic,
   onRecordMatch,
   onExit,
 }: UnoGameScreenProps) {
@@ -167,17 +171,23 @@ export function UnoGameScreen({
         const decision = chooseUnoBotMove(prev, botIdx, config.aiDifficulty);
         if (decision.action === 'draw') {
           soundService.playClick();
+          hapticService.tap();
           return drawUnoCard(prev, botIdx);
         }
         if (decision.action === 'keep_drawn') {
+          soundService.playClick();
+          hapticService.tap();
           return keepDrawnUnoCard(prev, botIdx);
         }
 
         let working = prev;
         if (decision.shouldCallUno) {
+          soundService.playCapture();
+          hapticService.success();
           working = shoutUno(working, botIdx);
         }
         soundService.playTokenMove();
+        hapticService.move();
         return playUnoCard(working, botIdx, decision.cardId, decision.wildColor);
       });
     }, delay);
@@ -298,6 +308,24 @@ export function UnoGameScreen({
         </div>
 
         <div className="flex items-center gap-1.5 shrink-0">
+          {onToggleMusic && (
+            <button
+              type="button"
+              onClick={() => {
+                soundService.playClick();
+                onToggleMusic();
+              }}
+              aria-label={musicEnabled ? 'Turn background music off' : 'Turn background music on'}
+              title={musicEnabled ? 'Music: On' : 'Music: Off'}
+              className={`min-h-[38px] min-w-[38px] px-2 inline-flex items-center gap-1 rounded-xl text-xs font-semibold ${
+                musicEnabled
+                  ? 'text-blue-600 dark:text-cyan-300 bg-blue-50/80 dark:bg-cyan-500/15 border border-blue-200 dark:border-cyan-400/30'
+                  : 'text-slate-500 dark:text-slate-400 bg-slate-100 dark:bg-white/10 border border-slate-200 dark:border-white/15'
+              } hover:bg-blue-100 dark:hover:bg-cyan-500/25 transition-colors cursor-pointer`}
+            >
+              <Music size={15} />
+            </button>
+          )}
           <button
             type="button"
             onClick={() => {

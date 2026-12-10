@@ -9,6 +9,7 @@ import {
   Copy,
   Flag,
   Link2,
+  Music,
   Play,
   RefreshCw,
   Search,
@@ -62,6 +63,11 @@ import { MemoryBoard } from '../memory/MemoryBoard';
 import { SnakesLaddersBoard } from '../snakesladders/SnakesLaddersBoard';
 import { TicTacToeBoard } from '../tictactoe/TicTacToeBoard';
 import { UnoBoard } from '../uno/UnoBoard';
+import {
+  clearSavedActiveOnlineMatch,
+  saveActiveOnlineMatch,
+  touchActiveOnlineMatch,
+} from './rejoinStorage';
 
 const SNAKES_ACCENT_HEX: Record<SnakesLaddersColor, string> = {
   rose: '#e11d48',
@@ -82,6 +88,8 @@ const UNO_SEAT_ACCENTS = ['#e11d48', '#2563eb', '#16a34a', '#d97706'] as const;
 interface OnlineGameArenaProps {
   initialRoom: OnlineRoomSnapshot;
   profile: PlayerProfile;
+  musicEnabled?: boolean;
+  onToggleMusic?: () => void;
   onRecordMatch: (input: RecordMatchInput) => Promise<RecordMatchResult>;
   onExit: () => void;
 }
@@ -89,6 +97,8 @@ interface OnlineGameArenaProps {
 export function OnlineGameArena({
   initialRoom,
   profile,
+  musicEnabled,
+  onToggleMusic,
   onRecordMatch,
   onExit,
 }: OnlineGameArenaProps) {
@@ -199,15 +209,103 @@ export function OnlineGameArena({
       }
     });
 
+    const handleBrowserOnline = () => {
+      realtimeClient.ensureConnected();
+      realtimeClient.subscribeRoom(room.roomId);
+      void backendAdapter.getRoomSnapshot(room.roomId).then((res) => {
+        if (res.ok && res.data) {
+          setRoom((cur) => (res.data!.seq >= cur.seq ? res.data! : cur));
+          setActionError(null);
+        }
+      });
+    };
+    window.addEventListener('online', handleBrowserOnline);
+
     return () => {
       unsubRoom();
       unsubChat();
       unsubErr();
       unsubDeclined();
       unsubConn();
+      window.removeEventListener('online', handleBrowserOnline);
       realtimeClient.unsubscribeRoom(room.roomId);
     };
   }, [room.roomId]);
+
+  // Persist active online match for 30s rejoin if disconnected or exited accidentally
+  useEffect(() => {
+    if (room.status !== 'active') {
+      clearSavedActiveOnlineMatch(room.roomId);
+      return;
+    }
+
+    const oppSeat =
+      room.seats.find((s) => s.userId !== myUserId) ?? room.seats[1] ?? room.seats[0];
+    saveActiveOnlineMatch({
+      roomId: room.roomId,
+      gameId: room.gameId,
+      matchFormat: room.matchFormat,
+      mode: room.mode,
+      opponentName: oppSeat?.displayName ?? 'Opponent',
+      userId: myUserId,
+    });
+
+    const heartbeatId = window.setInterval(() => {
+      touchActiveOnlineMatch(room.roomId);
+    }, 2000);
+
+    const handleTouch = () => {
+      touchActiveOnlineMatch(room.roomId);
+    };
+    window.addEventListener('pagehide', handleTouch);
+    window.addEventListener('beforeunload', handleTouch);
+    window.addEventListener('offline', handleTouch);
+    document.addEventListener('visibilitychange', handleTouch);
+
+    return () => {
+      window.clearInterval(heartbeatId);
+      window.removeEventListener('pagehide', handleTouch);
+      window.removeEventListener('beforeunload', handleTouch);
+      window.removeEventListener('offline', handleTouch);
+      document.removeEventListener('visibilitychange', handleTouch);
+    };
+  }, [myUserId, room.gameId, room.matchFormat, room.mode, room.roomId, room.seats, room.status]);
+
+  // Catch browser/mobile back gesture while match is running so player can rejoin within 30s
+  useEffect(() => {
+    if (room.status !== 'active' || typeof window === 'undefined') return;
+    let pushed = false;
+    try {
+      const curState = window.history.state as { boardgamesOnlineMatch?: string } | null;
+      if (curState?.boardgamesOnlineMatch !== room.roomId) {
+        window.history.pushState({ boardgamesOnlineMatch: room.roomId }, '');
+        pushed = true;
+      }
+    } catch {
+      // Ignore history restrictions
+    }
+
+    const handlePopState = () => {
+      pushed = false;
+      touchActiveOnlineMatch(room.roomId);
+      onExit();
+    };
+    window.addEventListener('popstate', handlePopState);
+
+    return () => {
+      window.removeEventListener('popstate', handlePopState);
+      if (pushed) {
+        try {
+          const curState = window.history.state as { boardgamesOnlineMatch?: string } | null;
+          if (curState?.boardgamesOnlineMatch === room.roomId) {
+            window.history.replaceState(null, '');
+          }
+        } catch {
+          // Ignore history cleanup issues
+        }
+      }
+    };
+  }, [onExit, room.roomId, room.status]);
 
   useEffect(() => {
     if (room.status !== 'waiting' || room.mode !== 'online_private') return;
@@ -444,7 +542,15 @@ export function OnlineGameArena({
   const handleLeave = useCallback(async () => {
     soundService.playClick();
     setConfirmLeaveOpen(false);
+    clearSavedActiveOnlineMatch(room.roomId);
     await backendAdapter.leaveRoom(room.roomId);
+    onExit();
+  }, [onExit, room.roomId]);
+
+  const handleTemporaryLeave = useCallback(() => {
+    soundService.playClick();
+    setConfirmLeaveOpen(false);
+    touchActiveOnlineMatch(room.roomId);
     onExit();
   }, [onExit, room.roomId]);
 
@@ -874,6 +980,25 @@ export function OnlineGameArena({
         </div>
 
         <div className="flex items-center gap-1.5 text-xs text-slate-500 dark:text-slate-400 shrink-0">
+          {onToggleMusic && (
+            <button
+              type="button"
+              onClick={() => {
+                soundService.playClick();
+                onToggleMusic();
+              }}
+              aria-label={musicEnabled ? 'Turn background music off' : 'Turn background music on'}
+              title={musicEnabled ? 'Music: On' : 'Music: Off'}
+              className={`min-h-[34px] px-2 inline-flex items-center gap-1 rounded-xl text-xs font-semibold ${
+                musicEnabled
+                  ? 'text-blue-600 dark:text-cyan-300 bg-blue-50/80 dark:bg-cyan-500/15 border border-blue-200 dark:border-cyan-400/30'
+                  : 'text-slate-500 dark:text-slate-400 bg-slate-50/80 dark:bg-[#0d1629]/80 border border-slate-200/80 dark:border-cyan-400/15'
+              } hover:bg-blue-100 dark:hover:bg-cyan-500/25 transition-colors cursor-pointer`}
+            >
+              <Music size={14} />
+              <span className="hidden sm:inline">{musicEnabled ? 'Music' : 'Muted'}</span>
+            </button>
+          )}
           {wsState === 'connected' ? (
             <Wifi size={14} className="text-emerald-500" />
           ) : wsState === 'disconnected' ? (
@@ -1599,25 +1724,34 @@ export function OnlineGameArena({
                   Leave Active Match?
                 </h3>
                 <p className="mt-1 text-xs text-slate-600 dark:text-slate-300">
-                  Leaving while the game is still active may forfeit your seat and award the match to your opponent.
+                  You can step out temporarily and rejoin within 30 seconds, or resign and forfeit the match to your opponent.
                 </p>
               </div>
             </div>
-            <div className="grid grid-cols-2 gap-2.5">
+            <div className="flex flex-col gap-2">
               <Button
-                variant="secondary"
+                variant="primary"
                 fullWidth
                 onClick={() => setConfirmLeaveOpen(false)}
               >
                 Stay in Match
               </Button>
-              <Button
-                variant="danger"
-                fullWidth
-                onClick={() => void handleLeave()}
-              >
-                Leave Match
-              </Button>
+              <div className="grid grid-cols-2 gap-2">
+                <Button
+                  variant="secondary"
+                  fullWidth
+                  onClick={handleTemporaryLeave}
+                >
+                  Step Out (30s)
+                </Button>
+                <Button
+                  variant="danger"
+                  fullWidth
+                  onClick={() => void handleLeave()}
+                >
+                  Give Up &amp; Resign
+                </Button>
+              </div>
             </div>
           </div>
         </div>
