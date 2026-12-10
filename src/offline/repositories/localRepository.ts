@@ -1,5 +1,8 @@
 import { ACHIEVEMENT_CATALOG } from '../../shared/constants/achievements';
-import { detectCountryFromBrowserLocale } from '../../shared/constants/economy';
+import {
+  detectCountryFromBrowserLocale,
+  type DailyQuestId,
+} from '../../shared/constants/economy';
 import type {
   FriendEntry,
   GameId,
@@ -94,6 +97,7 @@ export interface ILocalRepository {
   ): Promise<SyncQueueItem>;
   getFriendsForUser(playerId: string): Promise<FriendEntry[]>;
   saveFriendsForUser(playerId: string, friends: FriendEntry[]): Promise<FriendEntry[]>;
+  getDailyQuestProgress(): Promise<Record<DailyQuestId, number>>;
   resetAllLocalData(): Promise<void>;
 }
 
@@ -333,6 +337,10 @@ class LocalRepository implements ILocalRepository {
       durationSeconds: Math.max(1, Math.round(input.durationSeconds)),
       coinsSpent: Math.max(0, Math.round(input.coinsSpent ?? 0)),
       coinsEarned: Math.max(0, Math.round(input.coinsEarned ?? 0)),
+      ludoCapturesMade:
+        typeof input.ludoCapturesMade === 'number' && input.ludoCapturesMade > 0
+          ? input.ludoCapturesMade
+          : undefined,
       endedAt,
     };
 
@@ -642,6 +650,45 @@ class LocalRepository implements ILocalRepository {
     );
     await indexedDbClient.put('kv', deduped.slice(0, 50), key);
     return deduped;
+  }
+
+  async getDailyQuestProgress(): Promise<Record<DailyQuestId, number>> {
+    const history = await indexedDbClient.getAll<MatchHistoryRecord>('match_history');
+    const utcTodayKey = new Date().toISOString().slice(0, 10);
+
+    let todayWins = 0;
+    let todayLudoCaptures = 0;
+    let todayPlayed = 0;
+
+    for (const match of history) {
+      const matchUtcDay = new Date(match.endedAt).toISOString().slice(0, 10);
+      if (matchUtcDay === utcTodayKey) {
+        todayPlayed += 1;
+        if (match.outcome === 'win') {
+          todayWins += 1;
+        }
+        if (match.gameId === 'ludo' && typeof match.ludoCapturesMade === 'number') {
+          todayLudoCaptures += match.ludoCapturesMade;
+        }
+      }
+    }
+
+    const sortedNewest = [...history].sort((a, b) => b.endedAt - a.endedAt);
+    let currentStreak = 0;
+    for (const match of sortedNewest) {
+      if (match.outcome === 'win') {
+        currentStreak += 1;
+      } else {
+        break;
+      }
+    }
+
+    return {
+      quest_win_2: todayWins,
+      quest_ludo_cap_3: todayLudoCaptures,
+      quest_play_3: todayPlayed,
+      streak_3: currentStreak,
+    };
   }
 
   async resetAllLocalData(): Promise<void> {

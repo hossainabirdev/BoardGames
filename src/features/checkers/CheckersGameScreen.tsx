@@ -27,6 +27,11 @@ import type {
   PlayerProfile,
 } from '../../shared/types/domain';
 import { CheckersBoard } from './CheckersBoard';
+import {
+  CheckersCapturedStrip,
+  CheckersPointsBar,
+  getCheckersMaterialSummary,
+} from './CheckersCapturedBar';
 
 export interface CheckersMatchConfig {
   mode: 'offline_ai' | 'pass_and_play';
@@ -376,19 +381,57 @@ export function CheckersGameScreen({
         />
       </div>
 
-      {/* Auto-Fit 8x8 Walnut Board */}
-      <div className="flex-1 min-h-0 flex items-center justify-center px-3 py-2">
-        <div className="w-[min(94vw,64dvh)] sm:w-[min(86vw,68dvh)] max-w-[540px] drop-shadow-[0_14px_28px_rgba(15,23,42,0.14)] dark:drop-shadow-[0_18px_36px_rgba(0,0,0,0.55)]">
-          <CheckersBoard
-            board={gameState.board}
-            currentTurn={gameState.currentTurn}
-            mustContinueFrom={gameState.mustContinueFrom}
-            lastMove={lastMove}
-            interactive={isHumanTurn}
-            onMove={executeMove}
-          />
-        </div>
-      </div>
+      {/* Captured Pieces & Material Points Bar */}
+      {(() => {
+        const material = getCheckersMaterialSummary(
+          gameState.board,
+          gameState.capturedByRed,
+          gameState.capturedByDark,
+        );
+        const redPlayer = gameState.players[0];
+        const darkPlayer = gameState.players[1];
+        return (
+          <div className="flex-1 min-h-0 flex flex-col items-center justify-center gap-1.5 px-3 py-1.5">
+            <div className="w-[min(94vw,54dvh)] sm:w-[min(86vw,58dvh)] max-w-[540px] space-y-1">
+              <CheckersCapturedStrip
+                playerName={darkPlayer.name}
+                side={2}
+                capturedOpponentCount={material.capturedByDark}
+                ownKingsCount={material.darkKings}
+                pointsLead={material.advantage < 0 ? Math.abs(material.advantage) : 0}
+                isActiveTurn={gameState.phase === 'playing' && gameState.currentTurn === 2}
+              />
+              <CheckersPointsBar
+                summary={material}
+                redName={redPlayer.name}
+                darkName={darkPlayer.name}
+              />
+            </div>
+
+            <div className="w-[min(94vw,54dvh)] sm:w-[min(86vw,58dvh)] max-w-[540px] drop-shadow-[0_14px_28px_rgba(15,23,42,0.14)] dark:drop-shadow-[0_18px_36px_rgba(0,0,0,0.55)]">
+              <CheckersBoard
+                board={gameState.board}
+                currentTurn={gameState.currentTurn}
+                mustContinueFrom={gameState.mustContinueFrom}
+                lastMove={lastMove}
+                interactive={isHumanTurn}
+                onMove={executeMove}
+              />
+            </div>
+
+            <div className="w-[min(94vw,54dvh)] sm:w-[min(86vw,58dvh)] max-w-[540px]">
+              <CheckersCapturedStrip
+                playerName={redPlayer.name}
+                side={1}
+                capturedOpponentCount={material.capturedByRed}
+                ownKingsCount={material.redKings}
+                pointsLead={material.advantage > 0 ? material.advantage : 0}
+                isActiveTurn={gameState.phase === 'playing' && gameState.currentTurn === 1}
+              />
+            </div>
+          </div>
+        );
+      })()}
 
       {/* Bottom Status Bar */}
       <div className="shrink-0 max-w-xl w-full mx-auto px-3 pt-1 pb-2.5">

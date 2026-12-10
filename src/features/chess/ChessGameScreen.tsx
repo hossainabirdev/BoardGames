@@ -26,6 +26,7 @@ import { pickRandomBotIdentity } from '../../shared/constants/bots';
 import { getAiBotWinReward } from '../../shared/constants/economy';
 import type { AiDifficulty, BotIdentity, PlayerProfile } from '../../shared/types/domain';
 import { ChessBoard } from './ChessBoard';
+import { ChessCapturedPiecesStrip, ChessPointsBar } from './ChessCapturedBar';
 import { ChessPieceSvg } from './ChessPieces';
 
 export interface ChessMatchConfig {
@@ -355,14 +356,12 @@ export function ChessGameScreen({
     syncSnapshot();
   };
 
-  const renderCapturedStrip = (pieces: PieceSymbol[], color: 'w' | 'b') => (
-    <div className="flex items-center -space-x-1 min-h-[18px]">
-      {pieces.slice(0, 8).map((p, idx) => (
-        <div key={idx} className="w-4 h-4">
-          <ChessPieceSvg type={p} color={color} className="w-full h-full" />
-        </div>
-      ))}
-    </div>
+  const renderCapturedStrip = (pieces: PieceSymbol[], color: 'w' | 'b', lead = 0) => (
+    <ChessCapturedPiecesStrip
+      pieces={pieces}
+      capturedColor={color}
+      pointsLead={lead}
+    />
   );
 
   let resultHeading = 'Draw';
@@ -542,11 +541,10 @@ export function ChessGameScreen({
               </span>
             </p>
             <div className="flex items-center gap-2">
-              {renderCapturedStrip(snapshot.capturedByBlack, 'w')}
-              {snapshot.materialAdvantage < 0 && (
-                <span className="text-[11px] font-mono font-semibold text-slate-500 dark:text-cyan-300">
-                  +{Math.abs(snapshot.materialAdvantage)}
-                </span>
+              {renderCapturedStrip(
+                snapshot.capturedByBlack,
+                'w',
+                snapshot.materialAdvantage < 0 ? Math.abs(snapshot.materialAdvantage) : 0,
               )}
             </div>
           </div>
@@ -565,9 +563,20 @@ export function ChessGameScreen({
         )}
       </div>
 
+      {/* Material Points Bar */}
+      <div className="shrink-0 max-w-xl w-full mx-auto px-3 pb-1">
+        <ChessPointsBar
+          materialAdvantage={snapshot.materialAdvantage}
+          whiteName={profile.displayName}
+          blackName={
+            config.mode === 'offline_ai' ? botOpponent.displayName : 'Player 2'
+          }
+        />
+      </div>
+
       {/* Auto-Fit Square Board */}
       <div className="flex-1 min-h-0 flex items-center justify-center px-2 py-1">
-        <div className="w-[min(94vw,58dvh)] sm:w-[min(84vw,64dvh)] lg:w-[min(68vw,70dvh)] aspect-square drop-shadow-[0_14px_28px_rgba(15,23,42,0.14)] dark:drop-shadow-[0_18px_36px_rgba(0,0,0,0.55)]">
+        <div className="w-[min(94vw,55dvh)] sm:w-[min(84vw,61dvh)] lg:w-[min(68vw,68dvh)] aspect-square drop-shadow-[0_14px_28px_rgba(15,23,42,0.14)] dark:drop-shadow-[0_18px_36px_rgba(0,0,0,0.55)]">
           <ChessBoard
             snapshot={snapshot}
             selectedSquare={selectedSquare}
@@ -588,11 +597,10 @@ export function ChessGameScreen({
               <span className="truncate">{profile.displayName} (White)</span>
             </p>
             <div className="flex items-center gap-2">
-              {renderCapturedStrip(snapshot.capturedByWhite, 'b')}
-              {snapshot.materialAdvantage > 0 && (
-                <span className="text-[11px] font-mono font-semibold text-blue-600 dark:text-cyan-400">
-                  +{snapshot.materialAdvantage}
-                </span>
+              {renderCapturedStrip(
+                snapshot.capturedByWhite,
+                'b',
+                snapshot.materialAdvantage > 0 ? snapshot.materialAdvantage : 0,
               )}
             </div>
           </div>

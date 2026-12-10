@@ -29,6 +29,7 @@ import type {
 } from '../../shared/types/domain';
 import { LudoDice } from '../ludo/LudoDice';
 import { SnakesLaddersBoard } from './SnakesLaddersBoard';
+import { useSnakesLaddersAnimation } from './useSnakesLaddersAnimation';
 
 export interface SnakesLaddersMatchConfig {
   mode: 'offline_ai' | 'pass_and_play';
@@ -98,27 +99,29 @@ export function SnakesLaddersGameScreen({
   const [gameState, setGameState] = useState<SnakesLaddersGameState>(() =>
     createSnakesLaddersGame(config.format, setupInfo.players),
   );
-  const [displayPositions, setDisplayPositions] = useState<number[]>(() =>
-    gameState.players.map((p) => p.position),
-  );
   const [rolling, setRolling] = useState(false);
-  const [animatingMove, setAnimatingMove] = useState(false);
-  const [highlightSquare, setHighlightSquare] = useState<number | null>(null);
   const [isPaused, setIsPaused] = useState(false);
   const [resultDismissed, setResultDismissed] = useState(false);
   const [newlyUnlockedIds, setNewlyUnlockedIds] = useState<string[]>([]);
   const [startedAt, setStartedAt] = useState(() => Date.now());
   const recordedRef = useRef(false);
-  const animationTimersRef = useRef<number[]>([]);
+  const rollTimerRef = useRef<number | null>(null);
 
-  const clearAnimTimers = useCallback(() => {
-    for (const t of animationTimersRef.current) {
-      window.clearTimeout(t);
+  const {
+    displayPositions,
+    slideCoords,
+    highlightSquare,
+    isAnimatingMove: animatingMove,
+  } = useSnakesLaddersAnimation(gameState, startedAt);
+
+  const clearRollTimer = useCallback(() => {
+    if (rollTimerRef.current !== null) {
+      window.clearTimeout(rollTimerRef.current);
+      rollTimerRef.current = null;
     }
-    animationTimersRef.current = [];
   }, []);
 
-  useEffect(() => () => clearAnimTimers(), [clearAnimTimers]);
+  useEffect(() => () => clearRollTimer(), [clearRollTimer]);
 
   const activePlayer = gameState.players[gameState.currentTurnIndex];
   const canHumanRoll =
@@ -136,64 +139,16 @@ export function SnakesLaddersGameScreen({
       hapticService.tap();
       setRolling(true);
 
-      const rollTimer = window.setTimeout(() => {
+      rollTimerRef.current = window.setTimeout(() => {
+        rollTimerRef.current = null;
         setRolling(false);
-        const nextState = applySnakesLaddersRoll(gameState, explicitRoll);
-        setGameState(nextState);
-
-        const mv = nextState.lastMove;
-        if (!mv) return;
-
-        // Step-by-step hop animation then ladder climb / snake slide
-        const steps: number[] = [];
-        for (let sq = mv.from + 1; sq <= mv.landedSquare; sq += 1) {
-          steps.push(sq);
-        }
-        if (steps.length === 0) {
-          setDisplayPositions(nextState.players.map((p) => p.position));
-          return;
-        }
-
-        setAnimatingMove(true);
-        const stepDelay = 115;
-
-        steps.forEach((sq, i) => {
-          const t = window.setTimeout(() => {
-            soundService.playTokenMove();
-            setDisplayPositions((prev) =>
-              prev.map((pos, idx) => (idx === mv.playerIndex ? sq : pos)),
-            );
-            setHighlightSquare(sq);
-          }, i * stepDelay);
-          animationTimersRef.current.push(t);
+        setGameState((prev) => {
+          if (prev.winnerIndex !== null) return prev;
+          return applySnakesLaddersRoll(prev, explicitRoll);
         });
-
-        const afterHopsMs = steps.length * stepDelay + 120;
-        const finishTimer = window.setTimeout(() => {
-          if (mv.jump) {
-            if (mv.jump.kind === 'ladder') {
-              soundService.playCapture();
-              hapticService.success();
-            } else {
-              soundService.playClick();
-              hapticService.tap();
-            }
-          }
-          setDisplayPositions(nextState.players.map((p) => p.position));
-          setHighlightSquare(mv.to);
-          const settleTimer = window.setTimeout(() => {
-            setHighlightSquare(null);
-            setAnimatingMove(false);
-          }, 220);
-          animationTimersRef.current.push(settleTimer);
-        }, afterHopsMs);
-
-        animationTimersRef.current.push(finishTimer);
       }, 340);
-
-      animationTimersRef.current.push(rollTimer);
     },
-    [animatingMove, gameState, rolling],
+    [animatingMove, gameState.winnerIndex, rolling],
   );
 
   // AI turn trigger
@@ -277,12 +232,10 @@ export function SnakesLaddersGameScreen({
   ]);
 
   const handleRematch = () => {
-    clearAnimTimers();
+    clearRollTimer();
     soundService.playClick();
     recordedRef.current = false;
     setRolling(false);
-    setAnimatingMove(false);
-    setHighlightSquare(null);
     setIsPaused(false);
     setResultDismissed(false);
     setNewlyUnlockedIds([]);
@@ -290,7 +243,6 @@ export function SnakesLaddersGameScreen({
     setSetupInfo(nextSetup);
     const fresh = createSnakesLaddersGame(config.format, nextSetup.players);
     setGameState(fresh);
-    setDisplayPositions(fresh.players.map((p) => p.position));
     setStartedAt(Date.now());
   };
 
@@ -441,6 +393,7 @@ export function SnakesLaddersGameScreen({
             gameState={gameState}
             displayPositions={displayPositions}
             highlightSquare={highlightSquare}
+            slideCoords={slideCoords}
           />
         </div>
       </div>

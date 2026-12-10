@@ -15,7 +15,7 @@ import type {
   SyncQueueItem,
   WalletSnapshot,
 } from '../../shared/types/domain';
-import { COIN_ECONOMY } from '../../shared/constants/economy';
+import { COIN_ECONOMY, type DailyQuestId } from '../../shared/constants/economy';
 import type {
   DirectRoomInvite,
   MatchmakingTicketStatus,
@@ -170,6 +170,7 @@ export interface IBackendAdapter {
   getPaymentConfig(): Promise<ApiResponse<PaymentGatewayConfig>>;
   startRewardedAdSession(): Promise<ApiResponse<RewardedAdTicketClient>>;
   claimDailyReward(): Promise<ApiResponse<WalletSnapshot>>;
+  claimDailyQuest(questId: DailyQuestId): Promise<ApiResponse<WalletSnapshot>>;
   claimRewardedAd(adSessionId: string, signature: string): Promise<ApiResponse<WalletSnapshot>>;
   claimAiBotWin(
     matchId: string,
@@ -844,6 +845,21 @@ class HttpBackendAdapter implements IBackendAdapter {
     const res = await this.requestJson<WalletSnapshot>(
       '/api/wallet/daily-claim',
       { method: 'POST' },
+      true,
+    );
+    if (res.ok && res.data) {
+      this.setWallet(res.data);
+    }
+    return res;
+  }
+
+  async claimDailyQuest(questId: DailyQuestId): Promise<ApiResponse<WalletSnapshot>> {
+    const res = await this.requestJson<WalletSnapshot>(
+      '/api/wallet/quest-claim',
+      {
+        method: 'POST',
+        body: JSON.stringify({ questId }),
+      },
       true,
     );
     if (res.ok && res.data) {

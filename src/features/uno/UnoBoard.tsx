@@ -77,10 +77,10 @@ function OpponentSeatBadge({
       data-uno-seat={player.index}
       className={`relative flex ${
         compact
-          ? 'flex-col w-full min-w-0 px-1.5 py-1 gap-0.5 rounded-xl'
+          ? 'flex-col w-full min-w-0 px-1.5 py-1.5 gap-1 rounded-xl'
           : vertical
-            ? 'flex-col min-w-[88px] max-w-[108px] px-2.5 py-1.5 gap-1 rounded-2xl'
-            : 'flex-col sm:flex-row sm:gap-2.5 px-2.5 py-1.5 gap-1 rounded-2xl'
+            ? 'flex-col min-w-[92px] max-w-[112px] px-2.5 py-2 gap-1 rounded-2xl'
+            : 'flex-col sm:flex-row sm:gap-2.5 px-3 py-1.5 gap-1 rounded-2xl'
       } items-center border transition-all duration-200 ${
         isRecentActor
           ? 'bg-cyan-50 dark:bg-cyan-950/90 border-cyan-400 ring-2 ring-cyan-400/75 shadow-lg shadow-cyan-500/20 scale-[1.03]'
@@ -99,31 +99,31 @@ function OpponentSeatBadge({
         <span className={`w-2 h-2 rounded-full shrink-0 ${seatDot}`} />
         <span
           className={`text-[11px] font-extrabold text-slate-900 dark:text-white truncate ${
-            compact ? 'max-w-[54px]' : 'max-w-[78px] sm:max-w-[110px]'
+            compact ? 'max-w-[56px]' : 'max-w-[82px] sm:max-w-[116px]'
           }`}
         >
           {cleanName}
         </span>
         {player.isBot && (
-          <span className="px-1 py-[1px] rounded bg-indigo-500/15 dark:bg-cyan-500/20 text-indigo-700 dark:text-cyan-300 text-[8px] font-black tracking-wider shrink-0">
-            BOT
+          <span className="text-[9px] font-bold uppercase tracking-wider text-slate-400 dark:text-cyan-300/80 shrink-0">
+            Bot
           </span>
         )}
       </div>
 
-      {/* Clear Card Count Badge + Mini Fanned UNO Stack */}
+      {/* Card Count & Mini Fanned UNO Stack */}
       <div className={`flex ${vertical || compact ? 'flex-col' : 'flex-row'} items-center ${compact ? 'gap-1' : 'gap-1.5'}`}>
         <span
-          className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-extrabold tabular-nums border shrink-0 ${
+          className={`inline-flex items-center gap-1 text-[11px] font-extrabold tabular-nums shrink-0 ${
             player.hand.length === 1
-              ? 'bg-rose-600 text-white border-rose-500 animate-pulse'
+              ? 'px-2 py-0.5 rounded-full bg-rose-600 text-white animate-pulse'
               : isCurrentTurn
-                ? 'bg-amber-500 text-slate-950 border-amber-400'
-                : 'bg-slate-100 dark:bg-white/12 text-slate-800 dark:text-slate-100 border-slate-200 dark:border-white/15'
+                ? 'text-amber-700 dark:text-amber-300'
+                : 'text-slate-700 dark:text-slate-200'
           }`}
         >
           <span>{player.hand.length}</span>
-          <span className="text-[9px] font-bold opacity-90">
+          <span className="text-[10px] font-semibold opacity-85">
             {player.hand.length === 1 && player.unoCalled
               ? 'UNO!'
               : player.hand.length === 1
@@ -140,9 +140,9 @@ function OpponentSeatBadge({
               <div
                 key={idx}
                 style={{ transform: `rotate(${tilt}deg)` }}
-                className="w-4 h-6 rounded-[4px] p-[1.5px] bg-white shadow-xs ring-1 ring-slate-900/15"
+                className="w-3.5 h-5 sm:w-4 sm:h-6 rounded-[3.5px] p-[1px] bg-white shadow-xs ring-1 ring-slate-900/15"
               >
-                <div className="w-full h-full rounded-[2.5px] bg-slate-900 flex items-center justify-center overflow-hidden">
+                <div className="w-full h-full rounded-[2px] bg-slate-900 flex items-center justify-center overflow-hidden">
                   <div className="w-[82%] h-[58%] rounded-full bg-[#e21820] -rotate-24 border border-amber-300/70" />
                 </div>
               </div>
@@ -508,7 +508,7 @@ export function UnoBoard({
       </div>
 
       {/* Middle Arena Felt: Left Seat + Center Piles + Right Seat */}
-      <div className="flex-1 min-h-0 flex items-center justify-between gap-2 sm:gap-4">
+      <div className="flex-1 min-h-0 flex items-center justify-between gap-2 sm:gap-4 py-0.5">
         {/* Left Seat (4P desktop/tablet only) */}
         {leftOpponent ? (
           <div className="hidden sm:block shrink-0">
@@ -536,34 +536,39 @@ export function UnoBoard({
         )}
 
         {/* Center Classic Emerald Felt Table */}
-        <div className="w-full flex-1 h-full min-h-[180px] max-h-[268px] rounded-[28px] sm:rounded-[36px] bg-gradient-to-br from-emerald-600 via-emerald-700 to-teal-800 dark:from-emerald-800 dark:via-emerald-900 dark:to-teal-950 border-[3px] border-emerald-300/65 dark:border-emerald-500/40 ring-1 ring-inset ring-white/20 shadow-[inset_0_2px_28px_rgba(0,0,0,0.28),0_16px_32px_-8px_rgba(15,23,42,0.24)] flex flex-col items-center justify-center gap-2.5 p-3 sm:p-4 relative overflow-hidden">
+        <div className="w-full flex-1 h-full min-h-[196px] max-h-[320px] sm:max-h-[360px] rounded-[24px] sm:rounded-[32px] bg-[radial-gradient(ellipse_at_center,#0f9f6e_0%,#047857_54%,#064e3b_100%)] dark:bg-[radial-gradient(ellipse_at_center,#047857_0%,#064e3b_58%,#022c22_100%)] border-[3px] border-emerald-200/70 dark:border-emerald-500/40 ring-1 ring-inset ring-white/20 shadow-[inset_0_2px_32px_rgba(0,0,0,0.28),0_16px_32px_-8px_rgba(15,23,42,0.24)] flex flex-col items-center justify-evenly gap-2 px-3 py-3 sm:p-5 relative overflow-hidden">
           {/* Active Color + Direction Indicator */}
-          <div className="flex flex-wrap items-center justify-center gap-2">
-            <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold border border-white/30 bg-white/92 dark:bg-slate-950/75 text-slate-900 dark:text-white shadow-xs">
+          <div className="flex flex-wrap items-center justify-center gap-2 text-[11px] font-bold">
+            <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full border border-white/30 bg-white/92 dark:bg-slate-950/75 text-slate-900 dark:text-white shadow-xs">
               <span className={`w-2.5 h-2.5 rounded-full ${colorMeta.dotClass}`} />
               Active: {colorMeta.label}
             </span>
 
-            {playerCount === 4 ? (
-              <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-white/18 text-white border border-white/25 backdrop-blur-xs">
-                {gameState.direction === 1 ? (
-                  <RotateCw size={12} className="text-amber-300" />
-                ) : (
-                  <RotateCcw size={12} className="text-cyan-200" />
-                )}
-                {gameState.direction === 1 ? 'Clockwise' : 'Counter-CW'}
-              </span>
-            ) : (
-              <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-white/18 text-amber-100 border border-white/25 backdrop-blur-xs">
-                2P: Reverse = Skip
-              </span>
-            )}
+            <span className="inline-flex items-center gap-1 text-white/95 drop-shadow-xs">
+              <span aria-hidden="true" className="opacity-65">·</span>
+              {playerCount === 4 ? (
+                <>
+                  {gameState.direction === 1 ? (
+                    <RotateCw size={12} className="text-amber-300" />
+                  ) : (
+                    <RotateCcw size={12} className="text-cyan-200" />
+                  )}
+                  <span>{gameState.direction === 1 ? 'Clockwise' : 'Counter-CW'}</span>
+                </>
+              ) : (
+                <span className="text-amber-100">2P: Reverse = Skip</span>
+              )}
+            </span>
           </div>
 
           {/* Draw Pile + Discard Pile */}
-          <div className="flex items-center justify-center gap-5 sm:gap-8">
-            <div className="flex flex-col items-center gap-1">
-              <div ref={drawSlotRef} className="inline-flex">
+          <div className="flex items-center justify-center gap-6 sm:gap-10">
+            <div className="flex flex-col items-center gap-1.5">
+              <div ref={drawSlotRef} className="relative inline-flex">
+                <div
+                  aria-hidden="true"
+                  className="absolute top-[3px] left-[3px] w-full h-full rounded-[12px] bg-slate-950/45 border border-white/25"
+                />
                 <UnoCardBack
                   size="md"
                   countBadge={gameState.drawPile.length}
@@ -572,7 +577,7 @@ export function UnoBoard({
                   onClick={canDrawFromPile ? onDrawCard : undefined}
                 />
               </div>
-              <span className="text-[10px] font-semibold text-white/90 drop-shadow-xs">
+              <span className="text-[11px] font-semibold text-white/90 drop-shadow-xs">
                 {canDrawFromPile
                   ? playableIds.size === 0
                     ? 'Tap to Draw'
@@ -582,14 +587,24 @@ export function UnoBoard({
             </div>
 
             {visibleDiscardCard && (
-              <div className="flex flex-col items-center gap-1">
-                <div
-                  ref={discardSlotRef}
-                  className={`p-1 rounded-2xl ring-3 ${colorMeta.ringClass} transition-all bg-white/10`}
-                >
-                  <UnoCardView card={visibleDiscardCard} size="md" />
+              <div className="flex flex-col items-center gap-1.5">
+                <div className="relative">
+                  {prevDiscard && (
+                    <div
+                      aria-hidden="true"
+                      className="absolute inset-0 -rotate-6 scale-[0.96] opacity-70 pointer-events-none"
+                    >
+                      <UnoCardView card={prevDiscard} size="md" />
+                    </div>
+                  )}
+                  <div
+                    ref={discardSlotRef}
+                    className={`relative p-1 rounded-[15px] ring-3 ${colorMeta.ringClass} transition-all bg-white/12`}
+                  >
+                    <UnoCardView card={visibleDiscardCard} size="md" />
+                  </div>
                 </div>
-                <span className="text-[10px] font-semibold text-white/90 drop-shadow-xs">
+                <span className="text-[11px] font-semibold text-white/90 drop-shadow-xs">
                   Discard
                 </span>
               </div>
@@ -597,50 +612,54 @@ export function UnoBoard({
           </div>
 
           {/* Drawn Card Action OR UNO Callout Bar */}
-          <div className="flex flex-wrap items-center justify-center gap-2">
-            {isViewerTurn && gameState.drawnPlayableCardId && (
-              <>
+          {(isViewerTurn && gameState.drawnPlayableCardId) ||
+          canShoutUno ||
+          (bottomPlayer.unoArmed && bottomPlayer.hand.length === 2) ? (
+            <div className="flex flex-wrap items-center justify-center gap-2">
+              {isViewerTurn && gameState.drawnPlayableCardId && (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const card = bottomPlayer.hand.find(
+                        (c) => c.id === gameState.drawnPlayableCardId,
+                      );
+                      if (card) handleCardClick(card);
+                    }}
+                    className="inline-flex items-center gap-1 px-3 py-1 rounded-full text-xs font-extrabold bg-emerald-400 hover:bg-emerald-300 text-slate-950 shadow cursor-pointer"
+                  >
+                    <Sparkles size={13} />
+                    Play Drawn Card
+                  </button>
+                  <button
+                    type="button"
+                    onClick={onKeepDrawnCard}
+                    className="inline-flex items-center gap-1 px-3 py-1 rounded-full text-xs font-bold bg-white/20 hover:bg-white/30 text-white border border-white/35 cursor-pointer"
+                  >
+                    <Check size={13} />
+                    Keep &amp; Pass
+                  </button>
+                </>
+              )}
+
+              {canShoutUno && (
                 <button
                   type="button"
-                  onClick={() => {
-                    const card = bottomPlayer.hand.find(
-                      (c) => c.id === gameState.drawnPlayableCardId,
-                    );
-                    if (card) handleCardClick(card);
-                  }}
-                  className="inline-flex items-center gap-1 px-3 py-1 rounded-full text-xs font-extrabold bg-emerald-400 hover:bg-emerald-300 text-slate-950 shadow cursor-pointer"
+                  onClick={onShoutUno}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-1 rounded-full text-xs font-black tracking-wide bg-gradient-to-r from-rose-500 via-red-500 to-amber-500 text-white border-2 border-white shadow-lg animate-pulse cursor-pointer hover:scale-105 transition-transform"
                 >
-                  <Sparkles size={13} />
-                  Play Drawn Card
+                  <AlertCircle size={13} />
+                  SHOUT UNO!
                 </button>
-                <button
-                  type="button"
-                  onClick={onKeepDrawnCard}
-                  className="inline-flex items-center gap-1 px-3 py-1 rounded-full text-xs font-bold bg-white/20 hover:bg-white/30 text-white border border-white/35 cursor-pointer"
-                >
-                  <Check size={13} />
-                  Keep &amp; Pass
-                </button>
-              </>
-            )}
+              )}
 
-            {canShoutUno && (
-              <button
-                type="button"
-                onClick={onShoutUno}
-                className="inline-flex items-center gap-1.5 px-3.5 py-1 rounded-full text-xs font-black tracking-wide bg-gradient-to-r from-rose-500 via-red-500 to-amber-500 text-white border-2 border-white shadow-lg animate-pulse cursor-pointer hover:scale-105 transition-transform"
-              >
-                <AlertCircle size={13} />
-                SHOUT UNO!
-              </button>
-            )}
-
-            {bottomPlayer.unoArmed && bottomPlayer.hand.length === 2 && (
-              <span className="px-2.5 py-0.5 rounded-full bg-white/90 text-emerald-700 border border-emerald-400 text-[10px] font-bold shadow-xs">
-                UNO Armed!
-              </span>
-            )}
-          </div>
+              {bottomPlayer.unoArmed && bottomPlayer.hand.length === 2 && (
+                <span className="px-2.5 py-0.5 rounded-full bg-white/90 text-emerald-700 border border-emerald-400 text-[10px] font-bold shadow-xs">
+                  UNO Armed!
+                </span>
+              )}
+            </div>
+          ) : null}
         </div>
 
         {/* Right Seat (4P desktop/tablet only) */}
@@ -673,13 +692,13 @@ export function UnoBoard({
       {/* Viewer Playable Hand Dock */}
       <div
         ref={viewerDockRef}
-        className={`shrink-0 rounded-2xl bg-white/92 dark:bg-[#122238]/90 border backdrop-blur-md px-3 py-2.5 shadow-lg transition-all duration-200 ${
+        className={`shrink-0 rounded-2xl bg-white/95 dark:bg-[#122238]/92 border backdrop-blur-md px-2.5 sm:px-3.5 py-2 sm:py-2.5 shadow-lg transition-all duration-200 ${
           recentActor?.seatIndex === viewerSeatIndex
             ? 'border-cyan-400 ring-2 ring-cyan-400/50'
             : 'border-slate-200/90 dark:border-white/15'
         }`}
       >
-        <div className="flex items-center justify-between gap-2 mb-1">
+        <div className="flex items-center justify-between gap-2 px-0.5 mb-0.5">
           <div className="flex items-center gap-2 min-w-0">
             <span className="text-xs font-bold text-slate-900 dark:text-white truncate">
               {bottomPlayer.name}&apos;s Hand ({bottomPlayer.hand.length})
@@ -701,13 +720,21 @@ export function UnoBoard({
           >
             {isViewerTurn
               ? playableIds.size > 0
-                ? `${playableIds.size} playable card${playableIds.size === 1 ? '' : 's'}`
-                : 'No match — Tap Draw Pile'
-              : 'Waiting for turn...'}
+                ? `${playableIds.size} playable`
+                : 'Tap Draw Pile'
+              : 'Waiting...'}
           </span>
         </div>
 
-        <div className="flex items-center -space-x-1 sm:space-x-1.5 overflow-x-auto pb-1.5 pt-3.5 px-1">
+        <div
+          className={`flex items-center ${
+            bottomPlayer.hand.length > 7
+              ? '-space-x-3 sm:-space-x-1'
+              : bottomPlayer.hand.length > 5
+                ? '-space-x-1.5 sm:space-x-1'
+                : 'space-x-1 sm:space-x-2'
+          } overflow-x-auto pb-1.5 pt-3.5 px-1.5`}
+        >
           {bottomPlayer.hand.map((card) => {
             const isPlayable = playableIds.has(card.id);
             const isDrawnHighlight = gameState.drawnPlayableCardId === card.id;

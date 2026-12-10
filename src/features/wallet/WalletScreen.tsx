@@ -8,6 +8,7 @@ import {
   Coins,
   Copy,
   CreditCard,
+  Flame,
   Gift,
   Globe,
   PlayCircle,
@@ -15,6 +16,7 @@ import {
   ShieldCheck,
   Smartphone,
   Sparkles,
+  Target,
   Zap,
 } from 'lucide-react';
 import { Button } from '../../design-system/components/Button';
@@ -27,6 +29,7 @@ import {
 } from '../../design-system/components/GameCraftIcons';
 import { Modal } from '../../design-system/components/Modal';
 import { EmptyState, LoadingState } from '../../design-system/components/StateViews';
+import { localRepository } from '../../offline/repositories/localRepository';
 import { soundService } from '../../services/audio/soundService';
 import {
   backendAdapter,
@@ -37,12 +40,14 @@ import { hapticService } from '../../services/haptics/hapticService';
 import {
   AD_FREE_PLANS,
   COIN_ECONOMY,
+  DAILY_QUEST_CATALOG,
   PAID_MONTHLY_PASSES,
   SUPPORTED_CURRENCIES,
   detectCountryFromBrowserLocale,
   formatCurrencyPrice,
   getCountryName,
   getCurrencyForCountry,
+  type DailyQuestId,
   type PaidMonthlyPassPackage,
 } from '../../shared/constants/economy';
 import {
@@ -131,6 +136,12 @@ export function WalletScreen({ profile, wallet: externalWallet, onOpenAuth }: Wa
   const [checkoutError, setCheckoutError] = useState<string | null>(null);
   const [lastReceipt, setLastReceipt] = useState<MonthlyPassReceipt | null>(null);
   const [failedImages, setFailedImages] = useState<Record<string, boolean>>({});
+  const [questProgress, setQuestProgress] = useState<Record<DailyQuestId, number>>({
+    quest_win_2: 0,
+    quest_ludo_cap_3: 0,
+    quest_play_3: 0,
+    streak_3: 0,
+  });
 
   useEffect(() => {
     const resolvedCountry =
@@ -156,12 +167,14 @@ export function WalletScreen({ profile, wallet: externalWallet, onOpenAuth }: Wa
     let active = true;
     const syncWallet = async () => {
       await backendAdapter.ensureOnlineSession(profile);
-      const [snapshot, cfgRes] = await Promise.all([
+      const [snapshot, cfgRes, qProgress] = await Promise.all([
         backendAdapter.getAuthoritativeWallet(),
         backendAdapter.getPaymentConfig(),
+        localRepository.getDailyQuestProgress(),
       ]);
       if (!active) return;
       setWallet(snapshot);
+      setQuestProgress(qProgress);
       if (cfgRes.ok && cfgRes.data) {
         setPaymentConfig(cfgRes.data);
       }
@@ -176,6 +189,9 @@ export function WalletScreen({ profile, wallet: externalWallet, onOpenAuth }: Wa
       if (active && next) {
         setWallet(next);
         setLoading(false);
+        void localRepository.getDailyQuestProgress().then((qp) => {
+          if (active) setQuestProgress(qp);
+        });
       }
     });
     return () => {
@@ -216,6 +232,31 @@ export function WalletScreen({ profile, wallet: externalWallet, onOpenAuth }: Wa
       setFeedback({
         type: 'err',
         text: res.error?.message ?? 'Unable to claim daily coins.',
+      });
+    }
+  };
+
+  const handleClaimQuest = async (questId: DailyQuestId) => {
+    soundService.playClick();
+    hapticService.tap();
+    setFeedback(null);
+    setBusyAction(`quest_${questId}`);
+    await backendAdapter.ensureOnlineSession(profile);
+    const res = await backendAdapter.claimDailyQuest(questId);
+    setBusyAction(null);
+    if (res.ok && res.data) {
+      setWallet(res.data);
+      soundService.playVictory();
+      hapticService.success();
+      const quest = DAILY_QUEST_CATALOG.find((q) => q.id === questId);
+      setFeedback({
+        type: 'ok',
+        text: `${quest?.title ?? 'Mission'} completed! +${quest?.rewardCoins ?? COIN_ECONOMY.DAILY_QUEST_REWARD} coins credited to your Vault.`,
+      });
+    } else {
+      setFeedback({
+        type: 'err',
+        text: res.error?.message ?? 'Unable to claim mission reward right now.',
       });
     }
   };
@@ -665,6 +706,116 @@ export function WalletScreen({ profile, wallet: externalWallet, onOpenAuth }: Wa
               </Button>
             </div>
           </div>
+        </div>
+      </section>
+
+      {/* 2b. Daily Missions & Win Streak Bonus (+5 Coins Each) */}
+      <section className="space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 className="text-base sm:text-lg font-bold text-slate-900 dark:text-slate-100">
+              Daily Missions &amp; Win Streak Bonus
+            </h2>
+            <p className="text-xs text-slate-600 dark:text-slate-400">
+              Complete today&apos;s missions or build a 3-win streak to claim +{COIN_ECONOMY.DAILY_QUEST_REWARD} coins each · Resets daily (UTC).
+            </p>
+          </div>
+          <span className="text-xs font-bold tabular-nums text-amber-600 dark:text-amber-400">
+            {(wallet.claimedDailyQuestIds ?? []).length}/{DAILY_QUEST_CATALOG.length} claimed today
+          </span>
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-3">
+          {DAILY_QUEST_CATALOG.map((quest) => {
+            const current = Math.min(quest.target, questProgress[quest.id] ?? 0);
+            const pct = Math.round((current / Math.max(1, quest.target)) * 100);
+            const claimed = (wallet.claimedDailyQuestIds ?? []).includes(quest.id);
+            const ready = current >= quest.target && !claimed;
+            const isStreak = quest.kind === 'streak';
+
+            return (
+              <div
+                key={quest.id}
+                className={`p-3.5 sm:p-4 rounded-2xl border game-card flex flex-col justify-between gap-3 transition-colors ${
+                  ready
+                    ? 'bg-amber-50/70 dark:bg-amber-950/20 border-amber-400/60 dark:border-amber-400/40'
+                    : claimed
+                      ? 'bg-emerald-50/50 dark:bg-emerald-950/15 border-emerald-500/30'
+                      : 'bg-white dark:bg-[#0d1629] border-slate-200 dark:border-cyan-400/15'
+                }`}
+              >
+                <div className="space-y-2">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="flex items-center gap-2 min-w-0">
+                      <span
+                        className={`w-7 h-7 rounded-lg flex items-center justify-center shrink-0 ${
+                          isStreak
+                            ? 'bg-orange-500/15 text-orange-600 dark:text-orange-400'
+                            : 'bg-blue-500/15 text-blue-600 dark:text-blue-400'
+                        }`}
+                      >
+                        {isStreak ? <Flame size={15} /> : <Target size={15} />}
+                      </span>
+                      <div className="min-w-0">
+                        <h3 className="text-sm font-bold leading-tight text-slate-900 dark:text-slate-100 truncate">
+                          {quest.title}
+                        </h3>
+                        <p className="text-[11px] font-semibold text-amber-600 dark:text-amber-400 tabular-nums">
+                          +{quest.rewardCoins} Coins
+                        </p>
+                      </div>
+                    </div>
+                    <span className="text-xs font-mono font-bold text-slate-700 dark:text-slate-200 tabular-nums shrink-0">
+                      {current}/{quest.target}
+                    </span>
+                  </div>
+
+                  <p className="text-[11px] text-slate-600 dark:text-slate-300 leading-snug">
+                    {quest.description}
+                  </p>
+
+                  <div className="h-1.5 w-full rounded-full bg-slate-200 dark:bg-slate-800 overflow-hidden">
+                    <div
+                      className={`h-full rounded-full transition-all duration-300 ${
+                        claimed
+                          ? 'bg-emerald-500'
+                          : ready
+                            ? 'bg-amber-500'
+                            : isStreak
+                              ? 'bg-orange-500'
+                              : 'bg-blue-500'
+                      }`}
+                      style={{ width: `${pct}%` }}
+                    />
+                  </div>
+                </div>
+
+                <Button
+                  variant={ready ? 'gold' : 'secondary'}
+                  size="sm"
+                  fullWidth
+                  disabled={!ready || busyAction === `quest_${quest.id}`}
+                  onClick={() => void handleClaimQuest(quest.id)}
+                >
+                  {claimed ? (
+                    <>
+                      <Check size={14} />
+                      Claimed Today
+                    </>
+                  ) : busyAction === `quest_${quest.id}` ? (
+                    'Claiming...'
+                  ) : ready ? (
+                    <>
+                      <Coins size={14} />
+                      Claim +{quest.rewardCoins}
+                    </>
+                  ) : (
+                    `${current}/${quest.target} Progress`
+                  )}
+                </Button>
+              </div>
+            );
+          })}
         </div>
       </section>
 

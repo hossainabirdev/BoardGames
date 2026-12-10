@@ -1,4 +1,4 @@
-import { useId } from 'react';
+import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Crown, Star } from 'lucide-react';
 import {
   applyLudoMove,
@@ -20,11 +20,181 @@ import {
   type LudoGameState,
   type LudoMoveOutcome,
 } from '../../engines/ludo/ludoEngine';
+import { soundService } from '../../services/audio/soundService';
 
 interface LudoBoardProps {
   state: LudoGameState;
   isHumanTurn: boolean;
   onSelectPiece: (pieceIndex: 0 | 1 | 2 | 3) => void;
+  onAnimatingChange?: (animating: boolean) => void;
+}
+
+function buildStateProgressMap(state: LudoGameState): Map<string, number> {
+  const map = new Map<string, number>();
+  for (const p of state.players) {
+    for (const pc of p.pieces) {
+      map.set(`${p.seatIndex}-${pc.index}`, pc.progress);
+    }
+  }
+  return map;
+}
+
+function prefersReducedMotion(): boolean {
+  return (
+    typeof window !== 'undefined' &&
+    typeof window.matchMedia === 'function' &&
+    window.matchMedia('(prefers-reduced-motion: reduce)').matches
+  );
+}
+
+function useLudoStepAnimation(
+  state: LudoGameState,
+  onAnimatingChange?: (animating: boolean) => void,
+) {
+  const [visualProgressMap, setVisualProgressMap] = useState<Map<string, number>>(() =>
+    buildStateProgressMap(state),
+  );
+  const [animatingMoverKey, setAnimatingMoverKey] = useState<string | null>(null);
+
+  const prevMetaRef = useRef<{
+    startedAt: number;
+    format: LudoGameState['format'];
+    map: Map<string, number>;
+  }>({
+    startedAt: state.startedAt,
+    format: state.format,
+    map: buildStateProgressMap(state),
+  });
+  const timersRef = useRef<number[]>([]);
+  const animatingRef = useRef(false);
+  const onAnimatingChangeRef = useRef(onAnimatingChange);
+  onAnimatingChangeRef.current = onAnimatingChange;
+
+  const setAnimating = useCallback((next: boolean) => {
+    if (animatingRef.current !== next) {
+      animatingRef.current = next;
+      onAnimatingChangeRef.current?.(next);
+    }
+  }, []);
+
+  const clearTimers = useCallback(() => {
+    for (const t of timersRef.current) {
+      window.clearTimeout(t);
+    }
+    timersRef.current = [];
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      clearTimers();
+      setAnimating(false);
+    };
+  }, [clearTimers, setAnimating]);
+
+  useEffect(() => {
+    const prevMeta = prevMetaRef.current;
+    const nextMap = buildStateProgressMap(state);
+
+    if (prevMeta.startedAt !== state.startedAt || prevMeta.format !== state.format) {
+      clearTimers();
+      prevMetaRef.current = {
+        startedAt: state.startedAt,
+        format: state.format,
+        map: nextMap,
+      };
+      setVisualProgressMap(nextMap);
+      setAnimatingMoverKey(null);
+      setAnimating(false);
+      return;
+    }
+
+    const forwardMoves: Array<{ key: string; from: number; to: number }> = [];
+    const capturedDrops: Array<{ key: string; from: number }> = [];
+
+    for (const [key, nextProg] of nextMap.entries()) {
+      const prevProg = prevMeta.map.get(key) ?? nextProg;
+      if (nextProg > prevProg) {
+        forwardMoves.push({ key, from: prevProg, to: nextProg });
+      } else if (prevProg >= 0 && nextProg === -1) {
+        capturedDrops.push({ key, from: prevProg });
+      }
+    }
+
+    prevMetaRef.current = {
+      startedAt: state.startedAt,
+      format: state.format,
+      map: nextMap,
+    };
+
+    if (forwardMoves.length === 0 || prefersReducedMotion()) {
+      clearTimers();
+      setVisualProgressMap(nextMap);
+      setAnimatingMoverKey(null);
+      setAnimating(false);
+      return;
+    }
+
+    // Animate primary forward-moving pawn cell-by-cell
+    const mover = forwardMoves[0];
+    const steps: number[] = [];
+    if (mover.from === -1 && mover.to >= 0) {
+      for (let p = 0; p <= mover.to; p += 1) {
+        steps.push(p);
+      }
+    } else {
+      for (let p = mover.from + 1; p <= mover.to; p += 1) {
+        steps.push(p);
+      }
+    }
+
+    if (steps.length <= 1 && capturedDrops.length === 0) {
+      clearTimers();
+      setVisualProgressMap(nextMap);
+      setAnimatingMoverKey(null);
+      setAnimating(false);
+      return;
+    }
+
+    clearTimers();
+    setAnimating(true);
+    setAnimatingMoverKey(mover.key);
+
+    // Hold captured pawns on their old tile until the mover arrives
+    const holdCapturedMap = new Map(nextMap);
+    for (const cap of capturedDrops) {
+      holdCapturedMap.set(cap.key, cap.from);
+    }
+    holdCapturedMap.set(mover.key, mover.from);
+    setVisualProgressMap(holdCapturedMap);
+
+    const stepMs = 105;
+    steps.forEach((stepProg, idx) => {
+      const t = window.setTimeout(() => {
+        if (idx < steps.length - 1) {
+          soundService.playTokenMove();
+        }
+        setVisualProgressMap((prev) => {
+          const updated = new Map(prev);
+          updated.set(mover.key, stepProg);
+          return updated;
+        });
+      }, idx * stepMs);
+      timersRef.current.push(t);
+    });
+
+    const settleDelay = Math.max(1, steps.length) * stepMs + 45;
+    const settleTimer = window.setTimeout(() => {
+      setVisualProgressMap(nextMap);
+      setAnimatingMoverKey(null);
+      const releaseTimer = window.setTimeout(() => {
+        setAnimating(false);
+      }, 95);
+      timersRef.current.push(releaseTimer);
+    }, settleDelay);
+    timersRef.current.push(settleTimer);
+  }, [clearTimers, setAnimating, state]);
+
+  return { visualProgressMap, animatingMoverKey };
 }
 
 const COLOR_STYLES: Record<
@@ -433,18 +603,27 @@ function projectHexBoardPoint(arm: number, lane: number, ring: number) {
   };
 }
 
+interface LudoInternalBoardProps extends LudoBoardProps {
+  visualProgressMap: Map<string, number>;
+  animatingMoverKey: string | null;
+}
+
 function LudoHexBoard({
   state,
   isHumanTurn,
   onSelectPiece,
-}: LudoBoardProps) {
+  visualProgressMap,
+  animatingMoverKey,
+}: LudoInternalBoardProps) {
   const activePlayer = state.players[state.currentTurnIndex];
 
   const positionedPieces = state.players.flatMap((player) =>
     player.pieces.map((piece) => {
-      const pt = getHexBoardSvgPoint(player.color, piece.index, piece.progress);
+      const pieceKey = `${player.seatIndex}-${piece.index}`;
+      const displayProg = visualProgressMap.get(pieceKey) ?? piece.progress;
+      const pt = getHexBoardSvgPoint(player.color, piece.index, displayProg);
       const key = `${pt.x.toFixed(1)},${pt.y.toFixed(1)}`;
-      return { player, piece, pt, key };
+      return { player, piece, pieceKey, pt, key };
     }),
   );
 
@@ -681,7 +860,7 @@ function LudoHexBoard({
                 );
               })}
 
-            {positionedPieces.map(({ player, piece, pt, key }) => {
+            {positionedPieces.map(({ player, piece, pieceKey, pt, key }) => {
               const stack = groupedByKey.get(key) ?? [];
               const stackIndex = stack.findIndex(
                 (item) =>
@@ -699,6 +878,7 @@ function LudoHexBoard({
                 state.phase === 'awaiting_move' &&
                 player.seatIndex === activePlayer.seatIndex &&
                 state.legalPieceIndices.includes(piece.index);
+              const isHopping = animatingMoverKey === pieceKey;
 
               let offsetX = 0;
               let offsetY = 0;
@@ -714,7 +894,7 @@ function LudoHexBoard({
 
               return (
                 <button
-                  key={`${player.seatIndex}-${piece.index}`}
+                  key={pieceKey}
                   type="button"
                   disabled={!isMovable}
                   onClick={() => isMovable && onSelectPiece(piece.index)}
@@ -722,12 +902,12 @@ function LudoHexBoard({
                   style={{
                     top: `${topPct}%`,
                     left: `${leftPct}%`,
-                    transform: `translate(-50%, ${isMovable ? '-68%' : '-58%'}) scale(${
-                      isMovable ? 1.18 : stackCount > 1 ? 0.8 : 1.02
+                    transform: `translate(-50%, ${isHopping ? '-76%' : isMovable ? '-68%' : '-58%'}) scale(${
+                      isHopping ? 1.18 : isMovable ? 1.18 : stackCount > 1 ? 0.8 : 1.02
                     })`,
-                    zIndex: isMovable ? 35 : 12 + Math.round(pt.y / 40),
+                    zIndex: isHopping ? 40 : isMovable ? 35 : 12 + Math.round(pt.y / 40),
                   }}
-                  className={`absolute pointer-events-auto w-[6.2%] h-[7.8%] min-w-[19px] min-h-[24px] transition-[top,left,transform,opacity] duration-200 flex items-center justify-center ${
+                  className={`absolute pointer-events-auto w-[6.2%] h-[7.8%] min-w-[19px] min-h-[24px] transition-[top,left,transform,opacity] duration-100 ease-out flex items-center justify-center ${
                     isMovable
                       ? 'cursor-pointer drop-shadow-[0_0_12px_rgba(250,204,21,0.95)]'
                       : isMultiChoice && player.seatIndex === activePlayer.seatIndex
@@ -754,13 +934,21 @@ export function LudoBoard({
   state,
   isHumanTurn,
   onSelectPiece,
+  onAnimatingChange,
 }: LudoBoardProps) {
+  const { visualProgressMap, animatingMoverKey } = useLudoStepAnimation(
+    state,
+    onAnimatingChange,
+  );
+
   if (isHexLudoFormat(state.format)) {
     return (
       <LudoHexBoard
         state={state}
         isHumanTurn={isHumanTurn}
         onSelectPiece={onSelectPiece}
+        visualProgressMap={visualProgressMap}
+        animatingMoverKey={animatingMoverKey}
       />
     );
   }
@@ -769,9 +957,11 @@ export function LudoBoard({
 
   const positionedPieces = state.players.flatMap((player) =>
     player.pieces.map((piece) => {
-      const coord = getPieceBoardCoord(player.color, piece.index, piece.progress);
+      const pieceKey = `${player.seatIndex}-${piece.index}`;
+      const displayProg = visualProgressMap.get(pieceKey) ?? piece.progress;
+      const coord = getPieceBoardCoord(player.color, piece.index, displayProg);
       const key = `${coord.row.toFixed(2)},${coord.col.toFixed(2)}`;
-      return { player, piece, coord, key };
+      return { player, piece, pieceKey, coord, key };
     }),
   );
 
@@ -917,7 +1107,7 @@ export function LudoBoard({
                 );
               })}
 
-            {positionedPieces.map(({ player, piece, coord, key }) => {
+            {positionedPieces.map(({ player, piece, pieceKey, coord, key }) => {
               const stack = groupedByKey.get(key) ?? [];
               const stackIndex = stack.findIndex(
                 (item) =>
@@ -935,6 +1125,7 @@ export function LudoBoard({
                 state.phase === 'awaiting_move' &&
                 player.seatIndex === activePlayer.seatIndex &&
                 state.legalPieceIndices.includes(piece.index);
+              const isHopping = animatingMoverKey === pieceKey;
 
               let offsetX = 0;
               let offsetY = 0;
@@ -950,7 +1141,7 @@ export function LudoBoard({
 
               return (
                 <button
-                  key={`${player.seatIndex}-${piece.index}`}
+                  key={pieceKey}
                   type="button"
                   disabled={!isMovable}
                   onClick={() => isMovable && onSelectPiece(piece.index)}
@@ -958,12 +1149,12 @@ export function LudoBoard({
                   style={{
                     top: `${topPct}%`,
                     left: `${leftPct}%`,
-                    transform: `translate(-50%, ${isMovable ? '-68%' : '-58%'}) scale(${
-                      isMovable ? 1.18 : stackCount > 1 ? 0.8 : 1.04
+                    transform: `translate(-50%, ${isHopping ? '-76%' : isMovable ? '-68%' : '-58%'}) scale(${
+                      isHopping ? 1.18 : isMovable ? 1.18 : stackCount > 1 ? 0.8 : 1.04
                     })`,
-                    zIndex: isMovable ? 35 : 12 + Math.round(coord.row),
+                    zIndex: isHopping ? 40 : isMovable ? 35 : 12 + Math.round(coord.row),
                   }}
-                  className={`absolute pointer-events-auto w-[7.2%] h-[8.8%] min-w-[22px] min-h-[26px] transition-[top,left,transform,opacity] duration-200 flex items-center justify-center ${
+                  className={`absolute pointer-events-auto w-[7.2%] h-[8.8%] min-w-[22px] min-h-[26px] transition-[top,left,transform,opacity] duration-100 ease-out flex items-center justify-center ${
                     isMovable
                       ? 'cursor-pointer drop-shadow-[0_0_12px_rgba(250,204,21,0.95)]'
                       : isMultiChoice && player.seatIndex === activePlayer.seatIndex

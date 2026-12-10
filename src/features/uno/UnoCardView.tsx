@@ -35,25 +35,25 @@ const SIZE_CLASSES: Record<
     iconPx: 16,
   },
   sm: {
-    box: 'w-[58px] h-[86px] sm:w-[66px] sm:h-[96px]',
+    box: 'w-[56px] h-[82px] sm:w-[68px] sm:h-[100px]',
     framePad: 'p-[3px]',
-    outerRadius: 'rounded-[11px]',
-    innerRadius: 'rounded-[8px]',
+    outerRadius: 'rounded-[10px]',
+    innerRadius: 'rounded-[7px]',
     corner: 'text-[10px] sm:text-[11px]',
     cornerPosTL: 'top-[3px] left-[4.5px]',
     cornerPosBR: 'bottom-[3px] right-[4.5px]',
-    centerNum: 'text-[22px] sm:text-[26px]',
-    iconPx: 24,
+    centerNum: 'text-[21px] sm:text-[26px]',
+    iconPx: 23,
   },
   md: {
-    box: 'w-[72px] h-[106px] sm:w-[82px] sm:h-[120px]',
+    box: 'w-[76px] h-[112px] sm:w-[86px] sm:h-[126px]',
     framePad: 'p-[3.5px]',
-    outerRadius: 'rounded-[13px]',
-    innerRadius: 'rounded-[9.5px]',
+    outerRadius: 'rounded-[12px]',
+    innerRadius: 'rounded-[8.5px]',
     corner: 'text-[11px] sm:text-xs',
     cornerPosTL: 'top-[4px] left-[5.5px]',
     cornerPosBR: 'bottom-[4px] right-[5.5px]',
-    centerNum: 'text-[28px] sm:text-[32px]',
+    centerNum: 'text-[29px] sm:text-[34px]',
     iconPx: 30,
   },
   lg: {
@@ -317,12 +317,12 @@ export function UnoCardView({
       aria-label={`${card.color} ${card.value}`}
       className={`group relative ${dims.box} ${dims.framePad} ${dims.outerRadius} bg-white shadow-[0_6px_14px_rgba(15,23,42,0.20)] ring-1 ring-slate-900/15 select-none transition-all duration-150 ${
         playable && onClick
-          ? 'cursor-pointer hover:-translate-y-3 hover:z-20 active:scale-95 ring-2 ring-amber-400 shadow-[0_10px_20px_-4px_rgba(245,158,11,0.55)] -translate-y-1.5'
+          ? 'cursor-pointer hover:-translate-y-2.5 hover:z-20 active:scale-95 ring-2 ring-amber-400 shadow-[0_10px_20px_-4px_rgba(245,158,11,0.55)] -translate-y-1.5'
           : onClick
             ? 'cursor-not-allowed'
             : 'cursor-default'
-      } ${dimmed ? 'opacity-60 saturate-85 translate-y-1' : ''} ${
-        highlighted ? 'ring-3 ring-cyan-400 -translate-y-2.5 z-10' : ''
+      } ${dimmed ? 'opacity-65 saturate-85 translate-y-1' : ''} ${
+        highlighted ? 'ring-3 ring-cyan-400 -translate-y-2 z-10' : ''
       }`}
     >
       {/* Inner Colored Card Face */}

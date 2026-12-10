@@ -11,6 +11,7 @@ interface SnakesLaddersBoardProps {
   gameState: SnakesLaddersGameState;
   displayPositions: number[];
   highlightSquare: number | null;
+  slideCoords?: Record<number, { x: number; y: number }>;
 }
 
 function buildLadderGeometry(fromSq: number, toSq: number) {
@@ -62,8 +63,47 @@ function buildSnakeCurve(fromSq: number, toSq: number, index: number) {
   return {
     head,
     tail,
+    c1x,
+    c1y,
+    c2x,
+    c2y,
     pathD: `M ${head.x.toFixed(2)} ${head.y.toFixed(2)} C ${c1x.toFixed(2)} ${c1y.toFixed(2)}, ${c2x.toFixed(2)} ${c2y.toFixed(2)}, ${tail.x.toFixed(2)} ${tail.y.toFixed(2)}`,
     angleDeg: (Math.atan2(dy, dx) * 180) / Math.PI,
+  };
+}
+
+export function evaluateSnakesJumpPoint(
+  fromSq: number,
+  toSq: number,
+  kind: 'ladder' | 'snake',
+  t: number,
+): { x: number; y: number } {
+  const clampedT = Math.max(0, Math.min(1, t));
+  if (kind === 'ladder') {
+    const start = squareToBoardPercent(fromSq);
+    const end = squareToBoardPercent(toSq);
+    return {
+      x: start.x + (end.x - start.x) * clampedT,
+      y: start.y + (end.y - start.y) * clampedT,
+    };
+  }
+  const snakeIdx = Math.max(
+    0,
+    SNAKES_LADDERS_SNAKES.findIndex((s) => s.from === fromSq && s.to === toSq),
+  );
+  const { head, tail, c1x, c1y, c2x, c2y } = buildSnakeCurve(fromSq, toSq, snakeIdx);
+  const u = 1 - clampedT;
+  return {
+    x:
+      u * u * u * head.x +
+      3 * u * u * clampedT * c1x +
+      3 * u * clampedT * clampedT * c2x +
+      clampedT * clampedT * clampedT * tail.x,
+    y:
+      u * u * u * head.y +
+      3 * u * u * clampedT * c1y +
+      3 * u * clampedT * clampedT * c2y +
+      clampedT * clampedT * clampedT * tail.y,
   };
 }
 
@@ -78,6 +118,7 @@ export function SnakesLaddersBoard({
   gameState,
   displayPositions,
   highlightSquare,
+  slideCoords,
 }: SnakesLaddersBoardProps) {
   // Build 10x10 visual grid cells top-left (row 0..9, col 0..9)
   const gridCells: Array<{
@@ -287,20 +328,29 @@ export function SnakesLaddersBoard({
 
           {/* Player Tokens Overlay */}
           {gameState.players.map((player, idx) => {
+            const customCoord = slideCoords?.[idx];
             const square = displayPositions[idx] ?? player.position;
-            if (square <= 0) return null;
+            if (square <= 0 && !customCoord) return null;
 
-            const coords = squareToBoardPercent(square);
-            const occupants = tokensBySquare.get(square) ?? [idx];
-            const slotIdx = occupants.indexOf(idx);
-            const totalHere = occupants.length;
-            const offsetAngle = (slotIdx / Math.max(1, totalHere)) * Math.PI * 2;
-            const offsetRadius = totalHere > 1 ? 2.1 : 0;
-            const leftPct = coords.x + Math.cos(offsetAngle) * offsetRadius;
-            const topPct = coords.y + Math.sin(offsetAngle) * offsetRadius;
+            let leftPct: number;
+            let topPct: number;
+            if (customCoord) {
+              leftPct = customCoord.x;
+              topPct = customCoord.y;
+            } else {
+              const coords = squareToBoardPercent(square);
+              const occupants = tokensBySquare.get(square) ?? [idx];
+              const slotIdx = occupants.indexOf(idx);
+              const totalHere = occupants.length;
+              const offsetAngle = (slotIdx / Math.max(1, totalHere)) * Math.PI * 2;
+              const offsetRadius = totalHere > 1 ? 2.1 : 0;
+              leftPct = coords.x + Math.cos(offsetAngle) * offsetRadius;
+              topPct = coords.y + Math.sin(offsetAngle) * offsetRadius;
+            }
             const style = SNAKES_LADDERS_COLOR_STYLES[player.color];
             const isCurrent =
               gameState.winnerIndex === null && gameState.currentTurnIndex === idx;
+            const isSliding = Boolean(customCoord);
 
             return (
               <div
@@ -309,13 +359,15 @@ export function SnakesLaddersBoard({
                   left: `${leftPct}%`,
                   top: `${topPct}%`,
                 }}
-                className={`absolute -translate-x-1/2 -translate-y-1/2 transition-all duration-200 ease-out pointer-events-none ${
-                  isCurrent ? 'z-20 scale-110' : 'z-10'
+                className={`absolute -translate-x-1/2 -translate-y-1/2 pointer-events-none ${
+                  isSliding
+                    ? 'transition-none z-30 scale-115'
+                    : `transition-all duration-100 ease-out ${isCurrent ? 'z-20 scale-110' : 'z-10'}`
                 }`}
               >
                 <div
                   className={`w-4 h-4 sm:w-5.5 sm:h-5.5 rounded-full bg-gradient-to-b ${style.tokenBg} border-2 border-white shadow-[0_2px_6px_rgba(0,0,0,0.45)] flex items-center justify-center ${
-                    isCurrent ? 'ring-2 ring-amber-300' : ''
+                    isCurrent || isSliding ? 'ring-2 ring-amber-300' : ''
                   }`}
                 >
                   <span className="text-[8px] sm:text-[9px] font-black text-white leading-none drop-shadow">

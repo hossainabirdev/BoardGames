@@ -102,6 +102,7 @@ export function LudoGameScreen({
   );
   const [rolling, setRolling] = useState(false);
   const [settlingDiceValue, setSettlingDiceValue] = useState<number | null>(null);
+  const [isAnimatingMove, setIsAnimatingMove] = useState(false);
   const [isPaused, setIsPaused] = useState(false);
   const [resultDismissed, setResultDismissed] = useState(false);
   const [newlyUnlockedIds, setNewlyUnlockedIds] = useState<string[]>([]);
@@ -118,7 +119,8 @@ export function LudoGameScreen({
     !isPaused &&
     !activePlayer.isBot &&
     !rolling &&
-    !isSettlingDice;
+    !isSettlingDice &&
+    !isAnimatingMove;
 
   const clearRollTimers = useCallback(() => {
     if (rollSpinTimerRef.current !== null) {
@@ -184,7 +186,7 @@ export function LudoGameScreen({
 
   useEffect(() => {
     if (gameState.phase === 'finished' || isPaused) return;
-    if (!activePlayer.isBot || rolling || isSettlingDice) return;
+    if (!activePlayer.isBot || rolling || isSettlingDice || isAnimatingMove) return;
 
     if (gameState.phase === 'awaiting_roll') {
       const timer = window.setTimeout(() => {
@@ -207,6 +209,7 @@ export function LudoGameScreen({
     executeMove,
     executeRoll,
     gameState,
+    isAnimatingMove,
     isPaused,
     isSettlingDice,
     rolling,
@@ -219,6 +222,7 @@ export function LudoGameScreen({
       isPaused ||
       rolling ||
       isSettlingDice ||
+      isAnimatingMove ||
       activePlayer.isBot ||
       gameState.legalPieceIndices.length !== 1
     ) {
@@ -234,6 +238,7 @@ export function LudoGameScreen({
     executeMove,
     gameState.legalPieceIndices,
     gameState.phase,
+    isAnimatingMove,
     isPaused,
     isSettlingDice,
     rolling,
@@ -257,7 +262,7 @@ export function LudoGameScreen({
   }, [gameState.phase, gameState.players]);
 
   useEffect(() => {
-    if (gameState.phase !== 'finished' || recordedMatchRef.current) return;
+    if (gameState.phase !== 'finished' || isAnimatingMove || recordedMatchRef.current) return;
     recordedMatchRef.current = true;
 
     const seatZero = gameState.players[0];
@@ -308,6 +313,7 @@ export function LudoGameScreen({
     setNewlyUnlockedIds([]);
     setRolling(false);
     setSettlingDiceValue(null);
+    setIsAnimatingMove(false);
     setGameState(
       createInitialLudoState(config.format, buildPlayersSetup(config, profile)),
     );
@@ -472,6 +478,7 @@ export function LudoGameScreen({
             state={gameState}
             isHumanTurn={isHumanTurn}
             onSelectPiece={executeMove}
+            onAnimatingChange={setIsAnimatingMove}
           />
         </div>
       </div>
@@ -504,13 +511,15 @@ export function LudoGameScreen({
               ? 'Rolling...'
               : isSettlingDice
                 ? `Rolled ${settlingDiceValue}`
-                : isHumanTurn && gameState.phase === 'awaiting_roll'
-                  ? 'Tap Dice'
-                  : isHumanTurn && gameState.phase === 'awaiting_move'
-                    ? gameState.legalPieceIndices.length === 1
-                      ? 'Auto-moving...'
-                      : 'Pick Pawn #1–#4'
-                    : 'Thinking...'}
+                : isAnimatingMove
+                  ? 'Moving...'
+                  : isHumanTurn && gameState.phase === 'awaiting_roll'
+                    ? 'Tap Dice'
+                    : isHumanTurn && gameState.phase === 'awaiting_move'
+                      ? gameState.legalPieceIndices.length === 1
+                        ? 'Auto-moving...'
+                        : 'Pick Pawn #1–#4'
+                      : 'Thinking...'}
           </span>
           <LudoDice
             value={settlingDiceValue ?? gameState.diceValue}
@@ -523,7 +532,7 @@ export function LudoGameScreen({
       </div>
 
       {/* Match Result Overlay */}
-      {gameState.phase === 'finished' && winner && (() => {
+      {gameState.phase === 'finished' && !isAnimatingMove && winner && (() => {
         const resultOutcome =
           gameState.winnerSeatIndex === 0 || config.mode === 'pass_and_play'
             ? 'win'

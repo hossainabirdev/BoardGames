@@ -28,6 +28,7 @@ import {
   SUPPORTED_CURRENCIES,
   getCurrencyForCountry,
   normalizeCountryCode,
+  type DailyQuestId,
 } from './src/shared/constants/economy';
 import type {
   AdFreePlanId,
@@ -46,6 +47,17 @@ import type {
 } from './src/shared/types/multiplayer';
 
 const VALID_GAMES = new Set<GameId>(['ludo', 'chess', 'carrom', 'connect4', 'checkers', 'tictactoe']);
+const ALL_VALID_GAMES = new Set<GameId>([
+  'ludo',
+  'chess',
+  'carrom',
+  'connect4',
+  'checkers',
+  'tictactoe',
+  'memory',
+  'snakes_ladders',
+  'uno',
+]);
 const VALID_DIFFICULTIES = new Set<AiDifficulty>(['easy', 'medium', 'hard', 'expert']);
 
 interface AuthedRequest extends Request {
@@ -369,7 +381,7 @@ export async function createBoardGamesServer() {
   app.get('/api/leaderboard', asyncHandler(async (req, res) => {
     const rawGame = typeof req.query.gameId === 'string' ? req.query.gameId : 'all';
     const gameId: GameId | 'all' =
-      rawGame === 'all' || !VALID_GAMES.has(rawGame as GameId) ? 'all' : (rawGame as GameId);
+      rawGame === 'all' || !ALL_VALID_GAMES.has(rawGame as GameId) ? 'all' : (rawGame as GameId);
     const session = verifySessionToken(extractBearerToken(req));
     const leaderboard = await persistenceStore.getLeaderboard(
       gameId,
@@ -921,7 +933,7 @@ export async function createBoardGamesServer() {
     const aiDifficulty: AiDifficulty = VALID_DIFFICULTIES.has(rawDifficulty)
       ? rawDifficulty
       : 'medium';
-    if (!VALID_GAMES.has(gameId)) {
+    if (!ALL_VALID_GAMES.has(gameId)) {
       res.status(400).json({
         ok: false,
         error: { code: 'INVALID_GAME', message: 'Invalid gameId.' },
@@ -993,6 +1005,31 @@ export async function createBoardGamesServer() {
       res.status(500).json({
         ok: false,
         error: { code: 'TRIAL_CLAIM_FAILED', message: 'Unable to claim free trial right now.' },
+      });
+    }
+  });
+
+  app.post('/api/wallet/quest-claim', requireAuth, async (req: AuthedRequest, res) => {
+    const user = req.sessionUser!;
+    const questId = typeof req.body?.questId === 'string' ? (req.body.questId as DailyQuestId) : '';
+    try {
+      const wallet = await persistenceStore.claimDailyQuest(
+        user.userId,
+        user.isGuest,
+        questId as DailyQuestId,
+      );
+      res.json({ ok: true, data: wallet });
+    } catch (err) {
+      if (err instanceof WalletMutationError) {
+        res.status(err.status).json({
+          ok: false,
+          error: { code: err.code, message: err.message },
+        });
+        return;
+      }
+      res.status(500).json({
+        ok: false,
+        error: { code: 'QUEST_CLAIM_FAILED', message: 'Unable to claim daily mission right now.' },
       });
     }
   });

@@ -20,6 +20,7 @@ import {
   SUPPORTED_CURRENCIES,
   getCurrencyForCountry,
   normalizeCountryCode,
+  type DailyQuestId,
 } from '../src/shared/constants/economy';
 import type {
   AdFreePlanId,
@@ -799,6 +800,21 @@ route('POST', '/api/wallet/trial-claim', async (ctx, req) => {
   } catch (e) {
     if (e instanceof WalletMutationError) return walletErrorResponse(e);
     return errJson('TRIAL_CLAIM_FAILED', 'Unable to claim free trial right now.', 500);
+  }
+});
+
+route('POST', '/api/wallet/quest-claim', async (ctx, req, _params, body) => {
+  const authed = await requireAuth(ctx, req);
+  if ('response' in authed) return authed.response;
+  const user = authed.session;
+  const b = (body ?? {}) as Record<string, unknown>;
+  const questId = typeof b.questId === 'string' ? (b.questId as DailyQuestId) : ('' as DailyQuestId);
+  try {
+    const wallet = await ctx.store.claimDailyQuest(user.userId, user.isGuest, questId);
+    return json({ ok: true, data: wallet });
+  } catch (e) {
+    if (e instanceof WalletMutationError) return walletErrorResponse(e);
+    return errJson('QUEST_CLAIM_FAILED', 'Unable to claim daily mission right now.', 500);
   }
 });
 

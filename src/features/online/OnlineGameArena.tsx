@@ -55,12 +55,19 @@ import type { LudoColor } from '../../engines/ludo/ludoEngine';
 import type { SnakesLaddersColor } from '../../engines/snakesladders/snakesLaddersEngine';
 import { CarromBoardCanvas } from '../carrom/CarromBoardCanvas';
 import { CheckersBoard } from '../checkers/CheckersBoard';
+import {
+  CheckersCapturedStrip,
+  CheckersPointsBar,
+  getCheckersMaterialSummary,
+} from '../checkers/CheckersCapturedBar';
 import { ChessBoard } from '../chess/ChessBoard';
+import { ChessCapturedPiecesStrip, ChessPointsBar } from '../chess/ChessCapturedBar';
 import { Connect4Board } from '../connect4/Connect4Board';
 import { LudoBoard, LudoQuickMoveBar } from '../ludo/LudoBoard';
 import { LudoDice } from '../ludo/LudoDice';
 import { MemoryBoard } from '../memory/MemoryBoard';
 import { SnakesLaddersBoard } from '../snakesladders/SnakesLaddersBoard';
+import { useSnakesLaddersAnimation } from '../snakesladders/useSnakesLaddersAnimation';
 import { TicTacToeBoard } from '../tictactoe/TicTacToeBoard';
 import { UnoBoard } from '../uno/UnoBoard';
 import {
@@ -134,6 +141,7 @@ export function OnlineGameArena({
   const [strikerOffset, setStrikerOffset] = useState(0);
   const [animCoins, setAnimCoins] = useState<CarromFrameCoin[] | null>(null);
   const [isAnimatingShot, setIsAnimatingShot] = useState(false);
+  const [isLudoAnimating, setIsLudoAnimating] = useState(false);
   const [resultDismissed, setResultDismissed] = useState(false);
   const [wsState, setWsState] = useState<RealtimeConnectionState>(() =>
     realtimeClient.getConnectionState(),
@@ -145,6 +153,13 @@ export function OnlineGameArena({
   const lastNotifiedCheckSeqRef = useRef<number>(-1);
   const recordedMatchKeyRef = useRef<string | null>(null);
   const soundPlayedKeyRef = useRef<string | null>(null);
+
+  const snakesAnim = useSnakesLaddersAnimation(
+    room.gameEnvelope?.gameId === 'snakes_ladders'
+      ? room.gameEnvelope.state
+      : null,
+    `${room.roomId}:${room.startedAt ?? room.createdAt}`,
+  );
 
   const sessionUser = backendAdapter.getSessionUser();
   const myUserId = sessionUser?.userId ?? profile.playerId;
@@ -446,6 +461,11 @@ export function OnlineGameArena({
       .replace(/\s+Bot$/i, '')
       .trim() || 'Online Opponent';
 
+    const ludoCapturesMade =
+      room.gameEnvelope?.gameId === 'ludo'
+        ? room.gameEnvelope.state.players[mySeatIndex]?.capturesMade ?? 0
+        : undefined;
+
     void onRecordMatch({
       gameId: room.gameId,
       mode: room.mode,
@@ -456,6 +476,7 @@ export function OnlineGameArena({
       outcome: isDraw ? 'draw' : didWin ? 'win' : 'loss',
       durationSeconds,
       endedAt: room.endedAt ?? Date.now(),
+      ludoCapturesMade,
     }).then((res) => {
       if (res.newlyUnlockedAchievementIds.length > 0) {
         setNewlyUnlockedIds(res.newlyUnlockedAchievementIds);
@@ -477,9 +498,13 @@ export function OnlineGameArena({
     room.gameEnvelope?.gameId === 'carrom' &&
     (isAnimatingShot ||
       (carromFramesCount > 0 && room.seq !== lastPlaybackSeqRef.current));
+  const waitingForBoardPlayback =
+    waitingForCarromPlayback ||
+    (room.gameEnvelope?.gameId === 'ludo' && isLudoAnimating) ||
+    (room.gameEnvelope?.gameId === 'snakes_ladders' && snakesAnim.isAnimatingMove);
 
   useEffect(() => {
-    if (room.status !== 'finished' || waitingForCarromPlayback) return;
+    if (room.status !== 'finished' || waitingForBoardPlayback) return;
     const matchKey = `${room.roomId}:${room.startedAt ?? room.createdAt}`;
     if (soundPlayedKeyRef.current === matchKey) return;
     soundPlayedKeyRef.current = matchKey;
@@ -503,7 +528,7 @@ export function OnlineGameArena({
     room.createdAt,
     room.winnerSeatIndices,
     mySeat?.seatIndex,
-    waitingForCarromPlayback,
+    waitingForBoardPlayback,
   ]);
 
   const dispatchAction = useCallback(
@@ -523,7 +548,7 @@ export function OnlineGameArena({
 
   // Auto-move in online Ludo when the active human player has only 1 legal piece to move
   useEffect(() => {
-    if (room.status !== 'active' || submitting) return;
+    if (room.status !== 'active' || submitting || isLudoAnimating) return;
     const env = room.gameEnvelope;
     if (!env || env.gameId !== 'ludo') return;
     const seatIdx = mySeat?.seatIndex ?? 0;
@@ -542,7 +567,7 @@ export function OnlineGameArena({
       void dispatchAction({ type: 'ludo:move', pieceIndex: onlyPiece });
     }, 260);
     return () => window.clearTimeout(timer);
-  }, [dispatchAction, mySeat?.seatIndex, room.gameEnvelope, room.status, submitting]);
+  }, [dispatchAction, isLudoAnimating, mySeat?.seatIndex, room.gameEnvelope, room.status, submitting]);
 
   const handleManualResync = useCallback(async () => {
     soundService.playClick();
@@ -1172,13 +1197,15 @@ export function OnlineGameArena({
                   !isFinished &&
                   envelope.state.currentTurnIndex === mySeatIdx &&
                   envelope.state.phase === 'awaiting_move' &&
-                  !submitting
+                  !submitting &&
+                  !isLudoAnimating
                 }
                 onSelectPiece={(pieceIndex) => {
                   soundService.playClick();
                   hapticService.move();
                   void dispatchAction({ type: 'ludo:move', pieceIndex });
                 }}
+                onAnimatingChange={setIsLudoAnimating}
               />
             </div>
             <LudoQuickMoveBar
@@ -1187,7 +1214,8 @@ export function OnlineGameArena({
                 !isFinished &&
                 envelope.state.currentTurnIndex === mySeatIdx &&
                 envelope.state.phase === 'awaiting_move' &&
-                !submitting
+                !submitting &&
+                !isLudoAnimating
               }
               onSelectPiece={(pieceIndex) => {
                 soundService.playClick();
@@ -1202,7 +1230,8 @@ export function OnlineGameArena({
                 canRoll={
                   !isFinished &&
                   envelope.state.currentTurnIndex === mySeatIdx &&
-                  envelope.state.phase === 'awaiting_roll'
+                  envelope.state.phase === 'awaiting_roll' &&
+                  !isLudoAnimating
                 }
                 activeColor={envelope.state.players[envelope.state.currentTurnIndex].color}
                 onRoll={() => {
@@ -1212,13 +1241,15 @@ export function OnlineGameArena({
                 }}
               />
               <span className="text-xs font-semibold text-slate-700 dark:text-slate-200">
-                {envelope.state.currentTurnIndex === mySeatIdx
-                  ? envelope.state.phase === 'awaiting_roll'
-                    ? 'Your Roll'
-                    : envelope.state.legalPieceIndices.length === 1
-                      ? 'Auto-moving pawn...'
-                      : 'Pick Pawn #1–#4'
-                  : `${envelope.state.players[envelope.state.currentTurnIndex].name}'s Turn`}
+                {isLudoAnimating
+                  ? 'Moving pawn...'
+                  : envelope.state.currentTurnIndex === mySeatIdx
+                    ? envelope.state.phase === 'awaiting_roll'
+                      ? 'Your Roll'
+                      : envelope.state.legalPieceIndices.length === 1
+                        ? 'Auto-moving pawn...'
+                        : 'Pick Pawn #1–#4'
+                    : `${envelope.state.players[envelope.state.currentTurnIndex].name}'s Turn`}
               </span>
             </div>
           </div>
@@ -1264,8 +1295,11 @@ export function OnlineGameArena({
             }
           };
 
+          const whiteName = room.seats[0]?.displayName ?? 'White';
+          const blackName = room.seats[1]?.displayName ?? 'Black';
+
           return (
-            <div className="w-full max-w-[min(92vw,520px)] flex flex-col items-center gap-2.5">
+            <div className="w-full max-w-[min(92vw,520px)] flex flex-col items-center gap-1.5">
               <div className="w-full flex items-center justify-between text-xs">
                 <span className="font-semibold">
                   {isFinished
@@ -1286,13 +1320,50 @@ export function OnlineGameArena({
                 )}
               </div>
 
-              <div className="w-full aspect-square max-h-[66dvh]">
+              {/* Black (Top) Captured Pieces + Points Bar */}
+              <div className="w-full space-y-1">
+                <div className="flex items-center justify-between gap-2 text-xs">
+                  <span className="font-semibold text-slate-700 dark:text-slate-200 truncate">
+                    {blackName} (Black{mySeatIdx === 1 ? ' · You' : ''})
+                  </span>
+                  <ChessCapturedPiecesStrip
+                    pieces={snap.capturedByBlack}
+                    capturedColor="w"
+                    pointsLead={
+                      snap.materialAdvantage < 0
+                        ? Math.abs(snap.materialAdvantage)
+                        : 0
+                    }
+                  />
+                </div>
+                <ChessPointsBar
+                  materialAdvantage={snap.materialAdvantage}
+                  whiteName={whiteName}
+                  blackName={blackName}
+                />
+              </div>
+
+              <div className="w-full aspect-square max-h-[54dvh]">
                 <ChessBoard
                   snapshot={snap}
                   selectedSquare={selectedSquare}
                   legalTargets={legalTargets}
                   interactive={isMyTurn}
                   onSquareClick={handleSquareClick}
+                />
+              </div>
+
+              {/* White (Bottom) Captured Pieces */}
+              <div className="w-full flex items-center justify-between gap-2 text-xs">
+                <span className="font-semibold text-slate-700 dark:text-slate-200 truncate">
+                  {whiteName} (White{mySeatIdx === 0 ? ' · You' : ''})
+                </span>
+                <ChessCapturedPiecesStrip
+                  pieces={snap.capturedByWhite}
+                  capturedColor="b"
+                  pointsLead={
+                    snap.materialAdvantage > 0 ? snap.materialAdvantage : 0
+                  }
                 />
               </div>
 
@@ -1452,31 +1523,86 @@ export function OnlineGameArena({
             st.moveHistory.length > 0
               ? st.moveHistory[st.moveHistory.length - 1]
               : null;
+          const isFlipped = mySeatIdx === 1;
+          const material = getCheckersMaterialSummary(
+            st.board,
+            st.capturedByRed,
+            st.capturedByDark,
+          );
+          const redName = room.seats[0]?.displayName ?? 'Crimson';
+          const darkName = room.seats[1]?.displayName ?? 'Obsidian';
+          const topSide: 1 | 2 = isFlipped ? 1 : 2;
+          const bottomSide: 1 | 2 = isFlipped ? 2 : 1;
 
           return (
-            <div className="w-full max-w-[min(94vw,520px)] flex flex-col items-center gap-3">
+            <div className="w-full max-w-[min(94vw,520px)] flex flex-col items-center gap-1.5">
               <p className="text-xs font-semibold text-slate-700 dark:text-slate-200 text-center">
                 {st.lastActionSummary}
               </p>
-              <CheckersBoard
-                board={st.board}
-                currentTurn={st.currentTurn}
-                mustContinueFrom={st.mustContinueFrom}
-                lastMove={lastMove}
-                interactive={isMyTurn}
-                flipped={mySeatIdx === 1}
-                onMove={(move) => {
-                  const isCapture = Math.abs(move.toRow - move.fromRow) === 2;
-                  soundService.playChessMove(isCapture);
-                  hapticService.move();
-                  void dispatchAction({
-                    type: 'checkers:move',
-                    fromRow: move.fromRow,
-                    fromCol: move.fromCol,
-                    toRow: move.toRow,
-                    toCol: move.toCol,
-                  });
-                }}
+              <CheckersCapturedStrip
+                playerName={topSide === 1 ? redName : darkName}
+                side={topSide}
+                capturedOpponentCount={
+                  topSide === 1 ? material.capturedByRed : material.capturedByDark
+                }
+                ownKingsCount={topSide === 1 ? material.redKings : material.darkKings}
+                pointsLead={
+                  topSide === 1
+                    ? material.advantage > 0
+                      ? material.advantage
+                      : 0
+                    : material.advantage < 0
+                      ? Math.abs(material.advantage)
+                      : 0
+                }
+                isActiveTurn={!isFinished && st.currentTurn === topSide}
+              />
+              <CheckersPointsBar
+                summary={material}
+                redName={redName}
+                darkName={darkName}
+              />
+              <div className="w-full max-w-[min(94vw,52dvh)]">
+                <CheckersBoard
+                  board={st.board}
+                  currentTurn={st.currentTurn}
+                  mustContinueFrom={st.mustContinueFrom}
+                  lastMove={lastMove}
+                  interactive={isMyTurn}
+                  flipped={isFlipped}
+                  onMove={(move) => {
+                    const isCapture = Math.abs(move.toRow - move.fromRow) === 2;
+                    soundService.playChessMove(isCapture);
+                    hapticService.move();
+                    void dispatchAction({
+                      type: 'checkers:move',
+                      fromRow: move.fromRow,
+                      fromCol: move.fromCol,
+                      toRow: move.toRow,
+                      toCol: move.toCol,
+                    });
+                  }}
+                />
+              </div>
+              <CheckersCapturedStrip
+                playerName={bottomSide === 1 ? redName : darkName}
+                side={bottomSide}
+                capturedOpponentCount={
+                  bottomSide === 1 ? material.capturedByRed : material.capturedByDark
+                }
+                ownKingsCount={
+                  bottomSide === 1 ? material.redKings : material.darkKings
+                }
+                pointsLead={
+                  bottomSide === 1
+                    ? material.advantage > 0
+                      ? material.advantage
+                      : 0
+                    : material.advantage < 0
+                      ? Math.abs(material.advantage)
+                      : 0
+                }
+                isActiveTurn={!isFinished && st.currentTurn === bottomSide}
               />
             </div>
           );
@@ -1562,7 +1688,10 @@ export function OnlineGameArena({
           const st = envelope.state;
           const activePlayer = st.players[st.currentTurnIndex];
           const isMyTurn =
-            !isFinished && st.currentTurnIndex === mySeatIdx && !submitting;
+            !isFinished &&
+            st.currentTurnIndex === mySeatIdx &&
+            !submitting &&
+            !snakesAnim.isAnimatingMove;
 
           return (
             <div className="w-full max-w-[min(92vw,520px)] flex flex-col items-center gap-3">
@@ -1572,8 +1701,9 @@ export function OnlineGameArena({
               <div className="w-full aspect-square max-h-[60dvh]">
                 <SnakesLaddersBoard
                   gameState={st}
-                  displayPositions={st.players.map((p) => p.position)}
-                  highlightSquare={st.lastMove?.to ?? null}
+                  displayPositions={snakesAnim.displayPositions}
+                  highlightSquare={snakesAnim.highlightSquare}
+                  slideCoords={snakesAnim.slideCoords}
                 />
               </div>
               <div className="flex items-center gap-3">
@@ -1589,9 +1719,11 @@ export function OnlineGameArena({
                   }}
                 />
                 <span className="text-xs font-semibold text-slate-700 dark:text-slate-200">
-                  {isMyTurn
-                    ? 'Your Roll'
-                    : `${activePlayer?.name ?? 'Opponent'}'s Turn`}
+                  {snakesAnim.isAnimatingMove
+                    ? 'Moving...'
+                    : isMyTurn
+                      ? 'Your Roll'
+                      : `${activePlayer?.name ?? 'Opponent'}'s Turn`}
                 </span>
               </div>
             </div>
@@ -1644,7 +1776,7 @@ export function OnlineGameArena({
       </main>
 
       {/* Match Completion & Rematch Overlay (Dismissible to inspect final board) */}
-      {isFinished && !waitingForCarromPlayback && (() => {
+      {isFinished && !waitingForBoardPlayback && (() => {
         const isDraw = room.winnerSeatIndices.length === 0;
         const didWin = room.winnerSeatIndices.includes(mySeatIdx);
         const winnerSeat =
