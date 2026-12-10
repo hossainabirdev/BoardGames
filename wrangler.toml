@@ -34,10 +34,10 @@ class_name = "RoomDurableObject"
 tag = "v1"
 new_sqlite_classes = ["RoomDurableObject"]
 
-# Noon leaderboard refresh (replaces the Express setTimeout noon timer).
-# Runs every 12h; the Worker recomputes snapshots for the new cycle.
+# Leaderboard refresh every 3 hours (replaces the Express setTimeout noon timer).
+# Runs every 3h; the Worker recomputes snapshots for the new cycle.
 [triggers]
-crons = ["0 0,12 * * *"]
+crons = ["0 */3 * * *"]
 
 [vars]
 ALLOWED_ORIGINS = "https://boardgames-online.pages.dev"
