@@ -673,7 +673,7 @@ export function GameModeModal({
     {
       id: 'offline_ai',
       title: 'vs AI',
-      sub: `Offline · +${getAiBotWinReward('easy')}–${getAiBotWinReward('expert')} Win`,
+      sub: `Offline · ${getAiBotWinReward('easy')}–${getAiBotWinReward('expert')} Win`,
       icon: Bot,
     },
     {
@@ -1062,29 +1062,43 @@ export function GameModeModal({
                             <span className="font-semibold text-slate-600 dark:text-slate-300">
                               AI Level
                             </span>
-                            <span className="font-bold text-amber-600 dark:text-amber-400 inline-flex items-center gap-1">
-                              <CraftCoinEmblem size={12} /> Win +{getAiBotWinReward(aiDifficulty)}
+                            <span
+                              className={`font-bold inline-flex items-center gap-1 ${
+                                getAiBotWinReward(aiDifficulty) > 0
+                                  ? 'text-amber-600 dark:text-amber-400'
+                                  : 'text-slate-500 dark:text-slate-400'
+                              }`}
+                            >
+                              <CraftCoinEmblem size={12} />{' '}
+                              {getAiBotWinReward(aiDifficulty) > 0
+                                ? `Win +${getAiBotWinReward(aiDifficulty)}`
+                                : 'Practice (0 Coins)'}
                             </span>
                           </div>
                           <div className="grid grid-cols-4 gap-1.5">
-                            {AI_LEVELS.map((lvl) => (
-                              <button
-                                key={lvl.id}
-                                type="button"
-                                onClick={() => {
-                                  soundService.playClick();
-                                  setAiDifficulty(lvl.id);
-                                }}
-                                className={`py-1.5 rounded-lg text-[11px] font-bold border cursor-pointer transition-colors flex flex-col items-center leading-tight ${
-                                  aiDifficulty === lvl.id
-                                    ? 'bg-slate-900 text-white border-slate-900 dark:bg-blue-600 dark:border-blue-600'
-                                    : 'bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700'
-                                }`}
-                              >
-                                <span>{lvl.label}</span>
-                                <span className="text-[9px] opacity-80">+{getAiBotWinReward(lvl.id)}</span>
-                              </button>
-                            ))}
+                            {AI_LEVELS.map((lvl) => {
+                              const reward = getAiBotWinReward(lvl.id);
+                              return (
+                                <button
+                                  key={lvl.id}
+                                  type="button"
+                                  onClick={() => {
+                                    soundService.playClick();
+                                    setAiDifficulty(lvl.id);
+                                  }}
+                                  className={`py-1.5 rounded-lg text-[11px] font-bold border cursor-pointer transition-colors flex flex-col items-center leading-tight ${
+                                    aiDifficulty === lvl.id
+                                      ? 'bg-slate-900 text-white border-slate-900 dark:bg-blue-600 dark:border-blue-600'
+                                      : 'bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700'
+                                  }`}
+                                >
+                                  <span>{lvl.label}</span>
+                                  <span className="text-[9px] opacity-80">
+                                    {reward > 0 ? `+${reward}` : '0 Coins'}
+                                  </span>
+                                </button>
+                              );
+                            })}
                           </div>
                         </div>
                       )}

@@ -10,9 +10,9 @@ import { COIN_ECONOMY, getAiBotWinReward } from '../../src/shared/constants/econ
 import { buildShareUrl, getShareableBaseUrl } from '../../src/shared/utils/appUrl';
 
 describe('Phase 10: Tiered AI Rewards, Username Login, Daily Noon Leaderboard, Gating & Branded URLs', () => {
-  it('awards exact difficulty-scaled AI coins (Easy +5, Medium +10, Hard +18, Expert +30) including guest offline replay', async () => {
-    expect(getAiBotWinReward('easy')).toBe(5);
-    expect(getAiBotWinReward('medium')).toBe(10);
+  it('awards exact difficulty-scaled AI coins (Easy 0, Medium +5, Hard +18, Expert +30) including guest offline replay', async () => {
+    expect(getAiBotWinReward('easy')).toBe(0);
+    expect(getAiBotWinReward('medium')).toBe(5);
     expect(getAiBotWinReward('hard')).toBe(18);
     expect(getAiBotWinReward('expert')).toBe(30);
 
@@ -52,8 +52,8 @@ describe('Phase 10: Tiered AI Rewards, Username Login, Daily Noon Leaderboard, G
 
     // Offline vs AI wins still credit cleanly when synced online
     const tiers = [
-      { diff: 'easy', expectedDelta: 5 },
-      { diff: 'medium', expectedDelta: 10 },
+      { diff: 'easy', expectedDelta: 0 },
+      { diff: 'medium', expectedDelta: 5 },
       { diff: 'hard', expectedDelta: 18 },
       { diff: 'expert', expectedDelta: 30 },
     ] as const;

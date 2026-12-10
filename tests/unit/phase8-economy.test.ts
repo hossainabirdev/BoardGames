@@ -17,7 +17,7 @@ import {
 } from '../../src/shared/constants/economy';
 
 describe('Phase 8: Coin Wallet Economy, Ads, Subscriptions, Referrals & Flags', () => {
-  it('computes exact coin arithmetic across starter, daily +10, ad +20, AI win +10, online -20/+20 refund, name -50, username -100 & yearly lock', async () => {
+  it('computes exact coin arithmetic across starter, daily +10, ad +20, AI win +5, online -20/+20 refund, name -50, username -100 & yearly lock', async () => {
     const uid = `usr_test_${crypto.randomUUID()}`;
     const initial = await persistenceStore.getWalletSnapshot(uid, false);
     expect(initial.authoritativeBalance).toBe(COIN_ECONOMY.STARTER_COINS_CLOUD);
@@ -38,22 +38,22 @@ describe('Phase 8: Coin Wallet Economy, Ads, Subscriptions, Referrals & Flags', 
     expect(afterAd.authoritativeBalance).toBe(110 + 20);
     expect(afterAd.dailyAdClaimsUsed).toBe(1);
 
-    // Offline Bot Win +10 (idempotent per matchId)
+    // Offline Bot Win +5 (Medium default, idempotent per matchId)
     const afterBotWin = await persistenceStore.creditAiBotWin(uid, false, 'match_bot_1', 'chess');
-    expect(afterBotWin.authoritativeBalance).toBe(130 + 10);
+    expect(afterBotWin.authoritativeBalance).toBe(130 + 5);
     const dupBotWin = await persistenceStore.creditAiBotWin(uid, false, 'match_bot_1', 'chess');
-    expect(dupBotWin.authoritativeBalance).toBe(140);
+    expect(dupBotWin.authoritativeBalance).toBe(135);
 
     // Online Match entry reserve (-20) + refund (+20)
     const afterEntry = await persistenceStore.reserveOnlineEntryFee(uid, false, 'res_q_1', 'ludo');
-    expect(afterEntry.authoritativeBalance).toBe(140 - 20);
+    expect(afterEntry.authoritativeBalance).toBe(135 - 20);
     await persistenceStore.refundOnlineEntryFee(uid, false, 'res_q_1', 'ludo');
     const afterRefund = await persistenceStore.getWalletSnapshot(uid, false);
-    expect(afterRefund.authoritativeBalance).toBe(140);
+    expect(afterRefund.authoritativeBalance).toBe(135);
 
     // Watch another Ad +20 so there are enough coins for both rename (-50) and username (-100)
     const afterSecondAd = await persistenceStore.claimRewardedAd(uid, false, 'ad_sess_test_2');
-    expect(afterSecondAd.authoritativeBalance).toBe(160);
+    expect(afterSecondAd.authoritativeBalance).toBe(155);
 
     // Display name edit (-50), Country edit (0), Username edit (-100 & 1/year lock)
     const afterRename = await persistenceStore.updateCloudProfileWithCoinRules(
@@ -67,7 +67,7 @@ describe('Phase 8: Coin Wallet Economy, Ads, Subscriptions, Referrals & Flags', 
         countryCode: 'GLOBAL',
       },
     );
-    expect(afterRename.wallet.authoritativeBalance).toBe(160 - 50);
+    expect(afterRename.wallet.authoritativeBalance).toBe(155 - 50);
     expect(afterRename.user.countryCode).toBe('BD');
 
     const afterUsername = await persistenceStore.updateCloudProfileWithCoinRules(
@@ -81,7 +81,7 @@ describe('Phase 8: Coin Wallet Economy, Ads, Subscriptions, Referrals & Flags', 
         countryCode: 'BD',
       },
     );
-    expect(afterUsername.wallet.authoritativeBalance).toBe(110 - 100);
+    expect(afterUsername.wallet.authoritativeBalance).toBe(105 - 100);
     expect(afterUsername.wallet.nextUsernameChangeAt).not.toBeNull();
 
     // Second username change within 1 year must be rejected
@@ -426,6 +426,46 @@ describe('Phase 8: Coin Wallet Economy, Ads, Subscriptions, Referrals & Flags', 
       }).then((r) => r.json());
       expect(dupRes.ok).toBe(true);
       expect(dupRes.data.wallet.authoritativeBalance).toBe(initialBal + 300);
+
+      // 5. Daily Quests & Win Streak Bonus award +5 coins once per UTC day
+      const questRes = await fetch(`${baseUrl}/api/wallet/quest-claim`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-Requested-With': 'BoardGames',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({ questId: 'quest_win_2' }),
+      }).then((r) => r.json());
+      expect(questRes.ok).toBe(true);
+      expect(questRes.data.authoritativeBalance).toBe(initialBal + 300 + 5);
+      expect(questRes.data.claimedDailyQuestIds).toContain('quest_win_2');
+
+      const dupQuestRes = await fetch(`${baseUrl}/api/wallet/quest-claim`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-Requested-With': 'BoardGames',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({ questId: 'quest_win_2' }),
+      });
+      expect(dupQuestRes.status).toBe(409);
+
+      const streakRes = await fetch(`${baseUrl}/api/wallet/quest-claim`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-Requested-With': 'BoardGames',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({ questId: 'streak_3' }),
+      }).then((r) => r.json());
+      expect(streakRes.ok).toBe(true);
+      expect(streakRes.data.authoritativeBalance).toBe(initialBal + 300 + 10);
+      expect(streakRes.data.claimedDailyQuestIds).toEqual(
+        expect.arrayContaining(['quest_win_2', 'streak_3']),
+      );
     } finally {
       await new Promise<void>((resolve) => server.httpServer.close(() => resolve()));
     }

@@ -151,6 +151,7 @@ export interface MatchHistoryRecord {
   coinsSpent: number;
   coinsEarned: number;
   endedAt: number;
+  ludoCapturesMade?: number;
 }
 
 export interface AchievementDefinition {
@@ -178,6 +179,8 @@ export type CoinTransactionType =
   | 'match_entry_refund'
   | 'match_win_online'
   | 'match_win_ai'
+  | 'quest_reward'
+  | 'streak_bonus'
   | 'profile_name_change'
   | 'profile_username_change'
   | 'referral_reward'
@@ -240,6 +243,7 @@ export interface WalletSnapshot {
   referralCount: number;
   lastUsernameChangedAt: number | null;
   nextUsernameChangeAt: number | null;
+  claimedDailyQuestIds?: string[];
   transactions: CoinTransaction[];
 }
 

@@ -23,10 +23,12 @@
 import {
   AD_FREE_PLANS,
   COIN_ECONOMY,
+  DAILY_QUEST_CATALOG,
   PAID_MONTHLY_PASSES,
   formatCurrencyPrice,
   getAiBotWinReward,
   normalizeCountryCode,
+  type DailyQuestId,
 } from '../src/shared/constants/economy';
 import type {
   AdFreePlanId,
@@ -500,6 +502,11 @@ export class D1PersistenceStore {
         ? wallet.lastUsernameChangedAt + COIN_ECONOMY.USERNAME_CHANGE_COOLDOWN_MS
         : null;
 
+    const questPrefix = `quest_${wallet.userId}_${today}_`;
+    const claimedDailyQuestIds = wallet.transactions
+      .filter((tx) => tx.idempotencyKey.startsWith(questPrefix))
+      .map((tx) => tx.idempotencyKey.slice(questPrefix.length));
+
     return {
       isConnectedToAuthority: true,
       authoritativeBalance: wallet.balance,
@@ -517,6 +524,7 @@ export class D1PersistenceStore {
       lastUsernameChangedAt: wallet.lastUsernameChangedAt,
       nextUsernameChangeAt:
         nextUsernameChangeAt && nextUsernameChangeAt > now ? nextUsernameChangeAt : null,
+      claimedDailyQuestIds,
       transactions: [...wallet.transactions].slice(0, 40),
     };
   }
@@ -1057,6 +1065,9 @@ export class D1PersistenceStore {
     }
     const wallet = await this.ensureWallet(userId, isGuest);
     const reward = getAiBotWinReward(aiDifficulty);
+    if (reward <= 0) {
+      return this.toWalletSnapshot(wallet);
+    }
     const tierLabel = aiDifficulty.charAt(0).toUpperCase() + aiDifficulty.slice(1);
     const credited = this.appendCredit(
       wallet,
@@ -1091,6 +1102,41 @@ export class D1PersistenceStore {
     return this.toWalletSnapshot(wallet);
   }
 
+  async claimDailyQuest(
+    userId: string,
+    isGuest: boolean,
+    questId: DailyQuestId,
+  ): Promise<WalletSnapshot> {
+    const quest = DAILY_QUEST_CATALOG.find((q) => q.id === questId);
+    if (!quest) {
+      throw new WalletMutationError('INVALID_QUEST', 'Unknown daily quest.', 400);
+    }
+    const now = Date.now();
+    const today = getUtcDateKey(now);
+    const wallet = await this.ensureWallet(userId, isGuest);
+    const idemKey = `quest_${userId}_${today}_${quest.id}`;
+
+    if (wallet.transactions.some((tx) => tx.idempotencyKey === idemKey)) {
+      throw new WalletMutationError(
+        'QUEST_ALREADY_CLAIMED',
+        `You have already claimed today's ${quest.title} reward (+${quest.rewardCoins} coins).`,
+        409,
+      );
+    }
+
+    this.appendCredit(
+      wallet,
+      idemKey,
+      quest.rewardCoins,
+      quest.kind === 'streak' ? 'streak_bonus' : 'quest_reward',
+      `${quest.title} completed (+${quest.rewardCoins} coins)`,
+      now,
+    );
+
+    await this.saveWallet(wallet);
+    return this.toWalletSnapshot(wallet, now);
+  }
+
   async reserveOnlineEntryFee(
     userId: string,
     isGuest: boolean,
@@ -1108,7 +1154,7 @@ export class D1PersistenceStore {
     if (!ok) {
       throw new WalletMutationError(
         'INSUFFICIENT_COINS',
-        `Online matches require ${COIN_ECONOMY.ONLINE_MATCH_ENTRY_FEE} coins (your balance: ${wallet.balance}). Claim daily coins, watch an ad, or beat an offline bot for +10 coins!`,
+        `Online matches require ${COIN_ECONOMY.ONLINE_MATCH_ENTRY_FEE} coins (your balance: ${wallet.balance}). Claim daily coins, complete a quest (+5), watch an ad, or beat Medium+ AI!`,
         402,
       );
     }

@@ -6,8 +6,8 @@ import type {
 } from '../types/domain';
 
 export const AI_BOT_REWARD_BY_DIFFICULTY: Record<AiDifficulty, number> = {
-  easy: 5,
-  medium: 10,
+  easy: 0,
+  medium: 5,
   hard: 18,
   expert: 30,
 };
@@ -17,16 +17,67 @@ export function getAiBotWinReward(difficulty?: AiDifficulty): number {
   return AI_BOT_REWARD_BY_DIFFICULTY[difficulty] ?? AI_BOT_REWARD_BY_DIFFICULTY.medium;
 }
 
+export type DailyQuestId =
+  | 'quest_win_2'
+  | 'quest_ludo_cap_3'
+  | 'quest_play_3'
+  | 'streak_3';
+
+export interface DailyQuestDefinition {
+  id: DailyQuestId;
+  title: string;
+  description: string;
+  target: number;
+  rewardCoins: number;
+  kind: 'quest' | 'streak';
+}
+
+export const DAILY_QUEST_CATALOG: readonly DailyQuestDefinition[] = [
+  {
+    id: 'quest_win_2',
+    title: 'Win 2 Matches',
+    description: 'Win any 2 matches today across any game.',
+    target: 2,
+    rewardCoins: 5,
+    kind: 'quest',
+  },
+  {
+    id: 'quest_ludo_cap_3',
+    title: 'Ludo Hunter',
+    description: 'Capture 3 opponent tokens in Ludo today.',
+    target: 3,
+    rewardCoins: 5,
+    kind: 'quest',
+  },
+  {
+    id: 'quest_play_3',
+    title: 'Daily Challenger',
+    description: 'Complete 3 matches today in any mode.',
+    target: 3,
+    rewardCoins: 5,
+    kind: 'quest',
+  },
+  {
+    id: 'streak_3',
+    title: '3-Win Streak Bonus',
+    description: 'Win 3 consecutive matches in a row.',
+    target: 3,
+    rewardCoins: 5,
+    kind: 'streak',
+  },
+] as const;
+
 export const COIN_ECONOMY = {
   STARTER_COINS_CLOUD: 100,
   STARTER_COINS_GUEST: 60,
   DAILY_FREE_REWARD: 10,
+  DAILY_QUEST_REWARD: 5,
   REWARDED_AD_COINS: 20,
   REWARDED_AD_DAILY_LIMIT: 10,
   REWARDED_AD_DURATION_SECONDS: 15,
   ONLINE_MATCH_ENTRY_FEE: 20,
   ONLINE_MATCH_WIN_PAYOUT: 40,
-  AI_BOT_WIN_REWARD: 10,
+  AI_BOT_WIN_REWARD: 5,
   DISPLAY_NAME_CHANGE_COST: 50,
   USERNAME_CHANGE_COST: 100,
   USERNAME_CHANGE_COOLDOWN_MS: 365 * 24 * 60 * 60 * 1000,

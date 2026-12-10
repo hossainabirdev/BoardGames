@@ -682,7 +682,8 @@ export default function App() {
     if (profile) {
       const supportsRemoteAiClaim =
         input.gameId !== 'snakes_ladders' && input.gameId !== 'uno';
-      if (input.mode === 'offline_ai' && isWin && supportsRemoteAiClaim) {
+      const aiRewardCoins = getAiBotWinReward(input.aiDifficulty);
+      if (input.mode === 'offline_ai' && isWin && supportsRemoteAiClaim && aiRewardCoins > 0) {
         const diff = input.aiDifficulty ?? 'medium';
         let claimedOnline = false;
         let invalidRemoteGame = false;
