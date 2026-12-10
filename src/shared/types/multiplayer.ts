@@ -9,7 +9,7 @@ import type { MemoryGameState } from '../../engines/memory/memoryEngine';
 import type { SnakesLaddersGameState } from '../../engines/snakesladders/snakesLaddersEngine';
 import type { TicTacToeGameState } from '../../engines/tictactoe/tictactoeEngine';
 import type { UnoColor, UnoGameState } from '../../engines/uno/unoEngine';
-import type { AiDifficulty, AvatarKey, GameId, GameMode } from './domain';
+import type { AiDifficulty, AppNotification, AvatarKey, GameId, GameMode } from './domain';
 
 export interface OnlineSeatPlayer {
   seatIndex: number;
@@ -163,5 +163,6 @@ export type WsServerMessage =
       declinedByName: string;
       roomId: string;
     }
-  | { type: 'invite:cancelled'; inviteId: string };
+  | { type: 'invite:cancelled'; inviteId: string }
+  | { type: 'notification:received'; notification: AppNotification };
 

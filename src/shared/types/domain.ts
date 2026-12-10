@@ -271,6 +271,38 @@ export interface FriendEntry {
   alreadyFriend?: boolean;
 }
 
+export interface FriendRequestEntry {
+  requestId: string;
+  requesterUserId: string;
+  requesterUsername: string;
+  requesterDisplayName: string;
+  requesterAvatarKey: AvatarKey;
+  requesterCountryCode: string;
+  recipientUserId: string;
+  recipientUsername: string;
+  recipientDisplayName: string;
+  recipientAvatarKey: AvatarKey;
+  recipientCountryCode: string;
+  status: 'pending' | 'accepted' | 'declined';
+  createdAt: number;
+  decidedAt: number | null;
+}
+
+export interface AppNotification {
+  notificationId: string;
+  userId: string;
+  type: 'friend_request_accepted';
+  title: string;
+  body: string;
+  data: {
+    friendUserId: string;
+    friendUsername: string;
+    requestId: string;
+  };
+  isRead: boolean;
+  createdAt: number;
+}
+
 export interface LeaderboardGameBreakdown {
   matchesPlayed: number;
   wins: number;

@@ -1,3 +1,4 @@
+import type { AppNotification } from '../../shared/types/domain';
 import type {
   DirectRoomInvite,
   MatchChatMessage,
@@ -27,6 +28,7 @@ type InviteDeclinedListener = (event: {
   declinedByName: string;
   roomId: string;
 }) => void;
+type NotificationReceivedListener = (notification: AppNotification) => void;
 
 export type RealtimeConnectionState =
   | 'disconnected'
@@ -53,6 +55,7 @@ class RealtimeClient {
   private inviteReceivedListeners = new Set<InviteReceivedListener>();
   private inviteCancelledListeners = new Set<InviteCancelledListener>();
   private inviteDeclinedListeners = new Set<InviteDeclinedListener>();
+  private notificationReceivedListeners = new Set<NotificationReceivedListener>();
   private connectionListeners = new Set<ConnectionStateListener>();
 
   constructor() {
@@ -205,6 +208,13 @@ class RealtimeClient {
         return;
       }
 
+      if (msg.type === 'notification:received') {
+        for (const l of this.notificationReceivedListeners) {
+          l(msg.notification);
+        }
+        return;
+      }
+
       if (msg.type === 'auth:error') {
         for (const l of this.errorListeners) {
           l({ message: msg.message });
@@ -353,6 +363,13 @@ class RealtimeClient {
     this.inviteDeclinedListeners.add(listener);
     return () => {
       this.inviteDeclinedListeners.delete(listener);
+    };
+  }
+
+  onNotificationReceived(listener: NotificationReceivedListener): () => void {
+    this.notificationReceivedListeners.add(listener);
+    return () => {
+      this.notificationReceivedListeners.delete(listener);
     };
   }
 

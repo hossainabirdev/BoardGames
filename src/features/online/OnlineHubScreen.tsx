@@ -277,10 +277,9 @@ export function OnlineHubScreen({
     setAddingFriendId(null);
     if (res.ok && res.data) {
       soundService.playChime();
-      setFriendIds((prev) => new Set(prev).add(res.data!.userId));
-      setFriendFeedback(`Added @${entry.username} to your Friends list.`);
+      setFriendFeedback(`Friend request sent to @${entry.username}.`);
     } else {
-      setFriendFeedback(res.error?.message ?? 'Unable to add friend right now.');
+      setFriendFeedback(res.error?.message ?? 'Unable to send friend request right now.');
     }
   };
 

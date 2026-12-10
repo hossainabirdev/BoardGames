@@ -1,5 +1,5 @@
-import type { ReactNode } from 'react';
-import { Cloud, Crown, Moon, Sun } from 'lucide-react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { Bell, CheckCheck, Cloud, Crown, Moon, Sun, UserCheck } from 'lucide-react';
 import { Avatar } from '../../design-system/components/Avatar';
 import { CountryFlag } from '../../design-system/components/CountryFlag';
 import {
@@ -13,7 +13,13 @@ import {
 } from '../../design-system/components/GameCraftIcons';
 import { adService } from '../../services/ads/adService';
 import { PWAInstallButton } from '../../pwa/PWAInstallButton';
-import type { NavDestination, PlayerProfile, ThemeMode, WalletSnapshot } from '../../shared/types/domain';
+import type {
+  AppNotification,
+  NavDestination,
+  PlayerProfile,
+  ThemeMode,
+  WalletSnapshot,
+} from '../../shared/types/domain';
 
 interface NavItem {
   id: NavDestination;
@@ -139,6 +145,10 @@ interface AppShellProps {
   themeMode?: ThemeMode;
   onToggleTheme?: () => void;
   onOpenAuth: () => void;
+  notifications?: AppNotification[];
+  unreadNotificationCount?: number;
+  onNotificationClick?: (notification: AppNotification) => void;
+  onMarkAllNotificationsRead?: () => void;
   children: ReactNode;
 }
 
@@ -150,6 +160,10 @@ export function AppShell({
   themeMode,
   onToggleTheme,
   onOpenAuth,
+  notifications = [],
+  unreadNotificationCount = 0,
+  onNotificationClick,
+  onMarkAllNotificationsRead,
   children,
 }: AppShellProps) {
   const adStatus = adService.getStatus();
@@ -157,6 +171,97 @@ export function AppShell({
   const coinBalance = wallet?.authoritativeBalance;
   const isAdFree = Boolean(wallet?.adFreeUntil && wallet.adFreeUntil > Date.now());
   const isCloudUser = profile.accountType !== 'local_guest';
+  const [notifOpen, setNotifOpen] = useState(false);
+  const desktopNotifRef = useRef<HTMLDivElement>(null);
+  const mobileNotifRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!notifOpen) return;
+    const onPointerDown = (event: PointerEvent) => {
+      const target = event.target as Node | null;
+      if (
+        desktopNotifRef.current?.contains(target) ||
+        mobileNotifRef.current?.contains(target)
+      ) {
+        return;
+      }
+      setNotifOpen(false);
+    };
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setNotifOpen(false);
+      }
+    };
+    document.addEventListener('pointerdown', onPointerDown);
+    document.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.removeEventListener('pointerdown', onPointerDown);
+      document.removeEventListener('keydown', onKeyDown);
+    };
+  }, [notifOpen]);
+
+  const renderNotificationPopover = () => {
+    if (!notifOpen) return null;
+    return (
+      <div
+        role="dialog"
+        aria-label="Notifications"
+        className="absolute right-0 mt-2 w-80 max-w-[calc(100vw-1.5rem)] rounded-2xl bg-white dark:bg-[#0d1629] border border-slate-200 dark:border-cyan-400/25 shadow-2xl z-50 overflow-hidden"
+      >
+        <div className="px-3.5 py-2.5 border-b border-slate-200/80 dark:border-slate-800 flex items-center justify-between gap-2">
+          <span className="text-xs font-bold text-slate-900 dark:text-slate-100">
+            Notifications{unreadNotificationCount > 0 ? ` (${unreadNotificationCount})` : ''}
+          </span>
+          {(notifications.length > 0 || unreadNotificationCount > 0) && onMarkAllNotificationsRead && (
+            <button
+              type="button"
+              onClick={() => {
+                onMarkAllNotificationsRead();
+              }}
+              className="text-[11px] font-semibold text-blue-600 dark:text-cyan-400 hover:underline inline-flex items-center gap-1 cursor-pointer"
+            >
+              <CheckCheck size={12} />
+              <span>Mark all read</span>
+            </button>
+          )}
+        </div>
+        {notifications.length === 0 ? (
+          <div className="px-4 py-6 text-center text-xs text-slate-500 dark:text-slate-400">
+            No unread notifications
+          </div>
+        ) : (
+          <div className="max-h-72 overflow-y-auto divide-y divide-slate-100 dark:divide-slate-800/80">
+            {notifications.map((notif) => (
+              <button
+                key={notif.notificationId}
+                type="button"
+                onClick={() => {
+                  setNotifOpen(false);
+                  onNotificationClick?.(notif);
+                }}
+                className="w-full text-left px-3.5 py-2.5 hover:bg-slate-50 dark:hover:bg-slate-800/60 transition-colors flex items-start gap-2.5 cursor-pointer"
+              >
+                <span className="mt-0.5 w-7 h-7 rounded-xl bg-emerald-500/12 border border-emerald-500/25 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0">
+                  <UserCheck size={14} />
+                </span>
+                <div className="min-w-0 flex-1">
+                  <p className="text-xs font-bold text-slate-900 dark:text-slate-100 truncate">
+                    {notif.title}
+                  </p>
+                  <p className="text-[11px] text-slate-600 dark:text-slate-300 leading-snug line-clamp-2">
+                    {notif.body}
+                  </p>
+                </div>
+                {!notif.isRead && (
+                  <span className="mt-1.5 w-2 h-2 rounded-full bg-blue-500 dark:bg-cyan-400 shrink-0" />
+                )}
+              </button>
+            ))}
+          </div>
+        )}
+      </div>
+    );
+  };
 
   return (
     <div className="min-h-screen flex text-slate-900 dark:text-slate-100">
@@ -291,6 +396,25 @@ export function AppShell({
 
           <div className="flex items-center gap-2.5 shrink-0">
             <PWAInstallButton />
+            {isCloudUser && (
+              <div ref={desktopNotifRef} className="relative">
+                <button
+                  type="button"
+                  onClick={() => setNotifOpen((prev) => !prev)}
+                  aria-label="Notifications"
+                  title="Notifications"
+                  className="relative min-h-[38px] min-w-[38px] inline-flex items-center justify-center rounded-xl bg-white hover:bg-slate-50 dark:bg-[#101a30] dark:hover:bg-[#14223d] border border-slate-200 border-b-[3px] border-b-slate-300 dark:border-cyan-400/25 dark:border-b-slate-950 text-slate-700 dark:text-cyan-300 cursor-pointer active:translate-y-[1px] active:border-b transition-all"
+                >
+                  <Bell size={16} />
+                  {unreadNotificationCount > 0 && (
+                    <span className="absolute -top-1 -right-1 min-w-[17px] h-[17px] px-1 rounded-full bg-rose-500 text-white text-[10px] font-extrabold leading-none flex items-center justify-center shadow-xs">
+                      {unreadNotificationCount > 9 ? '9+' : unreadNotificationCount}
+                    </span>
+                  )}
+                </button>
+                {renderNotificationPopover()}
+              </div>
+            )}
             {onToggleTheme && (
               <button
                 type="button"
@@ -338,6 +462,25 @@ export function AppShell({
 
           <div className="flex items-center gap-1 shrink-0">
             <PWAInstallButton compact />
+            {isCloudUser && (
+              <div ref={mobileNotifRef} className="relative">
+                <button
+                  type="button"
+                  onClick={() => setNotifOpen((prev) => !prev)}
+                  aria-label="Notifications"
+                  title="Notifications"
+                  className="relative min-h-[32px] min-w-[32px] inline-flex items-center justify-center rounded-xl bg-white dark:bg-[#101a30] border border-slate-200 border-b-2 border-b-slate-300 dark:border-cyan-400/25 dark:border-b-slate-950 text-slate-700 dark:text-cyan-300 cursor-pointer active:translate-y-[1px] transition-all"
+                >
+                  <Bell size={14} />
+                  {unreadNotificationCount > 0 && (
+                    <span className="absolute -top-1 -right-1 min-w-[15px] h-[15px] px-0.5 rounded-full bg-rose-500 text-white text-[9px] font-extrabold leading-none flex items-center justify-center shadow-xs">
+                      {unreadNotificationCount > 9 ? '9+' : unreadNotificationCount}
+                    </span>
+                  )}
+                </button>
+                {renderNotificationPopover()}
+              </div>
+            )}
             {onToggleTheme && (
               <button
                 type="button"

@@ -55,6 +55,7 @@ import { hapticService } from './services/haptics/hapticService';
 import { toastService } from './services/notifications/toastService';
 import { COIN_ECONOMY, getAiBotWinReward } from './shared/constants/economy';
 import type {
+  AppNotification,
   AvatarKey,
   GameId,
   GameStatsRecord,
@@ -131,6 +132,9 @@ export default function App() {
   const [pendingInvites, setPendingInvites] = useState<DirectRoomInvite[]>([]);
   const [inviteBusyAction, setInviteBusyAction] = useState<'accept' | 'decline' | null>(null);
   const [inviteError, setInviteError] = useState<string | null>(null);
+  const [notifications, setNotifications] = useState<AppNotification[]>([]);
+  const [unreadNotificationCount, setUnreadNotificationCount] = useState(0);
+  const [friendsRefreshNonce, setFriendsRefreshNonce] = useState(0);
 
   const [profile, setProfile] = useState<PlayerProfile | null>(null);
   const [wallet, setWallet] = useState<WalletSnapshot | null>(() =>
@@ -243,6 +247,12 @@ export default function App() {
                 setPendingInvites(invRes.data);
               }
             });
+            void backendAdapter.getNotifications().then((notifRes) => {
+              if (notifRes.ok && notifRes.data) {
+                setNotifications(notifRes.data.notifications);
+                setUnreadNotificationCount(notifRes.data.unreadCount);
+              }
+            });
             const linked = await localRepository.linkCloudAccount({
               email: sessionRes.data.user.email ?? loadedProfile.email ?? '',
               displayName: sessionRes.data.user.displayName,
@@ -339,13 +349,21 @@ export default function App() {
             setPendingInvites(invRes.data);
           }
         });
+        void backendAdapter.getNotifications().then((notifRes) => {
+          if (notifRes.ok && notifRes.data) {
+            setNotifications(notifRes.data.notifications);
+            setUnreadNotificationCount(notifRes.data.unreadCount);
+          }
+        });
       } else {
         setPendingInvites([]);
+        setNotifications([]);
+        setUnreadNotificationCount(0);
       }
     }
   }, []);
 
-  // Subscribe globally to real-time direct game invites for signed-in Cloud users
+  // Subscribe globally to real-time direct game invites and notifications for signed-in Cloud users
   useEffect(() => {
     const unsubReceived = realtimeClient.onInviteReceived((invite) => {
       setInviteError(null);
@@ -363,15 +381,40 @@ export default function App() {
       setPendingInvites((prev) => prev.filter((item) => item.inviteId !== inviteId));
     });
 
+    const unsubNotification = realtimeClient.onNotificationReceived((notification) => {
+      setNotifications((prev) => {
+        if (prev.some((n) => n.notificationId === notification.notificationId)) {
+          return prev;
+        }
+        soundService.playChime();
+        if (!notification.isRead) {
+          setUnreadNotificationCount((c) => c + 1);
+        }
+        toastService.info(notification.title || notification.body);
+        return [notification, ...prev];
+      });
+      if (notification.type === 'friend_request_accepted') {
+        setFriendsRefreshNonce((n) => n + 1);
+      }
+    });
+
     const unsubSession = backendAdapter.onSessionChange((user) => {
       if (!user || user.isGuest) {
         setPendingInvites([]);
+        setNotifications([]);
+        setUnreadNotificationCount(0);
         return;
       }
       realtimeClient.ensureConnected();
       void backendAdapter.getPendingInvites().then((res) => {
         if (res.ok && res.data) {
           setPendingInvites(res.data);
+        }
+      });
+      void backendAdapter.getNotifications().then((res) => {
+        if (res.ok && res.data) {
+          setNotifications(res.data.notifications);
+          setUnreadNotificationCount(res.data.unreadCount);
         }
       });
     });
@@ -383,6 +426,12 @@ export default function App() {
       void backendAdapter.getPendingInvites().then((res) => {
         if (res.ok && res.data) {
           setPendingInvites(res.data);
+        }
+      });
+      void backendAdapter.getNotifications().then((res) => {
+        if (res.ok && res.data) {
+          setNotifications(res.data.notifications);
+          setUnreadNotificationCount(res.data.unreadCount);
         }
       });
     });
@@ -398,10 +447,34 @@ export default function App() {
     return () => {
       unsubReceived();
       unsubCancelled();
+      unsubNotification();
       unsubSession();
       unsubConn();
       window.clearInterval(expiryTimer);
     };
+  }, []);
+
+  const handleNotificationClick = useCallback((notification: AppNotification) => {
+    soundService.playClick();
+    setNotifications((prev) =>
+      prev.filter((n) => n.notificationId !== notification.notificationId),
+    );
+    if (!notification.isRead) {
+      setUnreadNotificationCount((c) => Math.max(0, c - 1));
+    }
+    void backendAdapter.markNotificationRead(notification.notificationId);
+    if (notification.type === 'friend_request_accepted') {
+      setPreselectedOnlineGame(undefined);
+      setActiveNav('friends');
+      setFriendsRefreshNonce((n) => n + 1);
+    }
+  }, []);
+
+  const handleMarkAllNotificationsRead = useCallback(() => {
+    soundService.playClick();
+    setNotifications([]);
+    setUnreadNotificationCount(0);
+    void backendAdapter.markAllNotificationsRead();
   }, []);
 
   const handleUpdateProfile = async (
@@ -513,6 +586,8 @@ export default function App() {
     await backendAdapter.logoutAccount();
     await localRepository.unlinkCloudAccount();
     setPendingInvites([]);
+    setNotifications([]);
+    setUnreadNotificationCount(0);
     await refreshStatsAndSync();
     toastService.info('Logged out cleanly.');
   };
@@ -557,6 +632,12 @@ export default function App() {
             void backendAdapter.getPendingInvites().then((invRes) => {
               if (invRes.ok && invRes.data) {
                 setPendingInvites(invRes.data);
+              }
+            });
+            void backendAdapter.getNotifications().then((notifRes) => {
+              if (notifRes.ok && notifRes.data) {
+                setNotifications(notifRes.data.notifications);
+                setUnreadNotificationCount(notifRes.data.unreadCount);
               }
             });
           }
@@ -1189,6 +1270,10 @@ export default function App() {
           soundService.playClick();
           setAuthModalOpen(true);
         }}
+        notifications={notifications}
+        unreadNotificationCount={unreadNotificationCount}
+        onNotificationClick={handleNotificationClick}
+        onMarkAllNotificationsRead={handleMarkAllNotificationsRead}
       >
         {postSignupCustomizePending &&
           profile.accountType === 'cloud_authenticated' &&
@@ -1288,6 +1373,7 @@ export default function App() {
                 profile={profile}
                 initialInviteCode={inviteRoomCode}
                 initialGameId={preselectedOnlineGame}
+                refreshNonce={friendsRefreshNonce}
                 onEnterRoom={handleEnterOnlineRoom}
                 onOpenAuth={() => setAuthModalOpen(true)}
                 onPlayOffline={() => setActiveNav('home')}

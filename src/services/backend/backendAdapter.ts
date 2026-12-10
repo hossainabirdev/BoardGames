@@ -1,9 +1,11 @@
 import type {
   AdFreePlanId,
   AiDifficulty,
+  AppNotification,
   AvatarKey,
   CurrencyCode,
   FriendEntry,
+  FriendRequestEntry,
   GameId,
   LeaderboardResponse,
   OnlineAvailabilityStatus,
@@ -211,8 +213,20 @@ export interface IBackendAdapter {
   performRoomAction(roomId: string, action: OnlineGameAction): Promise<ApiResponse<OnlineRoomSnapshot>>;
   getFriends(): Promise<ApiResponse<FriendEntry[]>>;
   searchPlayers(query: string): Promise<ApiResponse<FriendEntry[]>>;
-  addFriend(query: string): Promise<ApiResponse<FriendEntry>>;
+  addFriend(query: string): Promise<ApiResponse<FriendRequestEntry>>;
+  getFriendRequests(): Promise<
+    ApiResponse<{ incoming: FriendRequestEntry[]; outgoing: FriendRequestEntry[] }>
+  >;
+  acceptFriendRequest(
+    id: string,
+  ): Promise<ApiResponse<{ request: FriendRequestEntry; friend: FriendEntry }>>;
+  declineFriendRequest(id: string): Promise<ApiResponse<FriendRequestEntry>>;
   removeFriend(friendId: string): Promise<ApiResponse<FriendEntry[]>>;
+  getNotifications(): Promise<
+    ApiResponse<{ notifications: AppNotification[]; unreadCount: number }>
+  >;
+  markNotificationRead(id: string): Promise<ApiResponse<unknown>>;
+  markAllNotificationsRead(): Promise<ApiResponse<unknown>>;
   sendRoomInvite(roomId: string, targetUserId: string): Promise<ApiResponse<DirectRoomInvite>>;
   getPendingInvites(): Promise<ApiResponse<DirectRoomInvite[]>>;
   respondToRoomInvite(
@@ -1143,13 +1157,49 @@ class HttpBackendAdapter implements IBackendAdapter {
     );
   }
 
-  async addFriend(query: string): Promise<ApiResponse<FriendEntry>> {
-    return this.requestJson<FriendEntry>(
-      '/api/friends/add',
+  async addFriend(query: string): Promise<ApiResponse<FriendRequestEntry>> {
+    const res = await this.requestJson<FriendRequestEntry>(
+      '/api/friends/request',
       {
         method: 'POST',
         body: JSON.stringify({ query }),
       },
+      true,
+    );
+    if (
+      !res.ok &&
+      (res.error?.code === 'ALREADY_FRIENDS' || res.error?.code === 'REQUEST_ALREADY_PENDING') &&
+      res.error.message
+    ) {
+      toastService.warning(res.error.message);
+    }
+    return res;
+  }
+
+  async getFriendRequests(): Promise<
+    ApiResponse<{ incoming: FriendRequestEntry[]; outgoing: FriendRequestEntry[] }>
+  > {
+    return this.requestJson<{ incoming: FriendRequestEntry[]; outgoing: FriendRequestEntry[] }>(
+      '/api/friends/requests',
+      { method: 'GET' },
+      true,
+    );
+  }
+
+  async acceptFriendRequest(
+    id: string,
+  ): Promise<ApiResponse<{ request: FriendRequestEntry; friend: FriendEntry }>> {
+    return this.requestJson<{ request: FriendRequestEntry; friend: FriendEntry }>(
+      `/api/friends/requests/${encodeURIComponent(id)}/accept`,
+      { method: 'POST' },
+      true,
+    );
+  }
+
+  async declineFriendRequest(id: string): Promise<ApiResponse<FriendRequestEntry>> {
+    return this.requestJson<FriendRequestEntry>(
+      `/api/friends/requests/${encodeURIComponent(id)}/decline`,
+      { method: 'POST' },
       true,
     );
   }
@@ -1158,6 +1208,32 @@ class HttpBackendAdapter implements IBackendAdapter {
     return this.requestJson<FriendEntry[]>(
       `/api/friends/${encodeURIComponent(friendId)}`,
       { method: 'DELETE' },
+      true,
+    );
+  }
+
+  async getNotifications(): Promise<
+    ApiResponse<{ notifications: AppNotification[]; unreadCount: number }>
+  > {
+    return this.requestJson<{ notifications: AppNotification[]; unreadCount: number }>(
+      '/api/notifications?unreadOnly=true&limit=50',
+      { method: 'GET' },
+      true,
+    );
+  }
+
+  async markNotificationRead(id: string): Promise<ApiResponse<unknown>> {
+    return this.requestJson<unknown>(
+      `/api/notifications/${encodeURIComponent(id)}/read`,
+      { method: 'POST' },
+      true,
+    );
+  }
+
+  async markAllNotificationsRead(): Promise<ApiResponse<unknown>> {
+    return this.requestJson<unknown>(
+      '/api/notifications/read-all',
+      { method: 'POST' },
       true,
     );
   }

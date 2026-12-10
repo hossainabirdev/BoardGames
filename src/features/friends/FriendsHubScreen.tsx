@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { motion, useReducedMotion } from 'motion/react';
 import {
   Check,
+  Clock,
   KeyRound,
   Lock,
   Search,
@@ -13,6 +14,7 @@ import {
   UserPlus,
   Users,
   WifiOff,
+  X,
 } from 'lucide-react';
 import { useOnlineStatus } from '../../pwa/OfflineIndicator';
 import { Avatar } from '../../design-system/components/Avatar';
@@ -35,13 +37,19 @@ import {
 } from '../../shared/constants/games';
 import { buildShareUrl, getShareableBaseUrl } from '../../shared/utils/appUrl';
 import { GAME_VISUAL_THEMES } from '../../shared/constants/gameTheme';
-import type { FriendEntry, GameId, PlayerProfile } from '../../shared/types/domain';
+import type {
+  FriendEntry,
+  FriendRequestEntry,
+  GameId,
+  PlayerProfile,
+} from '../../shared/types/domain';
 import type { OnlineRoomSnapshot } from '../../shared/types/multiplayer';
 
 interface FriendsHubScreenProps {
   profile: PlayerProfile;
   initialInviteCode?: string | null;
   initialGameId?: GameId;
+  refreshNonce?: number;
   onEnterRoom: (room: OnlineRoomSnapshot) => void;
   onOpenAuth: () => void;
   onPlayOffline?: () => void;
@@ -57,6 +65,7 @@ export function FriendsHubScreen({
   profile,
   initialInviteCode,
   initialGameId,
+  refreshNonce,
   onEnterRoom,
   onOpenAuth,
   onPlayOffline,
@@ -76,8 +85,11 @@ export function FriendsHubScreen({
   const [copiedInvite, setCopiedInvite] = useState(false);
   const [failedImages, setFailedImages] = useState<Record<string, boolean>>({});
 
-  // Per-user Friend List state (scoped to profile.playerId locally + userId on server)
+  // Per-user Friend List & Requests state (scoped to profile.playerId locally + userId on server)
   const [friends, setFriends] = useState<FriendEntry[]>([]);
+  const [incomingRequests, setIncomingRequests] = useState<FriendRequestEntry[]>([]);
+  const [outgoingRequests, setOutgoingRequests] = useState<FriendRequestEntry[]>([]);
+  const [busyRequestId, setBusyRequestId] = useState<string | null>(null);
   const [loadingFriends, setLoadingFriends] = useState(true);
   const [friendQuery, setFriendQuery] = useState('');
   const [searchResults, setSearchResults] = useState<FriendEntry[]>([]);
@@ -99,27 +111,66 @@ export function FriendsHubScreen({
     setSelectedFormat(meta?.formats[0]?.id ?? 'standard');
   }, [initialGameId]);
 
+  const refreshRemoteFriendsAndRequests = useCallback(async () => {
+    if (!isCloudUser) return;
+    const sessionRes = await backendAdapter.ensureOnlineSession(profile);
+    if (!sessionRes.ok) return;
+    const [remoteFriends, remoteRequests] = await Promise.all([
+      backendAdapter.getFriends(),
+      backendAdapter.getFriendRequests(),
+    ]);
+    if (remoteFriends.ok && remoteFriends.data) {
+      setFriends(remoteFriends.data);
+      await localRepository.saveFriendsForUser(profile.playerId, remoteFriends.data);
+    }
+    if (remoteRequests.ok && remoteRequests.data) {
+      setIncomingRequests(remoteRequests.data.incoming);
+      setOutgoingRequests(remoteRequests.data.outgoing);
+    }
+  }, [isCloudUser, profile]);
+
   const hydrateFriends = useCallback(async () => {
     setLoadingFriends(true);
     const localFriends = await localRepository.getFriendsForUser(profile.playerId);
-    setFriends(localFriends);
+    setFriends(localFriends.map((f) => ({ ...f, isOnline: false })));
 
-    if (isCloudUser) {
-      const sessionRes = await backendAdapter.ensureOnlineSession(profile);
-      if (sessionRes.ok) {
-        const remote = await backendAdapter.getFriends();
-        if (remote.ok && remote.data) {
-          setFriends(remote.data);
-          await localRepository.saveFriendsForUser(profile.playerId, remote.data);
-        }
-      }
-    }
+    await refreshRemoteFriendsAndRequests();
     setLoadingFriends(false);
-  }, [isCloudUser, profile]);
+  }, [profile.playerId, refreshRemoteFriendsAndRequests]);
 
   useEffect(() => {
     void hydrateFriends();
   }, [hydrateFriends]);
+
+  useEffect(() => {
+    if (!refreshNonce) return;
+    void refreshRemoteFriendsAndRequests();
+  }, [refreshNonce, refreshRemoteFriendsAndRequests]);
+
+  useEffect(() => {
+    if (!isCloudUser || !isOnline) return;
+    const interval = window.setInterval(() => {
+      if (typeof document === 'undefined' || document.visibilityState === 'visible') {
+        void refreshRemoteFriendsAndRequests();
+      }
+    }, 15_000);
+    const onVisibility = () => {
+      if (document.visibilityState === 'visible') {
+        void refreshRemoteFriendsAndRequests();
+      }
+    };
+    const unsubConn = realtimeClient.onConnectionStateChange((nextState) => {
+      if (nextState === 'connected') {
+        void refreshRemoteFriendsAndRequests();
+      }
+    });
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => {
+      window.clearInterval(interval);
+      document.removeEventListener('visibilitychange', onVisibility);
+      unsubConn();
+    };
+  }, [isCloudUser, isOnline, refreshRemoteFriendsAndRequests]);
 
   // Live @username / displayName player search
   useEffect(() => {
@@ -282,14 +333,16 @@ export function FriendsHubScreen({
       return;
     }
 
-    const added = res.data;
-    const nextList = [added, ...friends.filter((f) => f.userId !== added.userId)];
-    setFriends(nextList);
-    await localRepository.saveFriendsForUser(profile.playerId, nextList);
+    const request = res.data;
+    setOutgoingRequests((prev) => [
+      request,
+      ...prev.filter((r) => r.requestId !== request.requestId),
+    ]);
     setFriendQuery('');
     soundService.playChime();
     hapticService.success();
-    setNoticeMsg(`${added.displayName} (@${added.username}) added to your Friend List.`);
+    toastService.success('Friend request sent');
+    setNoticeMsg(`Friend request sent to @${request.recipientUsername}.`);
   };
 
   const handleRemoveFriend = async (friendId: string) => {
@@ -313,22 +366,61 @@ export function FriendsHubScreen({
     const res = await backendAdapter.addFriend(candidate.username);
     setAddingFriend(false);
     if (!res.ok || !res.data) {
-      setErrorMsg(res.error?.message ?? 'Could not add player.');
+      setErrorMsg(res.error?.message ?? 'Could not send friend request.');
       return;
     }
 
-    const added = res.data;
-    const nextList = [added, ...friends.filter((f) => f.userId !== added.userId)];
-    setFriends(nextList);
-    await localRepository.saveFriendsForUser(profile.playerId, nextList);
-    setSearchResults((prev) =>
-      prev.map((item) =>
-        item.userId === added.userId ? { ...item, alreadyFriend: true } : item,
-      ),
-    );
+    const request = res.data;
+    setOutgoingRequests((prev) => [
+      request,
+      ...prev.filter((r) => r.requestId !== request.requestId),
+    ]);
     soundService.playChime();
     hapticService.success();
-    setNoticeMsg(`${added.displayName} (@${added.username}) added to your Friend List.`);
+    toastService.success('Friend request sent');
+    setNoticeMsg(`Friend request sent to @${request.recipientUsername}.`);
+  };
+
+  const handleAcceptFriendRequest = async (req: FriendRequestEntry) => {
+    soundService.playClick();
+    setErrorMsg(null);
+    setNoticeMsg(null);
+    setBusyRequestId(req.requestId);
+
+    const res = await backendAdapter.acceptFriendRequest(req.requestId);
+    setBusyRequestId(null);
+
+    if (!res.ok || !res.data) {
+      setErrorMsg(res.error?.message ?? 'Could not accept friend request.');
+      return;
+    }
+
+    const newFriend = res.data.friend;
+    setIncomingRequests((prev) => prev.filter((r) => r.requestId !== req.requestId));
+    const nextList = [newFriend, ...friends.filter((f) => f.userId !== newFriend.userId)];
+    setFriends(nextList);
+    await localRepository.saveFriendsForUser(profile.playerId, nextList);
+    soundService.playChime();
+    hapticService.success();
+    toastService.success(`${newFriend.displayName} is now your friend!`);
+  };
+
+  const handleDeclineFriendRequest = async (req: FriendRequestEntry) => {
+    soundService.playClick();
+    setErrorMsg(null);
+    setNoticeMsg(null);
+    setBusyRequestId(req.requestId);
+
+    const res = await backendAdapter.declineFriendRequest(req.requestId);
+    setBusyRequestId(null);
+
+    if (!res.ok) {
+      setErrorMsg(res.error?.message ?? 'Could not decline friend request.');
+      return;
+    }
+
+    setIncomingRequests((prev) => prev.filter((r) => r.requestId !== req.requestId));
+    toastService.info('Friend request declined');
   };
 
   const handleInviteFriendToRoom = async (friend: FriendEntry) => {
@@ -344,16 +436,6 @@ export function FriendsHubScreen({
       return;
     }
     realtimeClient.ensureConnected();
-
-    // Auto-save to friends list if inviting directly from search results
-    if (!friends.some((f) => f.userId === friend.userId)) {
-      const addRes = await backendAdapter.addFriend(friend.username);
-      if (addRes.ok && addRes.data) {
-        const nextList = [addRes.data, ...friends];
-        setFriends(nextList);
-        await localRepository.saveFriendsForUser(profile.playerId, nextList);
-      }
-    }
 
     const res = await backendAdapter.createPrivateRoom({
       gameId: selectedGame,
@@ -849,6 +931,9 @@ export function FriendsHubScreen({
                     const isAlreadyFriend =
                       Boolean(candidate.alreadyFriend) ||
                       friends.some((f) => f.userId === candidate.userId);
+                    const isRequestSent = outgoingRequests.some(
+                      (r) => r.recipientUserId === candidate.userId,
+                    );
                     return (
                       <div
                         key={candidate.userId}
@@ -858,7 +943,7 @@ export function FriendsHubScreen({
                           <div className="relative shrink-0">
                             <Avatar avatarKey={candidate.avatarKey} size="sm" />
                             <span
-                              title={candidate.isOnline ? 'Online now' : 'Offline'}
+                              title={candidate.isOnline ? 'Active now' : 'Offline'}
                               className={`absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 rounded-full border-2 border-white dark:border-[#10192b] ${
                                 candidate.isOnline ? 'bg-emerald-500' : 'bg-slate-400'
                               }`}
@@ -873,21 +958,37 @@ export function FriendsHubScreen({
                             </div>
                             <p className="text-[10px] font-mono text-slate-500 dark:text-slate-400 truncate">
                               @{candidate.username}
+                              <span
+                                className={`ml-1.5 font-sans font-semibold ${
+                                  candidate.isOnline
+                                    ? 'text-emerald-600 dark:text-emerald-400'
+                                    : 'text-slate-400 dark:text-slate-500'
+                                }`}
+                              >
+                                • {candidate.isOnline ? 'Active' : 'Offline'}
+                              </span>
                             </p>
                           </div>
                         </div>
 
                         <div className="flex items-center gap-1 shrink-0">
                           {!isAlreadyFriend && (
-                            <button
-                              type="button"
-                              disabled={addingFriend}
-                              onClick={() => void handleQuickAddSearchResult(candidate)}
-                              className="min-h-[28px] px-2 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-200 text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer transition-colors whitespace-nowrap"
-                            >
-                              <UserPlus size={11} />
-                              <span>Add</span>
-                            </button>
+                            isRequestSent ? (
+                              <span className="min-h-[28px] px-2 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 text-[11px] font-semibold inline-flex items-center gap-1 whitespace-nowrap">
+                                <Clock size={11} />
+                                <span>Sent</span>
+                              </span>
+                            ) : (
+                              <button
+                                type="button"
+                                disabled={addingFriend}
+                                onClick={() => void handleQuickAddSearchResult(candidate)}
+                                className="min-h-[28px] px-2 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-200 text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer transition-colors whitespace-nowrap"
+                              >
+                                <UserPlus size={11} />
+                                <span>Add</span>
+                              </button>
+                            )
                           )}
                           <button
                             type="button"
@@ -906,6 +1007,94 @@ export function FriendsHubScreen({
                   })}
                 </div>
               )}
+            </div>
+          )}
+
+          {/* Incoming Friend Requests */}
+          {incomingRequests.length > 0 && (
+            <div className="p-2.5 rounded-xl bg-emerald-500/5 dark:bg-emerald-950/20 border border-emerald-500/25 space-y-2">
+              <div className="flex items-center justify-between text-[11px] font-bold text-emerald-700 dark:text-emerald-300">
+                <span>Incoming Requests ({incomingRequests.length})</span>
+              </div>
+              <div className="space-y-1.5 max-h-48 overflow-y-auto pr-0.5">
+                {incomingRequests.map((req) => (
+                  <div
+                    key={req.requestId}
+                    className="p-2 rounded-xl bg-white dark:bg-[#10192b] border border-slate-200/80 dark:border-slate-800 flex items-center justify-between gap-2"
+                  >
+                    <div className="flex items-center gap-2 min-w-0">
+                      <Avatar avatarKey={req.requesterAvatarKey} size="sm" />
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-1">
+                          <span className="text-xs font-bold text-slate-900 dark:text-slate-100 truncate">
+                            {req.requesterDisplayName}
+                          </span>
+                          <CountryFlag countryCode={req.requesterCountryCode} size="xs" />
+                        </div>
+                        <p className="text-[10px] font-mono text-slate-500 dark:text-slate-400 truncate">
+                          @{req.requesterUsername}
+                        </p>
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-1 shrink-0">
+                      <button
+                        type="button"
+                        disabled={busyRequestId === req.requestId}
+                        onClick={() => void handleAcceptFriendRequest(req)}
+                        className="min-h-[28px] px-2.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer transition-colors disabled:opacity-50 whitespace-nowrap"
+                      >
+                        <Check size={11} />
+                        <span>Accept</span>
+                      </button>
+                      <button
+                        type="button"
+                        disabled={busyRequestId === req.requestId}
+                        onClick={() => void handleDeclineFriendRequest(req)}
+                        className="min-h-[28px] px-2 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-rose-500/15 text-slate-700 dark:text-slate-300 hover:text-rose-600 dark:hover:text-rose-400 text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer transition-colors disabled:opacity-50 whitespace-nowrap"
+                      >
+                        <X size={11} />
+                        <span>Decline</span>
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {/* Sent Friend Requests */}
+          {outgoingRequests.length > 0 && (
+            <div className="p-2.5 rounded-xl bg-slate-50/90 dark:bg-[#081020]/70 border border-slate-200/80 dark:border-slate-800 space-y-2">
+              <div className="flex items-center justify-between text-[11px] font-bold text-slate-600 dark:text-slate-300">
+                <span>Sent ({outgoingRequests.length})</span>
+              </div>
+              <div className="space-y-1.5 max-h-40 overflow-y-auto pr-0.5">
+                {outgoingRequests.map((req) => (
+                  <div
+                    key={req.requestId}
+                    className="p-2 rounded-xl bg-white dark:bg-[#10192b] border border-slate-200/80 dark:border-slate-800 flex items-center justify-between gap-2"
+                  >
+                    <div className="flex items-center gap-2 min-w-0">
+                      <Avatar avatarKey={req.recipientAvatarKey} size="sm" />
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-1">
+                          <span className="text-xs font-bold text-slate-900 dark:text-slate-100 truncate">
+                            {req.recipientDisplayName}
+                          </span>
+                          <CountryFlag countryCode={req.recipientCountryCode} size="xs" />
+                        </div>
+                        <p className="text-[10px] font-mono text-slate-500 dark:text-slate-400 truncate">
+                          @{req.recipientUsername}
+                        </p>
+                      </div>
+                    </div>
+                    <span className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-amber-500/10 border border-amber-500/20 text-[10px] font-semibold text-amber-700 dark:text-amber-300 shrink-0 whitespace-nowrap">
+                      <Clock size={10} />
+                      <span>Pending</span>
+                    </span>
+                  </div>
+                ))}
+              </div>
             </div>
           )}
 
@@ -934,7 +1123,7 @@ export function FriendsHubScreen({
                 No friends added yet
               </p>
               <p className="text-[11px] text-slate-500 dark:text-slate-400 leading-relaxed">
-                Search by <span className="font-mono">@username</span> above to add &amp; send instant popup invites.
+                Search by <span className="font-mono">@username</span> above to send a friend request.
               </p>
             </div>
           ) : (
@@ -948,7 +1137,7 @@ export function FriendsHubScreen({
                     <div className="relative shrink-0">
                       <Avatar avatarKey={friend.avatarKey} size="sm" />
                       <span
-                        title={friend.isOnline ? 'Online now' : 'Offline'}
+                        title={friend.isOnline ? 'Active now' : 'Offline'}
                         className={`absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 rounded-full border-2 border-white dark:border-[#081020] ${
                           friend.isOnline ? 'bg-emerald-500' : 'bg-slate-400'
                         }`}
@@ -963,11 +1152,15 @@ export function FriendsHubScreen({
                       </div>
                       <p className="text-[10px] font-mono text-slate-500 dark:text-slate-400 truncate">
                         @{friend.username}
-                        {friend.isOnline ? (
-                          <span className="ml-1.5 text-emerald-600 dark:text-emerald-400 font-sans font-semibold">
-                            • Online
-                          </span>
-                        ) : null}
+                        <span
+                          className={`ml-1.5 font-sans font-semibold ${
+                            friend.isOnline
+                              ? 'text-emerald-600 dark:text-emerald-400'
+                              : 'text-slate-400 dark:text-slate-500'
+                          }`}
+                        >
+                          • {friend.isOnline ? 'Active' : 'Offline'}
+                        </span>
                       </p>
                     </div>
                   </div>
