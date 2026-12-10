@@ -28,7 +28,7 @@ export const PRIMARY_NAV_ITEMS: readonly NavItem[] = [
     id: 'home',
     label: 'Home',
     mobileLabel: 'Home',
-    subtitle: 'Featured Arena · Daily Bonus · All 7 Games',
+    subtitle: 'Featured Arena · Daily Bonus · All 9 Games',
     group: 'play',
   },
   {
@@ -64,7 +64,7 @@ export const PRIMARY_NAV_ITEMS: readonly NavItem[] = [
 const HEADER_META: Record<NavDestination, { label: string; subtitle: string }> = {
   home: {
     label: 'Home',
-    subtitle: 'Quick Play · Daily Bonus · All 7 Games',
+    subtitle: 'Quick Play · Daily Bonus · All 9 Games',
   },
   online: {
     label: 'Online Arena',
@@ -284,7 +284,7 @@ export function AppShell({
               </span>
             ) : (
               <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
-                Ludo · Chess · Carrom · Connect 4 · Checkers · Tic-Tac-Toe · Memory
+                Ludo · Chess · Carrom · Connect 4 · Checkers · Tic-Tac-Toe · Memory · Snakes &amp; Ladders · UNO
               </span>
             )}
           </div>
@@ -312,29 +312,31 @@ export function AppShell({
               <span>{coinBalance !== null && coinBalance !== undefined ? coinBalance : '—'}</span>
             </button>
 
-            <button
-              type="button"
-              onClick={onOpenAuth}
-              className="min-h-[38px] inline-flex items-center gap-2 px-3.5 rounded-xl bg-white hover:bg-slate-50 dark:bg-[#101a30] dark:hover:bg-[#14223d] border border-slate-200 border-b-[3px] border-b-slate-300 dark:border-cyan-400/20 dark:border-b-slate-950 text-xs font-semibold text-slate-800 dark:text-slate-100 whitespace-nowrap shrink-0 cursor-pointer active:translate-y-[1px] active:border-b transition-all"
-            >
-              <CountryFlag countryCode={profile.countryCode} size="xs" />
-              <span>{isCloudUser ? 'Cloud Synced' : 'Sign In / Sync'}</span>
-            </button>
+            {!isCloudUser && (
+              <button
+                type="button"
+                onClick={onOpenAuth}
+                className="min-h-[38px] inline-flex items-center gap-2 px-3.5 rounded-xl bg-white hover:bg-slate-50 dark:bg-[#101a30] dark:hover:bg-[#14223d] border border-slate-200 border-b-[3px] border-b-slate-300 dark:border-cyan-400/20 dark:border-b-slate-950 text-xs font-semibold text-slate-800 dark:text-slate-100 whitespace-nowrap shrink-0 cursor-pointer active:translate-y-[1px] active:border-b transition-all"
+              >
+                <CountryFlag countryCode={profile.countryCode} size="xs" />
+                <span>Sign In / Sync</span>
+              </button>
+            )}
           </div>
         </header>
 
         {/* Mobile Sticky Top App Bar (56px — Single Profile + Single Settings + Coin Vault) */}
-        <header className="lg:hidden sticky top-0 z-30 h-[56px] pt-safe flex items-center justify-between gap-2 px-3 border-b border-slate-200/85 dark:border-cyan-400/15 bg-white/95 dark:bg-[#080d1c]/92 backdrop-blur-md">
+        <header className="lg:hidden sticky top-0 z-30 h-[56px] pt-safe flex items-center justify-between gap-1.5 px-2.5 border-b border-slate-200/85 dark:border-cyan-400/15 bg-white/95 dark:bg-[#080d1c]/92 backdrop-blur-md">
           <button
             type="button"
             onClick={() => onNavigate('home')}
-            className="flex items-center gap-2 text-sm font-bold font-display whitespace-nowrap shrink-0 cursor-pointer min-w-0"
+            className="flex items-center gap-1.5 text-[13px] sm:text-sm font-bold font-display whitespace-nowrap shrink cursor-pointer min-w-0"
           >
-            <BrandGameLogo size={28} className="shrink-0" />
+            <BrandGameLogo size={26} className="shrink-0" />
             <span className="truncate">BoardGames</span>
           </button>
 
-          <div className="flex items-center gap-1.5 shrink-0">
+          <div className="flex items-center gap-1 shrink-0">
             <PWAInstallButton compact />
             {onToggleTheme && (
               <button
@@ -342,32 +344,30 @@ export function AppShell({
                 onClick={onToggleTheme}
                 aria-label={themeMode === 'dark' ? 'Switch to Light Mode' : 'Switch to Neon Dark Mode'}
                 title={themeMode === 'dark' ? 'Switch to Light Mode' : 'Switch to Neon Dark Mode'}
-                className="min-h-[34px] min-w-[34px] inline-flex items-center justify-center rounded-xl bg-white dark:bg-[#101a30] border border-slate-200 border-b-2 border-b-slate-300 dark:border-cyan-400/25 dark:border-b-slate-950 text-slate-700 dark:text-cyan-300 cursor-pointer active:translate-y-[1px] transition-all"
+                className="min-h-[32px] min-w-[32px] inline-flex items-center justify-center rounded-xl bg-white dark:bg-[#101a30] border border-slate-200 border-b-2 border-b-slate-300 dark:border-cyan-400/25 dark:border-b-slate-950 text-slate-700 dark:text-cyan-300 cursor-pointer active:translate-y-[1px] transition-all"
               >
                 {themeMode === 'dark' ? <Sun size={14} /> : <Moon size={14} />}
               </button>
             )}
-            <button
-              type="button"
-              onClick={onOpenAuth}
-              aria-label={isCloudUser ? 'Cloud Account Synced' : 'Sign In or Sync Account'}
-              className={`min-h-[34px] inline-flex items-center gap-1 px-2 rounded-xl border border-b-2 text-[11px] font-semibold whitespace-nowrap shrink-0 cursor-pointer active:translate-y-[1px] transition-all ${
-                isCloudUser
-                  ? 'bg-emerald-50 dark:bg-emerald-950/40 border-emerald-300/80 border-b-emerald-400/80 dark:border-emerald-500/40 text-emerald-700 dark:text-emerald-300'
-                  : 'bg-white dark:bg-[#101a30] border-slate-200 border-b-slate-300 dark:border-cyan-400/20 dark:border-b-slate-950 text-slate-700 dark:text-slate-200'
-              }`}
-            >
-              <Cloud size={12} />
-              <span>{isCloudUser ? 'Synced' : 'Sign In'}</span>
-            </button>
+            {!isCloudUser && (
+              <button
+                type="button"
+                onClick={onOpenAuth}
+                aria-label="Sign In or Sync Account"
+                className="min-h-[32px] inline-flex items-center gap-1 px-2 rounded-xl border border-b-2 text-[11px] font-semibold whitespace-nowrap shrink-0 cursor-pointer active:translate-y-[1px] transition-all bg-white dark:bg-[#101a30] border-slate-200 border-b-slate-300 dark:border-cyan-400/20 dark:border-b-slate-950 text-slate-700 dark:text-slate-200"
+              >
+                <Cloud size={11} />
+                <span>Sign In</span>
+              </button>
+            )}
 
             <button
               type="button"
               onClick={() => onNavigate('wallet')}
               aria-label="Open coin wallet"
-              className="min-h-[34px] inline-flex items-center gap-1 px-2 rounded-xl bg-amber-50 dark:bg-amber-950/45 border border-amber-300/80 border-b-2 border-b-amber-400/90 dark:border-amber-400/40 dark:shadow-[0_0_12px_-3px_rgba(251,191,36,0.3)] text-amber-900 dark:text-amber-300 text-xs font-extrabold tabular-nums whitespace-nowrap shrink-0 cursor-pointer active:translate-y-[1px] transition-all"
+              className="min-h-[32px] inline-flex items-center gap-1 px-1.5 rounded-xl bg-amber-50 dark:bg-amber-950/45 border border-amber-300/80 border-b-2 border-b-amber-400/90 dark:border-amber-400/40 dark:shadow-[0_0_12px_-3px_rgba(251,191,36,0.3)] text-amber-900 dark:text-amber-300 text-[11px] font-extrabold tabular-nums whitespace-nowrap shrink-0 cursor-pointer active:translate-y-[1px] transition-all"
             >
-              <CraftCoinEmblem size={14} />
+              <CraftCoinEmblem size={13} />
               <span>{coinBalance !== null && coinBalance !== undefined ? coinBalance : '—'}</span>
             </button>
 
@@ -375,7 +375,7 @@ export function AppShell({
               type="button"
               onClick={() => onNavigate('profile')}
               aria-label="Open Profile"
-              className={`min-h-[34px] min-w-[34px] flex items-center justify-center rounded-full transition-all cursor-pointer shrink-0 ${
+              className={`h-[32px] w-[32px] flex items-center justify-center rounded-full overflow-hidden transition-all cursor-pointer shrink-0 ${
                 activeNav === 'profile' ? 'ring-2 ring-blue-500 dark:ring-cyan-400' : ''
               }`}
             >
@@ -386,13 +386,13 @@ export function AppShell({
               type="button"
               onClick={() => onNavigate('settings')}
               aria-label="Open Settings"
-              className={`min-h-[34px] min-w-[34px] flex items-center justify-center rounded-xl border border-b-2 transition-all cursor-pointer shrink-0 active:translate-y-[1px] ${
+              className={`h-[32px] w-[32px] flex items-center justify-center rounded-xl border border-b-2 transition-all cursor-pointer shrink-0 active:translate-y-[1px] ${
                 activeNav === 'settings'
                   ? 'bg-blue-600 dark:bg-cyan-600 border-blue-700 dark:border-cyan-400/60'
                   : 'bg-white dark:bg-[#101a30] border-slate-200 border-b-slate-300 dark:border-cyan-400/20 dark:border-b-slate-950'
               }`}
             >
-              <CraftSettingsEmblem size={18} />
+              <CraftSettingsEmblem size={17} />
             </button>
           </div>
         </header>

@@ -342,6 +342,74 @@ const UNIQUE_BADGE_MAP: Record<string, BadgeVisualSpec> = {
     iconColorClass: 'text-fuchsia-600 dark:text-fuchsia-300',
     motionMode: 'spin-slow',
   },
+
+  // 7. SNAKES & LADDERS
+  snakes_ladders_beginner: {
+    icon: Dice5,
+    gradientClass: 'from-lime-400/30 via-emerald-500/25 to-teal-400/25',
+    glowClass: 'bg-lime-400/35',
+    ringClass: 'border-emerald-400/75',
+    iconColorClass: 'text-emerald-600 dark:text-lime-300',
+    motionMode: 'float',
+  },
+  snakes_ladders_lucky: {
+    icon: Rocket,
+    gradientClass: 'from-emerald-400/30 via-amber-400/25 to-lime-500/25',
+    glowClass: 'bg-emerald-400/40',
+    ringClass: 'border-lime-500/75',
+    iconColorClass: 'text-emerald-600 dark:text-emerald-300',
+    motionMode: 'tilt',
+  },
+  snakes_ladders_master: {
+    icon: Flag,
+    gradientClass: 'from-teal-500/30 via-emerald-500/25 to-amber-400/30',
+    glowClass: 'bg-teal-400/40',
+    ringClass: 'border-emerald-500/80',
+    iconColorClass: 'text-teal-600 dark:text-emerald-300',
+    motionMode: 'pulse',
+  },
+  snakes_ladders_arena_champion: {
+    icon: Crown,
+    gradientClass: 'from-lime-500/35 via-emerald-500/25 to-amber-400/30',
+    glowClass: 'bg-lime-400/45',
+    ringClass: 'border-lime-500/85',
+    iconColorClass: 'text-emerald-600 dark:text-lime-300',
+    motionMode: 'float',
+  },
+
+  // 8. UNO
+  uno_beginner: {
+    icon: Layers,
+    gradientClass: 'from-rose-500/30 via-amber-400/25 to-blue-500/25',
+    glowClass: 'bg-orange-400/35',
+    ringClass: 'border-orange-400/75',
+    iconColorClass: 'text-orange-600 dark:text-orange-300',
+    motionMode: 'float',
+  },
+  uno_strategist: {
+    icon: Zap,
+    gradientClass: 'from-orange-500/30 via-red-500/25 to-yellow-400/25',
+    glowClass: 'bg-red-400/40',
+    ringClass: 'border-red-500/75',
+    iconColorClass: 'text-red-600 dark:text-orange-300',
+    motionMode: 'tilt',
+  },
+  uno_master: {
+    icon: Flame,
+    gradientClass: 'from-red-500/30 via-amber-500/25 to-sky-500/25',
+    glowClass: 'bg-amber-400/40',
+    ringClass: 'border-amber-500/80',
+    iconColorClass: 'text-amber-600 dark:text-amber-300',
+    motionMode: 'pulse',
+  },
+  uno_arena_champion: {
+    icon: Trophy,
+    gradientClass: 'from-orange-500/35 via-rose-500/25 to-amber-400/30',
+    glowClass: 'bg-orange-400/45',
+    ringClass: 'border-orange-500/85',
+    iconColorClass: 'text-orange-600 dark:text-amber-300',
+    motionMode: 'float',
+  },
 };
 
 function getBadgeVisualSpec(
@@ -353,7 +421,7 @@ function getBadgeVisualSpec(
 
   return {
     icon:
-      gameId === 'ludo'
+      gameId === 'ludo' || gameId === 'snakes_ladders'
         ? Dice5
         : gameId === 'chess'
           ? Swords
@@ -361,7 +429,9 @@ function getBadgeVisualSpec(
             ? Crown
             : gameId === 'tictactoe'
               ? Grid3X3
-              : Award,
+              : gameId === 'uno'
+                ? Layers
+                : Award,
     gradientClass: 'from-amber-400/25 via-yellow-500/20 to-blue-500/20',
     glowClass: 'bg-amber-400/30',
     ringClass: 'border-amber-400/65',

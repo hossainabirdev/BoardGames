@@ -10,33 +10,38 @@ interface ChessPieceSvgProps {
 export function ChessPieceSvg({
   type,
   color,
-  className = 'w-[84%] h-[84%]',
+  className = 'w-[86%] h-[86%]',
 }: ChessPieceSvgProps) {
   const uid = useId().replace(/:/g, '');
   const isWhite = color === 'w';
   const fillUrl = `url(#${uid}-body)`;
-  const stroke = isWhite ? '#4a2e14' : '#120d0a';
-  const accent = isWhite ? '#8b5e34' : '#d6b26e';
-  const sheen = isWhite ? 'rgba(255,255,255,0.65)' : 'rgba(255,235,200,0.22)';
+  // High-contrast silhouettes: dark espresso outline for ivory pieces, warm ivory-gold rim keyline for black pieces
+  const outerStroke = isWhite ? '#2c1808' : '#e6d3ad';
+  const innerAccent = isWhite ? '#7c4d21' : '#f1d28d';
+  const detailHighlight = isWhite ? 'rgba(255,255,255,0.85)' : 'rgba(248,229,182,0.28)';
 
   return (
     <svg
       viewBox="0 0 45 45"
-      className={`${className} drop-shadow-[0_3px_4px_rgba(0,0,0,0.45)] select-none`}
+      className={`${className} ${
+        isWhite
+          ? 'drop-shadow-[0_2px_3px_rgba(15,10,5,0.42)]'
+          : 'drop-shadow-[0_2px_4px_rgba(0,0,0,0.68)]'
+      } select-none`}
       aria-hidden="true"
     >
       <defs>
         {isWhite ? (
-          <linearGradient id={`${uid}-body`} x1="15%" y1="10%" x2="85%" y2="95%">
-            <stop offset="0%" stopColor="#fffdf6" />
-            <stop offset="55%" stopColor="#f2dfb8" />
-            <stop offset="100%" stopColor="#cba66c" />
+          <linearGradient id={`${uid}-body`} x1="15%" y1="5%" x2="88%" y2="95%">
+            <stop offset="0%" stopColor="#ffffff" />
+            <stop offset="48%" stopColor="#f6e7c8" />
+            <stop offset="100%" stopColor="#d3ac6d" />
           </linearGradient>
         ) : (
-          <linearGradient id={`${uid}-body`} x1="15%" y1="10%" x2="85%" y2="95%">
-            <stop offset="0%" stopColor="#46403c" />
-            <stop offset="50%" stopColor="#241f1c" />
-            <stop offset="100%" stopColor="#0e0b09" />
+          <linearGradient id={`${uid}-body`} x1="15%" y1="5%" x2="88%" y2="95%">
+            <stop offset="0%" stopColor="#3c3530" />
+            <stop offset="45%" stopColor="#1d1916" />
+            <stop offset="100%" stopColor="#090706" />
           </linearGradient>
         )}
       </defs>
@@ -44,94 +49,101 @@ export function ChessPieceSvg({
       {type === 'p' && (
         <g>
           <path
-            d="M22.5 9c-2.21 0-4 1.79-4 4 0 .89.29 1.71.78 2.38C17.33 16.5 16 18.59 16 21c0 2.03.94 3.84 2.41 5.03-3 1.06-7.41 5.55-7.41 13.47h23c0-7.92-4.41-12.41-7.41-13.47 1.47-1.19 2.41-3 2.41-5.03 0-2.41-1.33-4.5-3.28-5.62.49-.67.78-1.49.78-2.38 0-2.21-1.79-4-4-4z"
+            d="M22.5 8.5c-2.35 0-4.25 1.9-4.25 4.25 0 .95.32 1.82.85 2.52-2 1.15-3.45 3.35-3.45 5.95 0 2.08.95 3.92 2.45 5.12-3.05 1.1-7.6 5.55-7.6 13.66h24c0-8.11-4.55-12.56-7.6-13.66 1.5-1.2 2.45-3.04 2.45-5.12 0-2.6-1.45-4.8-3.45-5.95.53-.7.85-1.57.85-2.52 0-2.35-1.9-4.25-4.25-4.25z"
             fill={fillUrl}
-            stroke={stroke}
-            strokeWidth="1.7"
+            stroke={outerStroke}
+            strokeWidth={isWhite ? '1.85' : '1.45'}
             strokeLinecap="round"
+            strokeLinejoin="round"
           />
-          <circle cx="21" cy="12" r="1.4" fill={sheen} />
-          <path d="M13 37.5h19" stroke={accent} strokeWidth="1.2" strokeLinecap="round" />
+          <circle cx="20.8" cy="11.6" r="1.45" fill={detailHighlight} />
+          <path d="M12.5 37.5h20" stroke={innerAccent} strokeWidth="1.35" strokeLinecap="round" />
+          <path d="M17.2 25.5h10.6" stroke={innerAccent} strokeWidth="1.1" strokeLinecap="round" />
         </g>
       )}
 
       {type === 'r' && (
         <g
           fill={fillUrl}
-          stroke={stroke}
-          strokeWidth="1.65"
+          stroke={outerStroke}
+          strokeWidth={isWhite ? '1.8' : '1.45'}
           strokeLinecap="round"
           strokeLinejoin="round"
         >
-          <path d="M9 39h27v-3H9v3zM12 36v-4h21v4H12zM11 14V9h4v2h5V9h5v2h5V9h4v5" />
-          <path d="M34 14l-3 3H14l-3-3" />
-          <path d="M31 17v12.5H14V17" />
-          <path d="M31 29.5l1.5 2.5h-20l1.5-2.5" />
-          <path d="M12 14h21M14 17.5h17M14 29.5h17" fill="none" stroke={accent} strokeWidth="1.15" />
+          <path d="M9 39.5h27v-3.4H9v3.4zM12 36.1v-4.2h21v4.2H12z" />
+          <path d="M11 14V8.5h4.5v2.4h4.8V8.5h4.4v2.4h4.8V8.5H34V14l-3 3.2H14L11 14z" />
+          <path d="M31 17.2v12.2H14V17.2" />
+          <path d="M31 29.4l2 2.5H12l2-2.5" />
+          <path d="M12.5 14h20M14 17.4h17M14 29.4h17" fill="none" stroke={innerAccent} strokeWidth="1.3" />
         </g>
       )}
 
       {type === 'n' && (
         <g
           fill={fillUrl}
-          stroke={stroke}
-          strokeWidth="1.65"
+          stroke={outerStroke}
+          strokeWidth={isWhite ? '1.8' : '1.45'}
           strokeLinecap="round"
           strokeLinejoin="round"
         >
-          <path d="M 22,10 C 32.5,11 38.5,18 38,39 L 15,39 C 15,30 25,32.5 23,18" />
-          <path d="M 24,18 C 24.38,20.91 18.45,25.37 16,27 C 13,29 13.18,31.34 11,31 C 9.958,30.06 12.41,27.96 11,28 C 10,28 11.19,29.23 10,30 C 9,30 5.997,31 6,26 C 6,24 12,14 12,14 C 12,14 13.89,12.1 14,10.5 C 13.27,9.506 13.5,8.5 13.5,7.5 C 14.5,6.5 16.5,10 16.5,10 L 18.5,10 C 18.5,10 19.28,8.008 21,7 C 22,7 22,10 22,10" />
-          <circle cx="15" cy="15.5" r="1.2" fill={accent} stroke="none" />
-          <path d="M16 37h21" fill="none" stroke={accent} strokeWidth="1.15" />
+          <path d="M11 39.5h26.5v-3.2H11v3.2z" />
+          <path d="M22.5 10.5C32.8 11.5 38.5 18.2 37.5 36.3H14.5c0-7.5 9.8-6 8.3-18.3" />
+          <path d="M23.8 18.2c.4 2.8-5.4 7-7.8 8.6-3 2-3 4.2-5 4-1.2-.2 1.2-2.2 0-2.2-1 0 0 1.2-1.2 1.8C8.4 31 5.8 30.8 6 26c.2-2.2 6-11.8 6-11.8s2-2 2.2-3.7c-.8-1-.5-2-.4-3 1-.9 3 2.5 3 2.5h2s.8-2 2.6-3c1 .2 1.1 3.5 1.1 3.5" />
+          {/* Clear Eye & Bridle Mane Detail */}
+          <circle cx="15" cy="15.2" r="1.45" fill={innerAccent} stroke="none" />
+          <path d="M26 14c4.5 3.2 7.2 8.5 7 15.5" fill="none" stroke={innerAccent} strokeWidth="1.25" />
+          <path d="M14.5 36.3h22" fill="none" stroke={innerAccent} strokeWidth="1.25" />
         </g>
       )}
 
       {type === 'b' && (
         <g
           fill={fillUrl}
-          stroke={stroke}
-          strokeWidth="1.65"
+          stroke={outerStroke}
+          strokeWidth={isWhite ? '1.8' : '1.45'}
           strokeLinecap="round"
           strokeLinejoin="round"
         >
-          <path d="M9 36c3.39-.97 10.11.43 13.5-2 3.39 2.43 10.11 1.03 13.5 2 0 0 1.65.54 3 2-.68.97-1.65.99-3 .5-3.39-.97-10.11.46-13.5-1-3.39 1.46-10.11.03-13.5 1-1.354.49-2.323.47-3-.5 1.354-1.94 3-2 3-2z" />
-          <path d="M15 32c2.5 2.5 12.5 2.5 15 0 .5-1.5 0-2 0-2 0-2.5-2.5-4-2.5-4 5.5-1.5 6-11.5-5-15.5-11 4-10.5 14-5 15.5 0 0-2.5 1.5-2.5 4 0 0-.5.5 0 2z" />
-          <circle cx="22.5" cy="8" r="2.5" />
-          <path d="M17.5 26h10M15 30h15m-7.5-14.5v5M20 18h5" fill="none" stroke={accent} strokeWidth="1.2" />
+          <path d="M9 36.5c3.39-.97 10.11.43 13.5-2 3.39 2.43 10.11 1.03 13.5 2 0 0 1.65.54 3 2-.68.97-1.65.99-3 .5-3.39-.97-10.11.46-13.5-1-3.39 1.46-10.11.03-13.5 1-1.354.49-2.323.47-3-.5 1.354-1.94 3-2 3-2z" />
+          <path d="M15 32.2c2.5 2.4 12.5 2.4 15 0 .5-1.5 0-2.1 0-2.1 0-2.5-2.5-4-2.5-4 5.5-1.5 6-11.5-5-15.4-11 3.9-10.5 13.9-5 15.4 0 0-2.5 1.5-2.5 4 0 0-.5.6 0 2.1z" />
+          <circle cx="22.5" cy="7.8" r="2.6" />
+          <path d="M17.5 26h10M15.2 30h14.6" fill="none" stroke={innerAccent} strokeWidth="1.25" />
+          {/* Clear Bishop Mitre Cross & Sash */}
+          <path d="M22.5 14.5v5.8M19.6 17.4h5.8" fill="none" stroke={innerAccent} strokeWidth="1.5" />
         </g>
       )}
 
       {type === 'q' && (
         <g
           fill={fillUrl}
-          stroke={stroke}
-          strokeWidth="1.65"
+          stroke={outerStroke}
+          strokeWidth={isWhite ? '1.8' : '1.45'}
           strokeLinecap="round"
           strokeLinejoin="round"
         >
-          <circle cx="6" cy="12" r="2.3" />
-          <circle cx="14" cy="9" r="2.3" />
-          <circle cx="22.5" cy="8" r="2.3" />
-          <circle cx="31" cy="9" r="2.3" />
-          <circle cx="39" cy="12" r="2.3" />
-          <path d="M9 26c8.5-1.5 21-1.5 27 0l2-12-7 11V11l-5.5 13.5-3-15-3 15-5.5-13.5V25L7 14l2 12z" />
-          <path d="M9 26c0 2 1.5 2 2.5 4 1 1.5 1 1 .5 3.5-1.5 1-1.5 2.5-1.5 2.5-1.5 1.5.5 2.5.5 2.5 6.5 1 16.5 1 23 0 0 0 1.5-1 0-2.5 0 0 .5-1.5-1-2.5-.5-2.5-.5-2 .5-3.5 1-2 2.5-2 2.5-4-8.5-1.5-18.5-1.5-27 0z" />
-          <path d="M11.5 30c3.5-1 18.5-1 22 0M12 33.5c6-1 15-1 21 0" fill="none" stroke={accent} strokeWidth="1.1" />
+          <circle cx="6.2" cy="11.8" r="2.35" />
+          <circle cx="14" cy="8.8" r="2.35" />
+          <circle cx="22.5" cy="7.4" r="2.45" />
+          <circle cx="31" cy="8.8" r="2.35" />
+          <circle cx="38.8" cy="11.8" r="2.35" />
+          <path d="M9 26.2c8.5-1.5 21-1.5 27 0l2.2-12.2-7.2 11V11l-5.5 13.5-3-15.2-3 15.2-5.5-13.5V25l-7.2-11 2.2 12.2z" />
+          <path d="M9 26.2c0 2 1.5 2 2.5 4 1 1.5 1 1 .5 3.5-1.5 1-1.5 2.5-1.5 2.5-1.5 1.5.5 2.5.5 2.5 6.5 1 16.5 1 23 0 0 0 1.5-1 0-2.5 0 0 .5-1.5-1-2.5-.5-2.5-.5-2 .5-3.5 1-2 2.5-2 2.5-4-8.5-1.5-18.5-1.5-27 0z" />
+          <path d="M11.5 30.2c3.5-1 18.5-1 22 0M11.8 33.8c6-1 15.4-1 21.4 0" fill="none" stroke={innerAccent} strokeWidth="1.25" />
         </g>
       )}
 
       {type === 'k' && (
         <g
           fill={fillUrl}
-          stroke={stroke}
-          strokeWidth="1.65"
+          stroke={outerStroke}
+          strokeWidth={isWhite ? '1.8' : '1.45'}
           strokeLinecap="round"
           strokeLinejoin="round"
         >
-          <path d="M22.5 11.63V6M20 8h5" stroke={accent} strokeWidth="1.8" />
-          <path d="M22.5 25s4.5-7.5 3-10.5c0 0-1-2.5-3-2.5s-3 2.5-3 2.5c-1.5 3 3 10.5 3 10.5" />
-          <path d="M11.5 37c5.5 3.5 15.5 3.5 21 0v-7s9-4.5 6-10.5c-4-6.5-13.5-3.5-16 4V27v-3.5c-3.5-7.5-13-10.5-16-4-3 6 5 10 5 10V37z" />
-          <path d="M11.5 30c5.5-3 15.5-3 21 0m-21 3.5c5.5-3 15.5-3 21 0m-21 3.5c5.5-3 15.5-3 21 0" fill="none" stroke={accent} strokeWidth="1.15" />
+          <path d="M22.5 11.8V5.6M19.5 8.2h6" stroke={innerAccent} strokeWidth="2.2" />
+          <path d="M22.5 25s4.5-7.4 3-10.4c0 0-1-2.5-3-2.5s-3 2.5-3 2.5c-1.5 3 3 10.4 3 10.4" />
+          <path d="M11.5 37.2c5.5 3.4 15.5 3.4 21 0v-7s9-4.5 6-10.5c-4-6.5-13.5-3.5-16 4V27v-3.3c-3.5-7.5-13-10.5-16-4-3 6 5 10 5 10v7.5z" />
+          <path d="M11.5 30c5.5-2.8 15.5-2.8 21 0m-21 3.5c5.5-2.8 15.5-2.8 21 0m-21 3.5c5.5-2.8 15.5-2.8 21 0" fill="none" stroke={innerAccent} strokeWidth="1.3" />
         </g>
       )}
     </svg>

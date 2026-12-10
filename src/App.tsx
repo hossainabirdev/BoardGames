@@ -28,6 +28,11 @@ import { ProfileScreen } from './features/profile/ProfileScreen';
 import { SettingsScreen } from './features/settings/SettingsScreen';
 import { TicTacToeGameScreen, type TicTacToeMatchConfig } from './features/tictactoe/TicTacToeGameScreen';
 import { MemoryGameScreen, type MemoryMatchConfig } from './features/memory/MemoryGameScreen';
+import {
+  SnakesLaddersGameScreen,
+  type SnakesLaddersMatchConfig,
+} from './features/snakesladders/SnakesLaddersGameScreen';
+import { UnoGameScreen, type UnoMatchConfig } from './features/uno/UnoGameScreen';
 import { WalletScreen } from './features/wallet/WalletScreen';
 import { localRepository, type RecordMatchInput } from './offline/repositories/localRepository';
 import {
@@ -63,6 +68,8 @@ type PendingMatchEntry =
   | { kind: 'checkers'; config: CheckersMatchConfig; launch: MatchLaunchPayload }
   | { kind: 'tictactoe'; config: TicTacToeMatchConfig; launch: MatchLaunchPayload }
   | { kind: 'memory'; config: MemoryMatchConfig; launch: MatchLaunchPayload }
+  | { kind: 'snakes_ladders'; config: SnakesLaddersMatchConfig; launch: MatchLaunchPayload }
+  | { kind: 'uno'; config: UnoMatchConfig; launch: MatchLaunchPayload }
   | { kind: 'online'; room: OnlineRoomSnapshot; launch: MatchLaunchPayload };
 
 export default function App() {
@@ -96,6 +103,9 @@ export default function App() {
   const [activeCheckersConfig, setActiveCheckersConfig] = useState<CheckersMatchConfig | null>(null);
   const [activeTicTacToeConfig, setActiveTicTacToeConfig] = useState<TicTacToeMatchConfig | null>(null);
   const [activeMemoryConfig, setActiveMemoryConfig] = useState<MemoryMatchConfig | null>(null);
+  const [activeSnakesLaddersConfig, setActiveSnakesLaddersConfig] =
+    useState<SnakesLaddersMatchConfig | null>(null);
+  const [activeUnoConfig, setActiveUnoConfig] = useState<UnoMatchConfig | null>(null);
   const [activeOnlineRoom, setActiveOnlineRoom] = useState<OnlineRoomSnapshot | null>(null);
 
   const [postMatchAdOpen, setPostMatchAdOpen] = useState(false);
@@ -103,6 +113,14 @@ export default function App() {
 
   const [authModalOpen, setAuthModalOpen] = useState(false);
   const [onboardingOpen, setOnboardingOpen] = useState(false);
+  const [postSignupCustomizePending, setPostSignupCustomizePending] = useState(() => {
+    if (typeof window === 'undefined') return false;
+    try {
+      return window.localStorage.getItem('bv_post_signup_customize') === '1';
+    } catch {
+      return false;
+    }
+  });
 
   const [pendingInvites, setPendingInvites] = useState<DirectRoomInvite[]>([]);
   const [inviteBusyAction, setInviteBusyAction] = useState<'accept' | 'decline' | null>(null);
@@ -153,7 +171,10 @@ export default function App() {
       gameParam === 'carrom' ||
       gameParam === 'connect4' ||
       gameParam === 'checkers' ||
-      gameParam === 'tictactoe'
+      gameParam === 'tictactoe' ||
+      gameParam === 'memory' ||
+      gameParam === 'snakes_ladders' ||
+      gameParam === 'uno'
     ) {
       setSelectedGameForMode(gameParam);
     }
@@ -438,6 +459,8 @@ export default function App() {
     setActiveCheckersConfig(null);
     setActiveTicTacToeConfig(null);
     setActiveMemoryConfig(null);
+    setActiveSnakesLaddersConfig(null);
+    setActiveUnoConfig(null);
     setActiveOnlineRoom(null);
     matchCompletedInArenaRef.current = false;
     await socialAuthProvider.signOut();
@@ -460,6 +483,27 @@ export default function App() {
     }
     await handleResetLocalData();
     return { ok: true };
+  };
+
+  const handleSignOut = async () => {
+    await socialAuthProvider.signOut();
+    await backendAdapter.logoutAccount();
+    await localRepository.unlinkCloudAccount();
+    setPendingInvites([]);
+    await refreshStatsAndSync();
+    toastService.info('Logged out cleanly.');
+  };
+
+  const dismissPostSignupCustomize = async () => {
+    setPostSignupCustomizePending(false);
+    if (typeof window !== 'undefined') {
+      try {
+        window.localStorage.removeItem('bv_post_signup_customize');
+      } catch {
+        // Ignore storage restriction
+      }
+    }
+    await handleUpdateProfile({ onboardingCompleted: true });
   };
 
   useEffect(() => {
@@ -529,9 +573,12 @@ export default function App() {
       backendAdapter.getCachedWallet()?.authoritativeBalance ?? wallet?.authoritativeBalance ?? 0;
 
     if (profile) {
-      if (input.mode === 'offline_ai' && isWin) {
+      const supportsRemoteAiClaim =
+        input.gameId !== 'snakes_ladders' && input.gameId !== 'uno';
+      if (input.mode === 'offline_ai' && isWin && supportsRemoteAiClaim) {
         const diff = input.aiDifficulty ?? 'medium';
         let claimedOnline = false;
+        let invalidRemoteGame = false;
         if (typeof navigator === 'undefined' || navigator.onLine !== false) {
           const sessionRes = await backendAdapter.ensureOnlineSession(profile);
           if (sessionRes.ok) {
@@ -541,12 +588,13 @@ export default function App() {
               diff,
             );
             claimedOnline = claimRes.ok;
+            invalidRemoteGame = claimRes.error?.code === 'INVALID_GAME';
             if (claimRes.ok && claimRes.data) {
               latestCoinsBalance = claimRes.data.authoritativeBalance ?? latestCoinsBalance;
             }
           }
         }
-        if (!claimedOnline) {
+        if (!claimedOnline && !invalidRemoteGame) {
           await localRepository.enqueueSyncEvent(
             'ai_win_claim',
             {
@@ -601,6 +649,8 @@ export default function App() {
     setActiveCheckersConfig(null);
     setActiveTicTacToeConfig(null);
     setActiveMemoryConfig(null);
+    setActiveSnakesLaddersConfig(null);
+    setActiveUnoConfig(null);
     setActiveNav('home');
 
     const isAdFree = Boolean(wallet?.adFreeUntil && wallet.adFreeUntil > Date.now());
@@ -652,6 +702,8 @@ export default function App() {
       else if (current.kind === 'checkers') setActiveCheckersConfig(current.config);
       else if (current.kind === 'tictactoe') setActiveTicTacToeConfig(current.config);
       else if (current.kind === 'memory') setActiveMemoryConfig(current.config);
+      else if (current.kind === 'snakes_ladders') setActiveSnakesLaddersConfig(current.config);
+      else if (current.kind === 'uno') setActiveUnoConfig(current.config);
       else if (current.kind === 'online') setActiveOnlineRoom(current.room);
       return null;
     });
@@ -743,6 +795,8 @@ export default function App() {
     setActiveCheckersConfig(null);
     setActiveTicTacToeConfig(null);
     setActiveMemoryConfig(null);
+    setActiveSnakesLaddersConfig(null);
+    setActiveUnoConfig(null);
     handleEnterOnlineRoom(res.data.room);
   };
 
@@ -895,6 +949,34 @@ export default function App() {
     );
   }
 
+  if (activeSnakesLaddersConfig) {
+    return (
+      <MotionConfig reducedMotion={settings.reducedMotion ? 'always' : 'user'}>
+        <SnakesLaddersGameScreen
+          config={activeSnakesLaddersConfig}
+          profile={profile}
+          onRecordMatch={handleRecordMatch}
+          onExit={handleExitArena}
+        />
+        {renderDirectInvitePopup()}
+      </MotionConfig>
+    );
+  }
+
+  if (activeUnoConfig) {
+    return (
+      <MotionConfig reducedMotion={settings.reducedMotion ? 'always' : 'user'}>
+        <UnoGameScreen
+          config={activeUnoConfig}
+          profile={profile}
+          onRecordMatch={handleRecordMatch}
+          onExit={handleExitArena}
+        />
+        {renderDirectInvitePopup()}
+      </MotionConfig>
+    );
+  }
+
   return (
     <MotionConfig reducedMotion={settings.reducedMotion ? 'always' : 'user'}>
       <AppShell
@@ -923,7 +1005,10 @@ export default function App() {
           setAuthModalOpen(true);
         }}
       >
-        {!profile.onboardingCompleted && activeNav === 'home' && (
+        {postSignupCustomizePending &&
+          profile.accountType === 'cloud_authenticated' &&
+          !profile.onboardingCompleted &&
+          activeNav === 'home' && (
           <div className="mb-3 px-3 py-2 rounded-xl bg-white dark:bg-[#11192a] border border-blue-500/30 flex items-center justify-between gap-2">
             <p className="text-xs font-medium text-slate-800 dark:text-slate-200 truncate">
               Customize your name, flag, and avatar.
@@ -932,7 +1017,7 @@ export default function App() {
               <Button
                 variant="ghost"
                 size="sm"
-                onClick={() => void handleUpdateProfile({ onboardingCompleted: true })}
+                onClick={() => void dismissPostSignupCustomize()}
               >
                 Skip
               </Button>
@@ -968,10 +1053,9 @@ export default function App() {
                   setSelectedGameForMode(gameId);
                 }}
                 onQuickOnline={(gameId) => {
-                  const targetGame = gameId === 'memory' ? 'ludo' : gameId;
                   setSelectedGameModalMode('online_quick');
                   setAutoStartOnlineNonce((n) => n + 1);
-                  setSelectedGameForMode(targetGame);
+                  setSelectedGameForMode(gameId);
                 }}
                 onNavigate={(dest) => {
                   if (dest === 'online') {
@@ -1055,6 +1139,7 @@ export default function App() {
                 onRefreshSync={refreshStatsAndSync}
                 onResetLocalData={handleResetLocalData}
                 onDeleteCloudAccount={handleDeleteCloudAccount}
+                onSignOut={handleSignOut}
                 onOpenAuth={() => setAuthModalOpen(true)}
               />
             )}
@@ -1236,6 +1321,46 @@ export default function App() {
             },
           });
         }}
+        onStartSnakesLadders={(cfg) => {
+          setSelectedGameForMode(null);
+          setPendingLaunch({
+            kind: 'snakes_ladders',
+            config: cfg,
+            launch: {
+              gameId: 'snakes_ladders',
+              modeLabel: cfg.mode === 'pass_and_play' ? 'Pass & Play' : 'vs AI',
+              formatLabel: cfg.format.toUpperCase(),
+              playerName: profile.displayName,
+              playerCountryCode: profile.countryCode,
+              opponentName:
+                cfg.mode === 'pass_and_play'
+                  ? 'Player 2'
+                  : (cfg.botOpponents?.[0]?.displayName ?? 'Lucas').replace(/\s+Bot$/i, ''),
+              opponentIsBot: cfg.mode === 'offline_ai',
+              aiDifficulty: cfg.mode === 'offline_ai' ? cfg.aiDifficulty : undefined,
+            },
+          });
+        }}
+        onStartUno={(cfg) => {
+          setSelectedGameForMode(null);
+          setPendingLaunch({
+            kind: 'uno',
+            config: cfg,
+            launch: {
+              gameId: 'uno',
+              modeLabel: cfg.mode === 'pass_and_play' ? 'Pass & Play' : 'vs AI',
+              formatLabel: cfg.format === '2p' ? '2P Duel' : '4P Table',
+              playerName: profile.displayName,
+              playerCountryCode: profile.countryCode,
+              opponentName:
+                cfg.mode === 'pass_and_play'
+                  ? 'Player 2'
+                  : (cfg.botOpponents?.[0]?.displayName ?? 'Zara').replace(/\s+Bot$/i, ''),
+              opponentIsBot: cfg.mode === 'offline_ai',
+              aiDifficulty: cfg.mode === 'offline_ai' ? cfg.aiDifficulty : undefined,
+            },
+          });
+        }}
       />
 
       <PostMatchInterstitialModal
@@ -1256,6 +1381,16 @@ export default function App() {
         pendingSyncCount={syncStatus.pendingCount}
         onClose={() => setAuthModalOpen(false)}
         onAuthUpdated={refreshStatsAndSync}
+        onAccountCreated={() => {
+          setPostSignupCustomizePending(true);
+          if (typeof window !== 'undefined') {
+            try {
+              window.localStorage.setItem('bv_post_signup_customize', '1');
+            } catch {
+              // Ignore storage restriction
+            }
+          }
+        }}
       />
 
       <OnboardingModal
@@ -1267,11 +1402,19 @@ export default function App() {
           countryCode: string;
           onboardingCompleted: boolean;
         }) => {
+          setPostSignupCustomizePending(false);
+          if (typeof window !== 'undefined') {
+            try {
+              window.localStorage.removeItem('bv_post_signup_customize');
+            } catch {
+              // Ignore storage restriction
+            }
+          }
           await handleUpdateProfile(patch);
           setOnboardingOpen(false);
         }}
         onSkip={async () => {
-          await handleUpdateProfile({ onboardingCompleted: true });
+          await dismissPostSignupCustomize();
           setOnboardingOpen(false);
         }}
       />

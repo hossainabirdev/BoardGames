@@ -51,7 +51,7 @@ export const AD_FREE_PLANS: readonly AdFreeSubscriptionPlan[] = [
     durationDays: 7,
     coinCost: 250,
     badgeText: 'Weekly',
-    description: 'Zero match-end ads across all 7 games for 7 full days.',
+    description: 'Zero match-end ads across all 9 games for 7 full days.',
   },
   {
     id: '15d',
@@ -59,7 +59,7 @@ export const AD_FREE_PLANS: readonly AdFreeSubscriptionPlan[] = [
     durationDays: 15,
     coinCost: 350,
     badgeText: 'Bi-Weekly',
-    description: 'Two full weeks of uninterrupted ad-free gameplay across all 7 games.',
+    description: 'Two full weeks of uninterrupted ad-free gameplay across all 9 games.',
   },
   {
     id: '30d',

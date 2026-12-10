@@ -28,6 +28,7 @@ import { flushOfflineSyncQueue } from '../../offline/sync/syncEngine';
 import { soundService } from '../../services/audio/soundService';
 import { socialAuthProvider } from '../../services/auth/socialAuthProvider';
 import { backendAdapter } from '../../services/backend/backendAdapter';
+import { toastService } from '../../services/notifications/toastService';
 import type { GameId, PlayerProfile } from '../../shared/types/domain';
 
 interface AuthModalProps {
@@ -36,6 +37,7 @@ interface AuthModalProps {
   pendingSyncCount?: number;
   onClose: () => void;
   onAuthUpdated: () => Promise<void>;
+  onAccountCreated?: () => void;
 }
 
 interface PasswordStrengthResult {
@@ -122,6 +124,9 @@ const ARENA_TITLES: readonly { id: GameId; name: string }[] = [
   { id: 'connect4', name: 'Connect 4' },
   { id: 'checkers', name: 'Checkers' },
   { id: 'tictactoe', name: 'Tic-Tac-Toe' },
+  { id: 'memory', name: 'Memory Match' },
+  { id: 'snakes_ladders', name: 'Snakes & Ladders' },
+  { id: 'uno', name: 'UNO' },
 ];
 
 export function AuthModal({
@@ -129,6 +134,7 @@ export function AuthModal({
   profile,
   onClose,
   onAuthUpdated,
+  onAccountCreated,
 }: AuthModalProps) {
   const [mode, setMode] = useState<'login' | 'register' | 'forgot'>('login');
   const [identifier, setIdentifier] = useState(profile.email ?? '');
@@ -266,11 +272,13 @@ export function AuthModal({
       setLockSecondsLeft(0);
       setLockReason(null);
       soundService.playChime();
-      setSuccessMessage(
+      onAccountCreated?.();
+      toastService.success(
         badgeUnlocked
-          ? 'Account created & Cloud ID Pioneer badge unlocked! Visit Wallet to claim your Free 2-Day Trial.'
-          : 'Account created and ready to play! Visit Wallet to claim your Free 2-Day Trial.',
+          ? 'Account created! Cloud ID Pioneer unlocked.'
+          : 'Account created and signed in!',
       );
+      onClose();
       return;
     }
 
@@ -298,9 +306,10 @@ export function AuthModal({
     setLockSecondsLeft(0);
     setLockReason(null);
     soundService.playChime();
-    setSuccessMessage(
+    toastService.success(
       badgeUnlocked ? 'Welcome back! Account connected.' : 'Signed in successfully.',
     );
+    onClose();
   };
 
   const handleRequestResetCode = async (e: FormEvent) => {
@@ -373,7 +382,8 @@ export function AuthModal({
     setLockReason(null);
     setMode('login');
     soundService.playChime();
-    setSuccessMessage('Password updated and signed in!');
+    toastService.success('Password updated and signed in!');
+    onClose();
   };
 
   const handleGoogleSignIn = async () => {
@@ -400,11 +410,15 @@ export function AuthModal({
       setLockSecondsLeft(0);
       setLockReason(null);
       soundService.playChime();
-      setSuccessMessage(
+      if (res.data.isNewAccount) {
+        onAccountCreated?.();
+      }
+      toastService.success(
         res.data.isNewAccount || badgeUnlocked
           ? 'Signed in with Google! Your progress is now saved.'
           : 'Welcome back! Signed in with Google.',
       );
+      onClose();
     } catch (err) {
       setSubmitting(false);
       const code = (err as { code?: string })?.code ?? '';
@@ -469,10 +483,10 @@ export function AuthModal({
             <div className="relative space-y-4">
               <div className="space-y-1.5">
                 <h2 className="text-2xl font-display font-bold leading-snug text-white">
-                  Seven Classics. One Club.
+                  Nine Classics. One Club.
                 </h2>
                 <p className="text-xs text-slate-200/85 leading-relaxed">
-                  Save your profile, climb the Leaderboard, and challenge friends online across Ludo, Chess, Carrom, Connect 4, Checkers, and Tic-Tac-Toe—plus solo/local Memory Match.
+                  Save your profile, climb the Leaderboard, and challenge friends across Ludo, Chess, Carrom, Connect 4, Checkers, Tic-Tac-Toe, Memory Match, Snakes &amp; Ladders, and UNO.
                 </p>
               </div>
 
@@ -513,7 +527,7 @@ export function AuthModal({
                       {isCloudSignedIn
                         ? 'Signed in and ready for Online Arena'
                         : mode === 'register'
-                          ? 'One account for all 7 classic board games'
+                          ? 'One account for all 9 classic tabletop games'
                           : mode === 'forgot'
                             ? 'Recover using your registered email'
                             : 'Sign in with Username, Email, or Google'}
@@ -1067,7 +1081,7 @@ export function AuthModal({
           ) : (
             <>
               <p>
-                BoardGames provides classic strategy board games (Ludo, Chess, Carrom, Connect 4, Checkers, Tic-Tac-Toe, plus solo/local Memory Match) with fair-play online matchmaking. Virtual coins have zero real-world monetary value.
+                BoardGames provides classic strategy and family tabletop games (Ludo, Chess, Carrom, Connect 4, Checkers, Tic-Tac-Toe, Memory Match, Snakes &amp; Ladders, and UNO) with fair-play online matchmaking. Virtual coins have zero real-world monetary value.
               </p>
               <p>
                 Accounts are protected against automated sign-ups and repeated failed password attempts to keep the arena safe for every player.

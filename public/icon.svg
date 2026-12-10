@@ -1,84 +1,88 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
   <defs>
-    <radialGradient id="arcadeBg" cx="50%" cy="48%" r="65%">
-      <stop offset="0%" stop-color="#f43f5e" />
-      <stop offset="32%" stop-color="#7c3aed" />
-      <stop offset="68%" stop-color="#1d4ed8" />
-      <stop offset="100%" stop-color="#0e1662" />
-    </radialGradient>
-    <radialGradient id="cyanBurst" cx="85%" cy="45%" r="35%">
-      <stop offset="0%" stop-color="#22d3ee" stop-opacity="0.7" />
-      <stop offset="100%" stop-color="#22d3ee" stop-opacity="0" />
-    </radialGradient>
-    <radialGradient id="goldBurst" cx="20%" cy="52%" r="35%">
-      <stop offset="0%" stop-color="#facc15" stop-opacity="0.75" />
-      <stop offset="100%" stop-color="#facc15" stop-opacity="0" />
-    </radialGradient>
-    <linearGradient id="blackPiece" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#334155" />
-      <stop offset="35%" stop-color="#0f172a" />
-      <stop offset="100%" stop-color="#020617" />
+    <linearGradient id="royalBlueBg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#2563eb" />
+      <stop offset="52%" stop-color="#1e3a8a" />
+      <stop offset="100%" stop-color="#0f172a" />
     </linearGradient>
-    <linearGradient id="whitePiece" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#ffffff" />
-      <stop offset="55%" stop-color="#f1f5f9" />
-      <stop offset="100%" stop-color="#cbd5e1" />
+    <radialGradient id="centerGlow" cx="50%" cy="42%" r="55%">
+      <stop offset="0%" stop-color="#60a5fa" stop-opacity="0.35" />
+      <stop offset="100%" stop-color="#0f172a" stop-opacity="0" />
+    </radialGradient>
+    <linearGradient id="ivoryPiece" x1="15%" y1="5%" x2="85%" y2="95%">
+      <stop offset="0%" stop-color="#fffef9" />
+      <stop offset="55%" stop-color="#f1dfc0" />
+      <stop offset="100%" stop-color="#cfa96e" />
     </linearGradient>
-    <linearGradient id="woodStriker" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#d98a4e" />
-      <stop offset="100%" stop-color="#8b4513" />
+    <linearGradient id="obsidianPiece" x1="15%" y1="5%" x2="85%" y2="95%">
+      <stop offset="0%" stop-color="#3a332d" />
+      <stop offset="55%" stop-color="#1c1815" />
+      <stop offset="100%" stop-color="#0c0a08" />
+    </linearGradient>
+    <linearGradient id="woodFrame" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#d97706" />
+      <stop offset="100%" stop-color="#92400e" />
     </linearGradient>
   </defs>
-  <rect width="512" height="512" rx="112" fill="url(#arcadeBg)" />
-  <rect width="512" height="512" rx="112" fill="url(#cyanBurst)" />
-  <rect width="512" height="512" rx="112" fill="url(#goldBurst)" />
-  <!-- Large Fanned Playing Cards Behind -->
-  <g transform="translate(52 128) rotate(-18)">
-    <rect x="0" y="0" width="150" height="218" rx="18" fill="#ffffff" stroke="#cbd5e1" stroke-width="4" />
-    <text x="18" y="48" fill="#0f172a" font-size="38" font-weight="800" font-family="system-ui, sans-serif">A</text>
-    <path d="M75 84 C52 114 44 132 55 146 C64 156 72 148 75 140 C78 148 86 156 95 146 C106 132 98 114 75 84 Z" fill="#0f172a" />
+
+  <!-- Rich Royal-Blue Tabletop Crest Background matching the original BoardGames logo -->
+  <rect width="512" height="512" rx="112" fill="url(#royalBlueBg)" />
+  <rect width="512" height="512" rx="112" fill="url(#centerGlow)" />
+  <rect x="12" y="12" width="488" height="488" rx="102" fill="none" stroke="#93c5fd" stroke-opacity="0.35" stroke-width="4" />
+
+  <!-- Crisp Fanned Playing Cards Backdrop -->
+  <g transform="translate(106 68) rotate(-14)">
+    <rect width="128" height="176" rx="16" fill="#ffffff" stroke="#cbd5e1" stroke-width="4" />
+    <text x="18" y="42" font-family="system-ui,sans-serif" font-weight="900" font-size="30" fill="#dc2626">A</text>
+    <path d="M64 114 C40 94 34 70 50 58 C60 51 64 60 64 65 C64 60 68 51 78 58 C94 70 88 94 64 114 Z" fill="#dc2626" />
   </g>
-  <g transform="translate(166 56)">
-    <rect x="0" y="0" width="158" height="228" rx="18" fill="#ffffff" stroke="#cbd5e1" stroke-width="4" />
-    <text x="18" y="48" fill="#dc2626" font-size="38" font-weight="800" font-family="system-ui, sans-serif">K</text>
-    <path d="M79 138 C50 112 42 86 58 72 C68 62 77 68 79 78 C81 68 90 62 100 72 C116 86 108 112 79 138 Z" fill="#dc2626" />
+  <g transform="translate(274 44) rotate(14)">
+    <rect width="128" height="176" rx="16" fill="#ffffff" stroke="#cbd5e1" stroke-width="4" />
+    <text x="18" y="42" font-family="system-ui,sans-serif" font-weight="900" font-size="30" fill="#0f172a">K</text>
+    <path d="M64 56 C46 74 36 86 44 100 C51 112 60 108 64 100 C68 108 77 112 84 100 C92 86 82 74 64 56 Z" fill="#0f172a" />
+    <path d="M56 116 L64 96 L72 116 Z" fill="#0f172a" />
   </g>
-  <g transform="translate(310 68) rotate(17)">
-    <rect x="0" y="0" width="150" height="218" rx="18" fill="#ffffff" stroke="#cbd5e1" stroke-width="4" />
-    <text x="18" y="48" fill="#dc2626" font-size="38" font-weight="800" font-family="system-ui, sans-serif">Q</text>
-    <polygon points="75,74 102,114 75,154 48,114" fill="#dc2626" />
+
+  <!-- Isometric Ludo Tabletop Plinth -->
+  <ellipse cx="256" cy="404" rx="184" ry="52" fill="#020617" fill-opacity="0.55" />
+  <polygon points="74,382 256,316 438,382 256,452" fill="#1e293b" stroke="#93c5fd" stroke-width="5" stroke-linejoin="round" />
+  <polygon points="102,382 256,326 410,382 256,438" fill="#0f172a" />
+  <polygon points="152,382 206,362 248,378 194,398" fill="#e11d48" />
+  <polygon points="264,344 318,364 276,380 222,360" fill="#16a34a" />
+  <polygon points="204,402 256,382 300,398 248,418" fill="#2563eb" />
+  <polygon points="264,380 318,360 362,376 308,396" fill="#f59e0b" />
+
+  <!-- Ivory Chess Knight (Left-Center) -->
+  <g stroke="#3f2612" stroke-width="5" stroke-linejoin="round" stroke-linecap="round">
+    <path
+      d="M148 358 H258 V332 H148 Z M158 332 C164 282 186 256 206 234 C180 238 156 246 140 232 C128 222 130 200 144 182 L190 132 L208 110 L234 128 C268 144 284 184 278 238 C274 276 258 308 244 332 Z"
+      fill="url(#ivoryPiece)"
+    />
+    <circle cx="178" cy="176" r="7" fill="#3f2612" stroke="none" />
+    <path d="M160 312 H242" fill="none" stroke="#8c5828" stroke-width="4" />
   </g>
-  <!-- Larger Colorful Ludo Board in Foreground -->
-  <polygon points="22,388 232,312 436,388 228,484" fill="#f8fafc" stroke="#94a3b8" stroke-width="5" stroke-linejoin="round" />
-  <polygon points="48,388 158,348 214,368 104,410" fill="#ef4444" />
-  <polygon points="232,340 342,380 286,402 176,362" fill="#22c55e" />
-  <polygon points="146,422 256,382 314,404 204,446" fill="#3b82f6" />
-  <polygon points="292,390 402,388 346,422 238,412" fill="#eab308" />
-  <!-- White Chess Knight & Glossy Black Chess King -->
-  <path
-    d="M158 346 H244 V328 H158 Z M168 324 C174 282 194 262 212 246 C192 248 166 252 152 242 C142 234 142 216 154 204 L194 162 L208 144 L228 160 C258 174 272 206 268 246 C266 280 250 306 236 324 Z"
-    fill="url(#whitePiece)"
-    stroke="#475569"
-    stroke-width="4"
-    stroke-linejoin="round"
-  />
-  <path
-    d="M270 346 H336 V328 H270 Z M282 324 L290 212 H316 L324 324 Z M274 212 H332 V194 H274 Z"
-    fill="url(#blackPiece)"
-    stroke="#e2e8f0"
-    stroke-opacity="0.55"
-    stroke-width="4"
-    stroke-linejoin="round"
-  />
-  <circle cx="303" cy="176" r="17" fill="url(#blackPiece)" stroke="#e2e8f0" stroke-opacity="0.55" stroke-width="4" />
-  <!-- Larger Ludo Pawns + Dice -->
-  <circle cx="88" cy="360" r="24" fill="#ef4444" stroke="#7f1d1d" stroke-width="3.5" />
-  <circle cx="136" cy="342" r="22" fill="#2563eb" stroke="#1e3a8a" stroke-width="3.5" />
-  <circle cx="294" cy="348" r="22" fill="#16a34a" stroke="#14532d" stroke-width="3.5" />
-  <circle cx="342" cy="370" r="24" fill="#eab308" stroke="#713f12" stroke-width="3.5" />
-  <rect x="200" y="376" width="44" height="44" rx="10" transform="rotate(-12 200 376)" fill="#ffffff" stroke="#cbd5e1" stroke-width="3.5" />
-  <!-- Carrom Striker + Red Queen -->
-  <circle cx="394" cy="384" r="56" fill="url(#woodStriker)" stroke="#fef3c7" stroke-width="4" />
-  <circle cx="394" cy="384" r="32" fill="none" stroke="#78350f" stroke-width="4" />
-  <circle cx="442" cy="420" r="38" fill="#e11d48" stroke="#881337" stroke-width="5" />
+
+  <!-- Obsidian Chess King (Right-Center) -->
+  <g stroke="#fde68a" stroke-width="4.5" stroke-linejoin="round" stroke-linecap="round">
+    <path d="M312 136 V94 M294 110 H330" stroke="#fde047" stroke-width="10" />
+    <path d="M258 364 H370 V340 H258 Z" fill="url(#obsidianPiece)" />
+    <path d="M268 340 C272 288 250 256 262 216 C272 184 296 190 314 214 C332 190 356 184 366 216 C378 256 356 288 360 340 Z" fill="url(#obsidianPiece)" />
+    <path d="M314 210 C294 166 294 144 314 136 C334 144 334 166 314 210 Z" fill="url(#obsidianPiece)" />
+    <path d="M272 318 H356" fill="none" stroke="#fde68a" stroke-width="4" />
+  </g>
+
+  <!-- Tactile Die (Left Foreground) -->
+  <g transform="translate(76 322) rotate(-10)">
+    <rect x="0" y="0" width="76" height="76" rx="16" fill="#ffffff" stroke="#cbd5e1" stroke-width="4" />
+    <circle cx="22" cy="22" r="6.5" fill="#dc2626" />
+    <circle cx="54" cy="22" r="6.5" fill="#0f172a" />
+    <circle cx="38" cy="38" r="6.5" fill="#0f172a" />
+    <circle cx="22" cy="54" r="6.5" fill="#0f172a" />
+    <circle cx="54" cy="54" r="6.5" fill="#dc2626" />
+  </g>
+
+  <!-- Carrom Striker + Red Queen (Right Foreground) -->
+  <circle cx="390" cy="368" r="46" fill="url(#woodFrame)" stroke="#fef3c7" stroke-width="4" />
+  <circle cx="390" cy="368" r="24" fill="none" stroke="#451a03" stroke-width="4" />
+  <circle cx="426" cy="396" r="26" fill="#e11d48" stroke="#ffe4e6" stroke-width="3.5" />
 </svg>

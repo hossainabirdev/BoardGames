@@ -3,6 +3,7 @@ import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import {
   Bot,
   Check,
+  ChevronLeft,
   ChevronRight,
   Clock,
   Crown,
@@ -10,7 +11,6 @@ import {
   Lock,
   Medal,
   Radio,
-  RefreshCw,
   ShieldCheck,
   Sparkles,
   Trophy,
@@ -74,7 +74,7 @@ interface OnlineHubScreenProps {
 }
 
 const BOT_WAIT_TIMEOUT_SECONDS = 10;
-const ONLINE_ARENA_GAMES = GAME_CATALOG.filter((g) => g.id !== 'memory');
+const ONLINE_ARENA_GAMES = GAME_CATALOG;
 
 function getCloudLeaderboardUnlockKey(profile: PlayerProfile): string {
   const sessionUser = backendAdapter.getSessionUser();
@@ -106,6 +106,8 @@ export function OnlineHubScreen({
     checkers: 'standard',
     tictactoe: 'standard',
     memory: 'standard',
+    snakes_ladders: '2p',
+    uno: '2p',
   });
   const [failedImages, setFailedImages] = useState<Record<string, boolean>>({});
 
@@ -131,6 +133,20 @@ export function OnlineHubScreen({
   const [addingFriendId, setAddingFriendId] = useState<string | null>(null);
   const [friendFeedback, setFriendFeedback] = useState<string | null>(null);
 
+  // Horizontal scroll support (touch, mouse wheel, pointer drag, chevron arrows) for filter strip
+  const filterScrollRef = useRef<HTMLDivElement | null>(null);
+  const filterChipRefs = useRef<Record<string, HTMLButtonElement | null>>({});
+  const dragScrollRef = useRef<{
+    isDown: boolean;
+    startX: number;
+    startScrollLeft: number;
+    dragged: boolean;
+  }>({ isDown: false, startX: 0, startScrollLeft: 0, dragged: false });
+  const [filterScrollEdges, setFilterScrollEdges] = useState<{ left: boolean; right: boolean }>({
+    left: false,
+    right: false,
+  });
+
   useEffect(() => {
     setSectionTab(initialSectionTab);
   }, [initialSectionTab]);
@@ -145,8 +161,10 @@ export function OnlineHubScreen({
     );
   }, [isCloudUser, profile]);
 
-  const loadLeaderboard = async (gameFilter: GameId | 'all') => {
-    setLoadingLeaderboard(true);
+  const loadLeaderboard = async (gameFilter: GameId | 'all', silent = false) => {
+    if (!silent) {
+      setLoadingLeaderboard(true);
+    }
 
     if (isCloudUser) {
       await backendAdapter.ensureOnlineSession(profile);
@@ -163,7 +181,9 @@ export function OnlineHubScreen({
     if (isCloudUser) {
       friendsRes = await backendAdapter.getFriends();
     }
-    setLoadingLeaderboard(false);
+    if (!silent) {
+      setLoadingLeaderboard(false);
+    }
 
     if (res.ok && res.data) {
       setLeaderboard(res.data);
@@ -199,11 +219,51 @@ export function OnlineHubScreen({
   };
 
   useEffect(() => {
-    if (sectionTab === 'leaderboard') {
-      void loadLeaderboard(leaderboardFilter);
-    }
+    if (sectionTab !== 'leaderboard') return;
+    void loadLeaderboard(leaderboardFilter, false);
+
+    const refreshInterval = window.setInterval(() => {
+      void loadLeaderboard(leaderboardFilter, true);
+    }, 45000);
+    const onVisibility = () => {
+      if (document.visibilityState === 'visible') {
+        void loadLeaderboard(leaderboardFilter, true);
+      }
+    };
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => {
+      window.clearInterval(refreshInterval);
+      document.removeEventListener('visibilitychange', onVisibility);
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sectionTab, leaderboardFilter, profile.playerId, profile.email, isCloudUser]);
+
+  const updateFilterScrollEdges = () => {
+    const el = filterScrollRef.current;
+    if (!el) return;
+    setFilterScrollEdges({
+      left: el.scrollLeft > 4,
+      right: el.scrollLeft + el.clientWidth < el.scrollWidth - 4,
+    });
+  };
+
+  useEffect(() => {
+    if (sectionTab !== 'leaderboard') return;
+    const raf = window.requestAnimationFrame(updateFilterScrollEdges);
+    window.addEventListener('resize', updateFilterScrollEdges);
+    return () => {
+      window.cancelAnimationFrame(raf);
+      window.removeEventListener('resize', updateFilterScrollEdges);
+    };
+  }, [sectionTab, isOnline]);
+
+  useEffect(() => {
+    if (sectionTab !== 'leaderboard') return;
+    const chip = filterChipRefs.current[leaderboardFilter];
+    if (chip) {
+      chip.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'nearest' });
+    }
+  }, [leaderboardFilter, sectionTab]);
 
   const handleAddLeaderboardFriend = async (entry: LeaderboardEntry) => {
     soundService.playClick();
@@ -329,7 +389,14 @@ export function OnlineHubScreen({
     setLoadingGame(null);
 
     if (!res.ok || !res.data) {
-      setErrorMsg(res.error?.message ?? 'Unable to enter matchmaking queue.');
+      if (res.error?.code === 'INVALID_GAME') {
+        const gameLabel = GAME_CATALOG.find((g) => g.id === gameId)?.name ?? gameId;
+        setErrorMsg(
+          `Live online matchmaking for ${gameLabel} requires deploying the server update. You can play ${gameLabel} vs AI Bots & Pass & Play offline right now!`,
+        );
+      } else {
+        setErrorMsg(res.error?.message ?? 'Unable to enter matchmaking queue.');
+      }
       return;
     }
 
@@ -523,13 +590,22 @@ export function OnlineHubScreen({
           {errorMsg && (
             <div
               role="alert"
-              className="p-3 rounded-xl bg-rose-500/10 border border-rose-500/30 text-xs font-medium text-rose-700 dark:text-rose-300"
+              className="p-3 rounded-xl bg-rose-500/10 border border-rose-500/30 text-xs font-medium text-rose-700 dark:text-rose-300 flex flex-wrap items-center justify-between gap-2"
             >
-              {errorMsg}
+              <span>{errorMsg}</span>
+              {onPlayOffline && (
+                <button
+                  type="button"
+                  onClick={onPlayOffline}
+                  className="px-2.5 py-1 rounded-lg bg-rose-600 hover:bg-rose-500 text-white text-[11px] font-bold cursor-pointer shrink-0"
+                >
+                  Play Offline
+                </button>
+              )}
             </div>
           )}
 
-          {/* Compact Matchmaking Cards with Inline Queue Radar (6 live online games) */}
+          {/* Compact Matchmaking Cards with Inline Queue Radar (9 live online games) */}
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
             {ONLINE_ARENA_GAMES.map((game, idx) => {
               const theme = GAME_VISUAL_THEMES[game.id];
@@ -754,8 +830,8 @@ export function OnlineHubScreen({
       ) : (
         /* Clean Podium + Standings Arena Leaderboard (Publicly Viewable) */
         <section className="space-y-3.5">
-          {/* Game Filter (single-row horizontally scrollable) & Compact Refresh Bar */}
-          <div className="relative overflow-hidden flex items-center justify-between gap-2 p-2 sm:p-3 rounded-2xl bg-white dark:bg-[#0d1629] border border-slate-200/90 dark:border-cyan-400/20 game-card">
+          {/* Game Filter (single-row horizontally scrollable via swipe, wheel, drag, or arrows; auto-refreshes silently) */}
+          <div className="relative overflow-hidden flex items-center gap-1.5 p-2 sm:p-2.5 rounded-2xl bg-white dark:bg-[#0d1629] border border-slate-200/90 dark:border-cyan-400/20 game-card">
             {!failedImages[leaderboardFilter === 'all' ? 'lb_filter_all' : headerArtKey] && (
               <img
                 src={leaderboardFilter === 'all' ? BADGE_MIXED_NEON_ARENA : headerArtSrc}
@@ -775,7 +851,58 @@ export function OnlineHubScreen({
               aria-hidden="true"
               className="pointer-events-none absolute inset-0 bg-gradient-to-r from-white/95 via-white/80 to-white/40 dark:from-[#081020]/94 dark:via-[#0d1629]/72 dark:to-transparent"
             />
-            <div className="relative z-10 flex-1 min-w-0 flex items-center gap-1.5 flex-nowrap overflow-x-auto no-scrollbar">
+            {filterScrollEdges.left && (
+              <button
+                type="button"
+                aria-label="Scroll games left"
+                onClick={() => {
+                  filterScrollRef.current?.scrollBy({ left: -160, behavior: 'smooth' });
+                }}
+                className="relative z-10 w-7 h-7 rounded-lg bg-white/95 dark:bg-[#081020]/95 border border-slate-200 dark:border-cyan-400/25 text-slate-700 dark:text-slate-200 flex items-center justify-center shrink-0 shadow-xs cursor-pointer hover:bg-slate-100 dark:hover:bg-slate-800"
+              >
+                <ChevronLeft size={14} />
+              </button>
+            )}
+            <div
+              ref={filterScrollRef}
+              onScroll={updateFilterScrollEdges}
+              onWheel={(e) => {
+                const el = filterScrollRef.current;
+                if (!el) return;
+                if (Math.abs(e.deltaY) > Math.abs(e.deltaX) && e.deltaY !== 0) {
+                  el.scrollLeft += e.deltaY;
+                }
+              }}
+              onMouseDown={(e) => {
+                const el = filterScrollRef.current;
+                if (!el) return;
+                dragScrollRef.current = {
+                  isDown: true,
+                  startX: e.pageX - el.offsetLeft,
+                  startScrollLeft: el.scrollLeft,
+                  dragged: false,
+                };
+              }}
+              onMouseMove={(e) => {
+                const el = filterScrollRef.current;
+                const d = dragScrollRef.current;
+                if (!el || !d.isDown) return;
+                const x = e.pageX - el.offsetLeft;
+                const delta = x - d.startX;
+                if (Math.abs(delta) > 5) {
+                  d.dragged = true;
+                  e.preventDefault();
+                }
+                el.scrollLeft = d.startScrollLeft - delta;
+              }}
+              onMouseUp={() => {
+                dragScrollRef.current.isDown = false;
+              }}
+              onMouseLeave={() => {
+                dragScrollRef.current.isDown = false;
+              }}
+              className="relative z-10 flex-1 min-w-0 flex items-center gap-1.5 flex-nowrap overflow-x-auto no-scrollbar touch-pan-x select-none cursor-grab active:cursor-grabbing"
+            >
               {(
                 [
                   { id: 'all', label: 'All Games' },
@@ -784,8 +911,15 @@ export function OnlineHubScreen({
               ).map((item) => (
                 <button
                   key={item.id}
+                  ref={(node) => {
+                    filterChipRefs.current[item.id] = node;
+                  }}
                   type="button"
                   onClick={() => {
+                    if (dragScrollRef.current.dragged) {
+                      dragScrollRef.current.dragged = false;
+                      return;
+                    }
                     soundService.playClick();
                     setLeaderboardFilter(item.id);
                   }}
@@ -799,27 +933,23 @@ export function OnlineHubScreen({
                 </button>
               ))}
             </div>
-
-            <div className="relative z-10 shrink-0">
-              <Button
-                variant="secondary"
-                size="sm"
-                disabled={loadingLeaderboard}
+            {filterScrollEdges.right && (
+              <button
+                type="button"
+                aria-label="Scroll games right"
                 onClick={() => {
-                  soundService.playClick();
-                  void loadLeaderboard(leaderboardFilter);
+                  filterScrollRef.current?.scrollBy({ left: 160, behavior: 'smooth' });
                 }}
-                aria-label="Refresh leaderboard"
+                className="relative z-10 w-7 h-7 rounded-lg bg-white/95 dark:bg-[#081020]/95 border border-slate-200 dark:border-cyan-400/25 text-slate-700 dark:text-slate-200 flex items-center justify-center shrink-0 shadow-xs cursor-pointer hover:bg-slate-100 dark:hover:bg-slate-800"
               >
-                <RefreshCw size={13} className={loadingLeaderboard ? 'animate-spin' : ''} />
-                <span className="hidden sm:inline">Refresh</span>
-              </Button>
-            </div>
+                <ChevronRight size={14} />
+              </button>
+            )}
           </div>
 
-          {/* 12-Hour Schedule Strip & Pinned User Rank */}
+          {/* 12-Hour Schedule Strip (Desktop Only) & Pinned User Rank */}
           <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
-            <div className="relative overflow-hidden min-h-[42px] px-3 py-2 rounded-2xl bg-white dark:bg-[#0d1629] border border-slate-200 dark:border-cyan-400/20 flex items-center justify-between gap-2 text-[11px]">
+            <div className="hidden md:flex relative overflow-hidden min-h-[42px] px-3 py-2 rounded-2xl bg-white dark:bg-[#0d1629] border border-slate-200 dark:border-cyan-400/20 items-center justify-between gap-2 text-[11px]">
               {!failedImages['lb_schedule'] && (
                 <img
                   src={PROFILE_CAREER_BANNER}

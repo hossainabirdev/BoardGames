@@ -272,6 +272,74 @@ function MemoryLaunchAnimation() {
   );
 }
 
+function SnakesLaddersLaunchAnimation() {
+  return (
+    <div className="relative w-32 h-32 mx-auto rounded-2xl bg-emerald-950 border-2 border-emerald-400/50 p-2 shadow-md overflow-hidden flex items-center justify-center">
+      <div className="grid grid-cols-3 grid-rows-3 w-full h-full gap-1">
+        {[98, 99, 100, 82, 81, 80, 61, 62, 63].map((num, idx) => (
+          <div
+            key={num}
+            className={`rounded-md flex items-center justify-center text-[9px] font-bold ${
+              num === 100
+                ? 'bg-amber-400 text-slate-950'
+                : idx % 2 === 0
+                  ? 'bg-emerald-900/70 text-emerald-200'
+                  : 'bg-emerald-800/60 text-emerald-100'
+            }`}
+          >
+            {num === 100 ? '👑' : num}
+          </div>
+        ))}
+      </div>
+      {/* Wooden ladder diagonal */}
+      <div
+        aria-hidden="true"
+        className="absolute inset-0 pointer-events-none flex items-center justify-center"
+      >
+        <div className="w-16 h-2.5 -rotate-45 border-y-2 border-amber-300/90 flex justify-around items-center">
+          <span className="w-0.5 h-full bg-amber-300/90" />
+          <span className="w-0.5 h-full bg-amber-300/90" />
+          <span className="w-0.5 h-full bg-amber-300/90" />
+        </div>
+      </div>
+      <motion.span
+        animate={{ x: [-24, 24, -24], y: [24, -24, 24], scale: [1, 1.15, 1] }}
+        transition={{ duration: 1.3, repeat: Infinity, ease: 'easeInOut' }}
+        className="absolute w-5 h-5 rounded-full bg-rose-500 border-2 border-white shadow-lg"
+      />
+    </div>
+  );
+}
+
+function UnoLaunchAnimation() {
+  const fan = [
+    { label: '7', bg: 'bg-rose-600', rot: -18, x: -24, delay: 0 },
+    { label: '+2', bg: 'bg-amber-500', rot: -6, x: -8, delay: 0.1 },
+    { label: 'W', bg: 'bg-slate-900', rot: 6, x: 8, delay: 0.2 },
+    { label: '⇄', bg: 'bg-sky-600', rot: 18, x: 24, delay: 0.3 },
+  ];
+  return (
+    <div className="relative w-32 h-28 mx-auto flex items-center justify-center">
+      {fan.map((c) => (
+        <motion.div
+          key={c.label}
+          animate={{
+            y: [0, -8, 0],
+            rotate: [c.rot, c.rot + 3, c.rot],
+          }}
+          transition={{ duration: 1.2, repeat: Infinity, delay: c.delay, ease: 'easeInOut' }}
+          style={{ x: c.x }}
+          className={`absolute w-11 h-16 rounded-xl ${c.bg} border-2 border-white shadow-lg flex items-center justify-center text-white font-black text-sm`}
+        >
+          <span className="px-1.5 py-0.5 rounded-full border border-white/50 bg-black/20">
+            {c.label}
+          </span>
+        </motion.div>
+      ))}
+    </div>
+  );
+}
+
 export function MatchLaunchOverlay({
   launch,
   reducedMotion,
@@ -318,6 +386,8 @@ export function MatchLaunchOverlay({
           {launch.gameId === 'checkers' && <CheckersLaunchAnimation />}
           {launch.gameId === 'tictactoe' && <TicTacToeLaunchAnimation />}
           {launch.gameId === 'memory' && <MemoryLaunchAnimation />}
+          {launch.gameId === 'snakes_ladders' && <SnakesLaddersLaunchAnimation />}
+          {launch.gameId === 'uno' && <UnoLaunchAnimation />}
         </div>
 
         {/* Matchup Pill */}

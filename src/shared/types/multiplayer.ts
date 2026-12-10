@@ -5,7 +5,10 @@ import type { CheckersGameState } from '../../engines/checkers/checkersEngine';
 import type { ChessPromotionPiece, ChessSnapshot } from '../../engines/chess/chessEngine';
 import type { Connect4GameState } from '../../engines/connect4/connect4Engine';
 import type { LudoGameState } from '../../engines/ludo/ludoEngine';
+import type { MemoryGameState } from '../../engines/memory/memoryEngine';
+import type { SnakesLaddersGameState } from '../../engines/snakesladders/snakesLaddersEngine';
 import type { TicTacToeGameState } from '../../engines/tictactoe/tictactoeEngine';
+import type { UnoColor, UnoGameState } from '../../engines/uno/unoEngine';
 import type { AiDifficulty, AvatarKey, GameId, GameMode } from './domain';
 
 export interface OnlineSeatPlayer {
@@ -40,7 +43,10 @@ export type ServerGameStateEnvelope =
     }
   | { gameId: 'connect4'; state: Connect4GameState }
   | { gameId: 'checkers'; state: CheckersGameState }
-  | { gameId: 'tictactoe'; state: TicTacToeGameState };
+  | { gameId: 'tictactoe'; state: TicTacToeGameState }
+  | { gameId: 'memory'; state: MemoryGameState }
+  | { gameId: 'snakes_ladders'; state: SnakesLaddersGameState }
+  | { gameId: 'uno'; state: UnoGameState };
 
 export interface OnlineRoomSnapshot {
   roomId: string;
@@ -79,7 +85,14 @@ export type OnlineGameAction =
       toRow: number;
       toCol: number;
     }
-  | { type: 'tictactoe:place'; cell: number };
+  | { type: 'tictactoe:place'; cell: number }
+  | { type: 'memory:flip'; index: number }
+  | { type: 'snakes_ladders:roll' }
+  | { type: 'uno:play'; cardId: string; wildColor?: UnoColor }
+  | { type: 'uno:draw' }
+  | { type: 'uno:keep_drawn' }
+  | { type: 'uno:shout' }
+  | { type: 'uno:catch'; targetSeatIndex: number };
 
 export interface MatchmakingTicketStatus {
   ticketId: string;

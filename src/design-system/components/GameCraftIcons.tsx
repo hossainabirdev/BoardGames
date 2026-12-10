@@ -1,4 +1,5 @@
 import { useId, useState } from 'react';
+import brandLogoImg from '../../assets/images/boardgames_gaming_logo_1796811836166.jpg';
 import type { GameId } from '../../shared/types/domain';
 
 interface CraftIconProps {
@@ -6,7 +7,7 @@ interface CraftIconProps {
   className?: string;
 }
 
-export const BRAND_LOGO_URL = '/src/assets/images/boardgames_gaming_logo_1796811836166.jpg';
+export const BRAND_LOGO_URL = brandLogoImg;
 
 export function BrandGameLogo({ size = 38, className = '' }: CraftIconProps) {
   const [imgError, setImgError] = useState(false);
@@ -15,34 +16,42 @@ export function BrandGameLogo({ size = 38, className = '' }: CraftIconProps) {
     return (
       <svg width={size} height={size} viewBox="0 0 64 64" fill="none" className={className} aria-hidden="true">
         <defs>
-          <radialGradient id="bgl-fallback" cx="50%" cy="50%" r="65%">
-            <stop offset="0%" stopColor="#EC4899" />
-            <stop offset="45%" stopColor="#2563EB" />
-            <stop offset="100%" stopColor="#0E1662" />
-          </radialGradient>
+          <linearGradient id="bgl-fallback-royal" x1="0%" y1="0%" x2="100%" y2="100%">
+            <stop offset="0%" stopColor="#1d4ed8" />
+            <stop offset="55%" stopColor="#1e1b4b" />
+            <stop offset="100%" stopColor="#0f172a" />
+          </linearGradient>
         </defs>
-        <rect width="64" height="64" rx="15" fill="url(#bgl-fallback)" />
-        {/* Large Fanned Playing Cards Behind */}
-        <rect x="11" y="10" width="18" height="26" rx="2.5" transform="rotate(-14 11 10)" fill="#FFFFFF" stroke="#CBD5E1" strokeWidth="1" />
-        <rect x="23" y="7" width="19" height="27" rx="2.5" fill="#FFFFFF" stroke="#CBD5E1" strokeWidth="1" />
-        <rect x="35" y="10" width="18" height="26" rx="2.5" transform="rotate(14 35 10)" fill="#FFFFFF" stroke="#CBD5E1" strokeWidth="1" />
-        {/* Colorful Ludo Board */}
-        <polygon points="8,47 32,39 54,47 30,57" fill="#F8FAFC" stroke="#94A3B8" strokeWidth="1" />
-        <polygon points="12,47 24,43 32,46 20,50" fill="#EF4444" />
-        <polygon points="30,45 42,42 50,46 38,49" fill="#22C55E" />
-        <polygon points="20,50 32,46 40,50 28,54" fill="#3B82F6" />
-        {/* White Chess Knight & Black Chess King */}
+        <rect width="64" height="64" rx="15" fill="url(#bgl-fallback-royal)" />
+        <rect x="2" y="2" width="60" height="60" rx="13" stroke="#60a5fa" strokeOpacity="0.45" strokeWidth="1.5" />
+        {/* Playing Cards Backdrop */}
+        <rect x="13" y="9" width="16" height="22" rx="3" transform="rotate(-14 13 9)" fill="#ffffff" stroke="#cbd5e1" strokeWidth="1" />
+        <rect x="33" y="8" width="16" height="22" rx="3" transform="rotate(14 33 8)" fill="#ffffff" stroke="#cbd5e1" strokeWidth="1" />
+        {/* Ludo Plinth */}
+        <polygon points="8,48 32,39 56,48 32,57" fill="#1e293b" stroke="#94a3b8" strokeWidth="1.2" />
+        <polygon points="15,48 25,44 32,47 22,51" fill="#e11d48" />
+        <polygon points="32,44 42,47 35,50 25,47" fill="#16a34a" />
+        <polygon points="23,51 33,47 40,50 30,54" fill="#2563eb" />
+        {/* Chess Knight & King */}
         <path
-          d="M21 44H33V41H21V44ZM23 40C24 35 26 33 28 31C26 31 23 31 21 30C20 29 20 27 21 26L27 20L30 22C34 23 35 27 34 32C34 36 32 39 31 40H23Z"
-          fill="#F8FAFC"
-          stroke="#475569"
-          strokeWidth="0.9"
+          d="M19 42H33V39.5H19V42ZM20 39.5C20.5 33.5 23 30 25.5 27.5C22.5 28 19.5 29 17.5 27.5C16.2 26 16.5 23.8 18 22L23.5 16.5L25.5 14L28.8 16.2C32.5 18 34.5 22.5 34 28.5C33.5 33 32 36.5 30 39.5H20Z"
+          fill="#fef3c7"
+          stroke="#78350f"
+          strokeWidth="1.1"
+          strokeLinejoin="round"
         />
-        <path d="M36 43H43L41 25H38L36 43Z" fill="#0F172A" stroke="#94A3B8" strokeWidth="0.9" />
-        <circle cx="39.5" cy="23" r="2.2" fill="#0F172A" stroke="#94A3B8" strokeWidth="0.8" />
-        {/* Carrom Striker + Red Queen */}
-        <circle cx="49" cy="46" r="6" fill="#C2713A" stroke="#78350F" strokeWidth="1" />
-        <circle cx="53" cy="50" r="4" fill="#E11D48" stroke="#881337" strokeWidth="1" />
+        <path
+          d="M32 43H46V40.5H32V43ZM33 40.5C33.5 34.5 31 30.5 32.5 25.5C34 22.5 36.8 23.5 39 26C41.2 23.5 44 22.5 45.5 25.5C47 30.5 44.5 34.5 45 40.5H33Z"
+          fill="#111827"
+          stroke="#fde68a"
+          strokeWidth="1.1"
+          strokeLinejoin="round"
+        />
+        {/* Tactile Die + Carrom Queen */}
+        <rect x="8" y="40" width="11" height="11" rx="2.5" transform="rotate(-10 8 40)" fill="#ffffff" stroke="#94a3b8" strokeWidth="1" />
+        <circle cx="13.5" cy="45" r="1.2" fill="#dc2626" />
+        <circle cx="48" cy="46" r="5.6" fill="#d97706" stroke="#fef3c7" strokeWidth="1" />
+        <circle cx="53" cy="50" r="3.6" fill="#e11d48" stroke="#ffe4e6" strokeWidth="0.9" />
       </svg>
     );
   }
@@ -55,7 +64,7 @@ export function BrandGameLogo({ size = 38, className = '' }: CraftIconProps) {
       height={size}
       referrerPolicy="no-referrer"
       onError={() => setImgError(true)}
-      className={`rounded-[22%] object-cover ring-1 ring-white/25 shadow-md shadow-indigo-950/40 bg-[#0e1662] select-none shrink-0 ${className}`}
+      className={`rounded-[22%] object-cover ring-1 ring-white/25 shadow-md shadow-blue-950/35 bg-[#0f172a] select-none shrink-0 ${className}`}
     />
   );
 }
@@ -74,7 +83,6 @@ export function CraftHomeEmblem({ size = 28, className = '' }: CraftIconProps) {
           <stop offset="1" stopColor="#E2E8F0" />
         </linearGradient>
       </defs>
-      {/* Sculpted House Body */}
       <path
         d="M9 19V32.5C9 34.157 10.343 35.5 12 35.5H28C29.657 35.5 31 34.157 31 32.5V19L20 10.5L9 19Z"
         fill={`url(#${uid}-wall)`}
@@ -82,7 +90,6 @@ export function CraftHomeEmblem({ size = 28, className = '' }: CraftIconProps) {
         strokeWidth="1.4"
         strokeLinejoin="round"
       />
-      {/* Vibrant Playful Roof */}
       <path
         d="M4.5 19.2L18.4 7.8C19.33 7.04 20.67 7.04 21.6 7.8L35.5 19.2C36.35 19.9 35.85 21.3 34.75 21.3H32.2L20 11.4L7.8 21.3H5.25C4.15 21.3 3.65 19.9 4.5 19.2Z"
         fill={`url(#${uid}-roof)`}
@@ -90,7 +97,6 @@ export function CraftHomeEmblem({ size = 28, className = '' }: CraftIconProps) {
         strokeWidth="1.4"
         strokeLinejoin="round"
       />
-      {/* Warm Golden Arch Door */}
       <path
         d="M15.8 35.5V26.2C15.8 23.88 17.68 22 20 22C22.32 22 24.2 23.88 24.2 26.2V35.5H15.8Z"
         fill="#F59E0B"
@@ -136,23 +142,22 @@ export function CraftLudoEmblem({ size = 28, className = '' }: CraftIconProps) {
       <defs>
         <linearGradient id={`${uid}-die`} x1="6" y1="6" x2="34" y2="34" gradientUnits="userSpaceOnUse">
           <stop stopColor="#FFFFFF" />
-          <stop offset="1" stopColor="#F1F5F9" />
+          <stop offset="1" stopColor="#E2E8F0" />
         </linearGradient>
         <linearGradient id={`${uid}-pawn`} x1="23" y1="15" x2="34" y2="35" gradientUnits="userSpaceOnUse">
-          <stop stopColor="#FB7185" />
+          <stop stopColor="#FF4D6D" />
           <stop offset="1" stopColor="#BE123C" />
         </linearGradient>
       </defs>
-      <rect x="4" y="6" width="24" height="24" rx="7" fill={`url(#${uid}-die)`} stroke="#CBD5E1" strokeWidth="1.5" />
-      <rect x="4" y="25" width="24" height="5" rx="3" fill="#CBD5E1" fillOpacity="0.45" />
-      <circle cx="11" cy="13" r="2.2" fill="#E11D48" />
-      <circle cx="21" cy="13" r="2.2" fill="#2563EB" />
-      <circle cx="16" cy="18" r="2.2" fill="#F59E0B" />
-      <circle cx="11" cy="23" r="2.2" fill="#16A34A" />
-      <circle cx="21" cy="23" r="2.2" fill="#E11D48" />
-      {/* Foreground Glossy Pawn */}
-      <path d="M29 18C26.4 18 24.5 20.1 24.5 22.5C24.5 24 25.3 25.2 26.4 25.9L23.5 34.5H34.5L31.6 25.9C32.7 25.2 33.5 24 33.5 22.5C33.5 20.1 31.6 18 29 18Z" fill={`url(#${uid}-pawn)`} stroke="#881337" strokeWidth="1.3" strokeLinejoin="round" />
-      <circle cx="27.8" cy="21" r="1.2" fill="white" fillOpacity="0.55" />
+      <rect x="4" y="6" width="24" height="24" rx="7" fill={`url(#${uid}-die)`} stroke="#94A3B8" strokeWidth="1.6" />
+      <rect x="4" y="25" width="24" height="5" rx="3" fill="#94A3B8" fillOpacity="0.35" />
+      <circle cx="11" cy="13" r="2.4" fill="#E11D48" />
+      <circle cx="21" cy="13" r="2.4" fill="#2563EB" />
+      <circle cx="16" cy="18" r="2.4" fill="#F59E0B" />
+      <circle cx="11" cy="23" r="2.4" fill="#16A34A" />
+      <circle cx="21" cy="23" r="2.4" fill="#E11D48" />
+      <path d="M29 17.5C26.2 17.5 24.2 19.8 24.2 22.4C24.2 24 25.1 25.2 26.2 26L23.2 35H34.8L31.8 26C32.9 25.2 33.8 24 33.8 22.4C33.8 19.8 31.8 17.5 29 17.5Z" fill={`url(#${uid}-pawn)`} stroke="#FFF1F2" strokeWidth="1.4" strokeLinejoin="round" />
+      <circle cx="27.8" cy="20.6" r="1.4" fill="white" fillOpacity="0.8" />
     </svg>
   );
 }
@@ -163,25 +168,25 @@ export function CraftChessEmblem({ size = 28, className = '' }: CraftIconProps) 
     <svg width={size} height={size} viewBox="0 0 40 40" fill="none" className={className} aria-hidden="true">
       <defs>
         <linearGradient id={`${uid}-wood`} x1="5" y1="5" x2="35" y2="35" gradientUnits="userSpaceOnUse">
-          <stop stopColor="#4F46E5" />
+          <stop stopColor="#6366F1" />
           <stop offset="1" stopColor="#1E1B4B" />
         </linearGradient>
         <linearGradient id={`${uid}-ivory`} x1="12" y1="8" x2="29" y2="32" gradientUnits="userSpaceOnUse">
-          <stop stopColor="#FEFCE8" />
-          <stop offset="1" stopColor="#FDE68A" />
+          <stop stopColor="#FFFFFF" />
+          <stop offset="0.55" stopColor="#FEF08A" />
+          <stop offset="1" stopColor="#F59E0B" />
         </linearGradient>
       </defs>
-      <circle cx="20" cy="20" r="17" fill={`url(#${uid}-wood)`} stroke="#312E81" strokeWidth="1.5" />
-      <circle cx="20" cy="20" r="14.2" stroke="#FCD34D" strokeOpacity="0.35" strokeWidth="1" />
-      {/* Carved Knight Silhouette */}
+      <circle cx="20" cy="20" r="17" fill={`url(#${uid}-wood)`} stroke="#A5B4FC" strokeWidth="1.6" />
+      <circle cx="20" cy="20" r="14.2" stroke="#FDE047" strokeOpacity="0.55" strokeWidth="1.2" />
       <path
-        d="M14 29.5H27.5V27H14V29.5ZM15.5 26C16.2 22 18 20.5 20 19.2C18.3 19.4 16 19.8 14.5 19.3C13.6 19 13.3 17.8 14 16.9L18.2 11.4L19.5 9.2L22 11.1C25.2 12.1 27.6 15.1 27.6 19.2C27.6 22.3 26.2 24.4 25.5 26H15.5Z"
+        d="M14 29.8H27.8V27H14V29.8ZM15.4 26.2C16.2 22.1 18 20.5 20.2 19.1C18.4 19.3 16 19.8 14.4 19.2C13.4 18.8 13.1 17.5 13.9 16.5L18.2 11L19.6 8.8L22.2 10.8C25.5 11.9 28 15 28 19.2C28 22.4 26.5 24.6 25.8 26.2H15.4Z"
         fill={`url(#${uid}-ivory)`}
-        stroke="#78350F"
-        strokeWidth="1.2"
+        stroke="#451A03"
+        strokeWidth="1.3"
         strokeLinejoin="round"
       />
-      <circle cx="19" cy="14.5" r="1" fill="#312E81" />
+      <circle cx="19" cy="14.4" r="1.2" fill="#1E1B4B" />
     </svg>
   );
 }
@@ -192,22 +197,21 @@ export function CraftCarromEmblem({ size = 28, className = '' }: CraftIconProps)
     <svg width={size} height={size} viewBox="0 0 40 40" fill="none" className={className} aria-hidden="true">
       <defs>
         <linearGradient id={`${uid}-frame`} x1="4" y1="4" x2="36" y2="36" gradientUnits="userSpaceOnUse">
-          <stop stopColor="#B45309" />
+          <stop stopColor="#D97706" />
           <stop offset="1" stopColor="#78350F" />
         </linearGradient>
       </defs>
-      <rect x="3" y="3" width="34" height="34" rx="9" fill={`url(#${uid}-frame)`} stroke="#451A03" strokeWidth="1.5" />
-      <rect x="6.5" y="6.5" width="27" height="27" rx="5.5" fill="#FEF3C7" stroke="#92400E" strokeWidth="1" />
-      <circle cx="9.5" cy="9.5" r="2" fill="#1E293B" />
-      <circle cx="30.5" cy="9.5" r="2" fill="#1E293B" />
-      <circle cx="9.5" cy="30.5" r="2" fill="#1E293B" />
-      <circle cx="30.5" cy="30.5" r="2" fill="#1E293B" />
-      {/* Center Rosette & Red Queen + Striker */}
-      <circle cx="20" cy="20" r="6.5" stroke="#D97706" strokeWidth="1.2" strokeDasharray="2 2" />
-      <circle cx="20" cy="19" r="4.2" fill="#E11D48" stroke="#881337" strokeWidth="1.2" />
-      <circle cx="18.8" cy="17.8" r="1.2" fill="white" fillOpacity="0.55" />
-      <circle cx="25.5" cy="25.5" r="4.6" fill="#38BDF8" stroke="#0369A1" strokeWidth="1.3" />
-      <circle cx="25.5" cy="25.5" r="2" fill="#E0F2FE" />
+      <rect x="3" y="3" width="34" height="34" rx="9" fill={`url(#${uid}-frame)`} stroke="#FDE68A" strokeOpacity="0.65" strokeWidth="1.5" />
+      <rect x="6.5" y="6.5" width="27" height="27" rx="5.5" fill="#FFFBEB" stroke="#92400E" strokeWidth="1.1" />
+      <circle cx="9.5" cy="9.5" r="2.1" fill="#0F172A" />
+      <circle cx="30.5" cy="9.5" r="2.1" fill="#0F172A" />
+      <circle cx="9.5" cy="30.5" r="2.1" fill="#0F172A" />
+      <circle cx="30.5" cy="30.5" r="2.1" fill="#0F172A" />
+      <circle cx="20" cy="20" r="6.8" stroke="#D97706" strokeWidth="1.4" strokeDasharray="2 2" />
+      <circle cx="19.5" cy="18.8" r="4.5" fill="#E11D48" stroke="#FFE4E6" strokeWidth="1.2" />
+      <circle cx="18.2" cy="17.5" r="1.3" fill="white" fillOpacity="0.7" />
+      <circle cx="25.8" cy="25.8" r="4.9" fill="#0EA5E9" stroke="#FFFFFF" strokeWidth="1.4" />
+      <circle cx="25.8" cy="25.8" r="2.2" fill="#E0F2FE" />
     </svg>
   );
 }
@@ -218,17 +222,17 @@ export function CraftConnect4Emblem({ size = 28, className = '' }: CraftIconProp
     <svg width={size} height={size} viewBox="0 0 40 40" fill="none" className={className} aria-hidden="true">
       <defs>
         <linearGradient id={`${uid}-rack`} x1="4" y1="6" x2="36" y2="34" gradientUnits="userSpaceOnUse">
-          <stop stopColor="#2563EB" />
-          <stop offset="1" stopColor="#1D4ED8" />
+          <stop stopColor="#3B82F6" />
+          <stop offset="1" stopColor="#1E40AF" />
         </linearGradient>
       </defs>
-      <rect x="3" y="6" width="34" height="28" rx="7" fill={`url(#${uid}-rack)`} stroke="#1E40AF" strokeWidth="1.5" />
-      <circle cx="11" cy="14" r="3.6" fill="#F8FAFC" />
-      <circle cx="20" cy="14" r="3.6" fill="#FACC15" stroke="#CA8A04" strokeWidth="0.9" />
-      <circle cx="29" cy="14" r="3.6" fill="#F8FAFC" />
-      <circle cx="11" cy="25.5" r="3.6" fill="#F43F5E" stroke="#BE123C" strokeWidth="0.9" />
-      <circle cx="20" cy="25.5" r="3.6" fill="#F43F5E" stroke="#BE123C" strokeWidth="0.9" />
-      <circle cx="29" cy="25.5" r="3.6" fill="#FACC15" stroke="#CA8A04" strokeWidth="0.9" />
+      <rect x="3" y="6" width="34" height="28" rx="7" fill={`url(#${uid}-rack)`} stroke="#93C5FD" strokeWidth="1.5" />
+      <circle cx="11" cy="14" r="3.8" fill="#FFFFFF" />
+      <circle cx="20" cy="14" r="3.8" fill="#FDE047" stroke="#A16207" strokeWidth="1" />
+      <circle cx="29" cy="14" r="3.8" fill="#FFFFFF" />
+      <circle cx="11" cy="25.5" r="3.8" fill="#FB7185" stroke="#9F1239" strokeWidth="1" />
+      <circle cx="20" cy="25.5" r="3.8" fill="#FB7185" stroke="#9F1239" strokeWidth="1" />
+      <circle cx="29" cy="25.5" r="3.8" fill="#FDE047" stroke="#A16207" strokeWidth="1" />
     </svg>
   );
 }
@@ -239,20 +243,18 @@ export function CraftCheckersEmblem({ size = 28, className = '' }: CraftIconProp
     <svg width={size} height={size} viewBox="0 0 40 40" fill="none" className={className} aria-hidden="true">
       <defs>
         <linearGradient id={`${uid}-board`} x1="4" y1="4" x2="36" y2="36" gradientUnits="userSpaceOnUse">
-          <stop stopColor="#6D4C41" />
+          <stop stopColor="#7C4D3A" />
           <stop offset="1" stopColor="#3E2723" />
         </linearGradient>
       </defs>
-      <rect x="3" y="3" width="34" height="34" rx="8" fill={`url(#${uid}-board)`} stroke="#26150C" strokeWidth="1.4" />
-      <rect x="6" y="6" width="14" height="14" rx="2" fill="#F5E6C8" />
-      <rect x="20" y="20" width="14" height="14" rx="2" fill="#F5E6C8" />
-      {/* Crimson King Piece */}
-      <circle cx="14.5" cy="24" r="7.5" fill="#DC2626" stroke="#FEE2E2" strokeWidth="1.2" />
-      <circle cx="14.5" cy="24" r="4.5" stroke="#FCA5A5" strokeOpacity="0.6" strokeWidth="1" />
-      <path d="M11 25.5L11.8 22L13.5 23.5L14.5 21.3L15.5 23.5L17.2 22L18 25.5H11Z" fill="#FDE047" />
-      {/* Obsidian Piece */}
-      <circle cx="26" cy="14" r="7" fill="#0F172A" stroke="#94A3B8" strokeWidth="1.2" />
-      <circle cx="26" cy="14" r="4" stroke="#64748B" strokeOpacity="0.65" strokeWidth="1" />
+      <rect x="3" y="3" width="34" height="34" rx="8" fill={`url(#${uid}-board)`} stroke="#D7CCC8" strokeOpacity="0.55" strokeWidth="1.5" />
+      <rect x="6" y="6" width="14" height="14" rx="2" fill="#FFF3DF" />
+      <rect x="20" y="20" width="14" height="14" rx="2" fill="#FFF3DF" />
+      <circle cx="14.5" cy="24" r="7.8" fill="#E11D48" stroke="#FFFFFF" strokeWidth="1.4" />
+      <circle cx="14.5" cy="24" r="4.6" stroke="#FECDD3" strokeOpacity="0.75" strokeWidth="1.1" />
+      <path d="M11 25.5L11.8 22L13.5 23.5L14.5 21.3L15.5 23.5L17.2 22L18 25.5H11Z" fill="#FEF08A" />
+      <circle cx="26" cy="14" r="7.2" fill="#0F172A" stroke="#CBD5E1" strokeWidth="1.4" />
+      <circle cx="26" cy="14" r="4.2" stroke="#94A3B8" strokeOpacity="0.8" strokeWidth="1.1" />
     </svg>
   );
 }
@@ -264,17 +266,75 @@ export function CraftTicTacToeEmblem({ size = 28, className = '' }: CraftIconPro
       <defs>
         <linearGradient id={`${uid}-tile`} x1="3" y1="3" x2="37" y2="37" gradientUnits="userSpaceOnUse">
           <stop stopColor="#1E293B" />
-          <stop offset="1" stopColor="#0F172A" />
+          <stop offset="1" stopColor="#090F1E" />
         </linearGradient>
       </defs>
-      <rect x="3" y="3" width="34" height="34" rx="9" fill={`url(#${uid}-tile)`} stroke="#38BDF8" strokeOpacity="0.45" strokeWidth="1.4" />
-      <path d="M15 7V33M25 7V33M7 15H33M7 25H33" stroke="#475569" strokeWidth="1.3" strokeLinecap="round" />
-      {/* Glowing Crimson X */}
-      <path d="M9.5 9.5L13 13M13 9.5L9.5 13" stroke="#FB7185" strokeWidth="2.4" strokeLinecap="round" />
-      <path d="M27 27L30.5 30.5M30.5 27L27 30.5" stroke="#FB7185" strokeWidth="2.4" strokeLinecap="round" />
-      {/* Glowing Cyan O */}
-      <circle cx="20" cy="20" r="3" stroke="#38BDF8" strokeWidth="2.3" />
-      <circle cx="29" cy="11.2" r="2.2" stroke="#38BDF8" strokeWidth="2" />
+      <rect x="3" y="3" width="34" height="34" rx="9" fill={`url(#${uid}-tile)`} stroke="#38BDF8" strokeOpacity="0.75" strokeWidth="1.6" />
+      <path d="M15 7V33M25 7V33M7 15H33M7 25H33" stroke="#64748B" strokeWidth="1.5" strokeLinecap="round" />
+      <path d="M9.2 9.2L13.2 13.2M13.2 9.2L9.2 13.2" stroke="#FB7185" strokeWidth="2.8" strokeLinecap="round" />
+      <path d="M26.8 26.8L30.8 30.8M30.8 26.8L26.8 30.8" stroke="#FB7185" strokeWidth="2.8" strokeLinecap="round" />
+      <circle cx="20" cy="20" r="3.2" stroke="#38BDF8" strokeWidth="2.6" />
+      <circle cx="29" cy="11.2" r="2.4" stroke="#38BDF8" strokeWidth="2.3" />
+    </svg>
+  );
+}
+
+export function CraftMemoryEmblem({ size = 28, className = '' }: CraftIconProps) {
+  const uid = useId();
+  return (
+    <svg width={size} height={size} viewBox="0 0 40 40" fill="none" className={className} aria-hidden="true">
+      <defs>
+        <linearGradient id={`${uid}-mem`} x1="4" y1="4" x2="36" y2="36" gradientUnits="userSpaceOnUse">
+          <stop stopColor="#2DD4BF" />
+          <stop offset="1" stopColor="#0F766E" />
+        </linearGradient>
+      </defs>
+      <rect x="5" y="7" width="16" height="22" rx="4" transform="rotate(-8 5 7)" fill="#0F172A" stroke="#5EEAD4" strokeWidth="1.6" />
+      <rect x="17" y="9" width="17" height="23" rx="4" fill={`url(#${uid}-mem)`} stroke="#FFFFFF" strokeWidth="1.6" />
+      <path d="M25.5 15L27.2 18.8L31.2 19.3L28.2 21.9L29 25.8L25.5 23.7L22 25.8L22.8 21.9L19.8 19.3L23.8 18.8L25.5 15Z" fill="#FEF08A" stroke="#CA8A04" strokeWidth="0.7" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
+export function CraftSnakesLaddersEmblem({ size = 28, className = '' }: CraftIconProps) {
+  const uid = useId();
+  return (
+    <svg width={size} height={size} viewBox="0 0 40 40" fill="none" className={className} aria-hidden="true">
+      <defs>
+        <linearGradient id={`${uid}-board`} x1="4" y1="4" x2="36" y2="36" gradientUnits="userSpaceOnUse">
+          <stop stopColor="#10B981" />
+          <stop offset="1" stopColor="#065F46" />
+        </linearGradient>
+      </defs>
+      <rect x="3" y="3" width="34" height="34" rx="9" fill={`url(#${uid}-board)`} stroke="#A7F3D0" strokeWidth="1.6" />
+      {/* Wooden Ladder */}
+      <path d="M11.5 31L17.5 9M17.5 32.5L23.5 10.5" stroke="#FEF08A" strokeWidth="2.2" strokeLinecap="round" />
+      <path d="M12.5 27L18.5 28.5M14 22L20 23.5M15.5 17L21.5 18.5M17 12.5L22.8 14" stroke="#F59E0B" strokeWidth="1.9" strokeLinecap="round" />
+      {/* Eye-catching Serpent */}
+      <path d="M29 12C33.5 15.5 24 20 29 25C32.2 28.2 28 32.5 22.8 30.2" stroke="#FB7185" strokeWidth="3.6" strokeLinecap="round" fill="none" />
+      <circle cx="29" cy="11.5" r="2.9" fill="#F43F5E" stroke="#FFFFFF" strokeWidth="1" />
+    </svg>
+  );
+}
+
+export function CraftUnoEmblem({ size = 28, className = '' }: CraftIconProps) {
+  const uid = useId();
+  return (
+    <svg width={size} height={size} viewBox="0 0 40 40" fill="none" className={className} aria-hidden="true">
+      <defs>
+        <linearGradient id={`${uid}-card1`} x1="4" y1="6" x2="22" y2="32" gradientUnits="userSpaceOnUse">
+          <stop stopColor="#F43F5E" />
+          <stop offset="1" stopColor="#DC2626" />
+        </linearGradient>
+        <linearGradient id={`${uid}-card2`} x1="16" y1="7" x2="36" y2="34" gradientUnits="userSpaceOnUse">
+          <stop stopColor="#3B82F6" />
+          <stop offset="1" stopColor="#1D4ED8" />
+        </linearGradient>
+      </defs>
+      <rect x="6" y="8" width="16" height="23" rx="3.8" transform="rotate(-12 6 8)" fill={`url(#${uid}-card1)`} stroke="#FFFFFF" strokeWidth="1.6" />
+      <rect x="17" y="7" width="17" height="24" rx="4" transform="rotate(8 17 7)" fill={`url(#${uid}-card2)`} stroke="#FFFFFF" strokeWidth="1.7" />
+      <ellipse cx="25" cy="20" rx="6.6" ry="9.2" transform="rotate(24 25 20)" fill="#FACC15" stroke="#FFFFFF" strokeWidth="1.2" />
+      <text x="25" y="23" textAnchor="middle" fill="#B91C1C" fontSize="9.5" fontWeight="900" fontFamily="system-ui, sans-serif">+4</text>
     </svg>
   );
 }
@@ -285,7 +345,10 @@ export function CraftGameEmblem({ gameId, size = 28, className = '' }: CraftIcon
   if (gameId === 'carrom') return <CraftCarromEmblem size={size} className={className} />;
   if (gameId === 'connect4') return <CraftConnect4Emblem size={size} className={className} />;
   if (gameId === 'checkers') return <CraftCheckersEmblem size={size} className={className} />;
-  return <CraftTicTacToeEmblem size={size} className={className} />;
+  if (gameId === 'tictactoe') return <CraftTicTacToeEmblem size={size} className={className} />;
+  if (gameId === 'memory') return <CraftMemoryEmblem size={size} className={className} />;
+  if (gameId === 'snakes_ladders') return <CraftSnakesLaddersEmblem size={size} className={className} />;
+  return <CraftUnoEmblem size={size} className={className} />;
 }
 
 export function CraftCoinEmblem({ size = 24, className = '' }: CraftIconProps) {
@@ -444,9 +507,7 @@ export function CraftVsCrest({ size = 38, className = '' }: CraftIconProps) {
           <stop offset="1" stopColor="#D97706" />
         </linearGradient>
       </defs>
-      {/* Crossed Sword Hilts behind Shield */}
       <path d="M8 36L36 8M36 36L8 8" stroke="#CBD5E1" strokeWidth="2.4" strokeLinecap="round" />
-      {/* Sculpted Shield Body */}
       <path
         d="M22 4.5L36 10V21.5C36 30.2 29.8 36.7 22 39.5C14.2 36.7 8 30.2 8 21.5V10L22 4.5Z"
         fill={`url(#${uid}-shield)`}

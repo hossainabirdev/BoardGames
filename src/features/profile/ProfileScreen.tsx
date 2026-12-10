@@ -293,17 +293,19 @@ export function ProfileScreen({
               {editing ? 'Cancel' : 'Edit Info'}
             </Button>
 
-            <Button
-              variant="primary"
-              size="sm"
-              onClick={() => {
-                soundService.playClick();
-                onOpenAuth();
-              }}
-            >
-              <Cloud size={14} />
-              {profile.accountType === 'local_guest' ? 'Sign In' : 'Synced'}
-            </Button>
+            {profile.accountType === 'local_guest' && (
+              <Button
+                variant="primary"
+                size="sm"
+                onClick={() => {
+                  soundService.playClick();
+                  onOpenAuth();
+                }}
+              >
+                <Cloud size={14} />
+                Sign In
+              </Button>
+            )}
           </div>
         </div>
 

@@ -50,13 +50,34 @@ import type {
   OnlineGameAction,
   OnlineRoomSnapshot,
 } from '../../shared/types/multiplayer';
+import type { LudoColor } from '../../engines/ludo/ludoEngine';
+import type { SnakesLaddersColor } from '../../engines/snakesladders/snakesLaddersEngine';
 import { CarromBoardCanvas } from '../carrom/CarromBoardCanvas';
 import { CheckersBoard } from '../checkers/CheckersBoard';
 import { ChessBoard } from '../chess/ChessBoard';
 import { Connect4Board } from '../connect4/Connect4Board';
 import { LudoBoard } from '../ludo/LudoBoard';
 import { LudoDice } from '../ludo/LudoDice';
+import { MemoryBoard } from '../memory/MemoryBoard';
+import { SnakesLaddersBoard } from '../snakesladders/SnakesLaddersBoard';
 import { TicTacToeBoard } from '../tictactoe/TicTacToeBoard';
+import { UnoBoard } from '../uno/UnoBoard';
+
+const SNAKES_ACCENT_HEX: Record<SnakesLaddersColor, string> = {
+  rose: '#e11d48',
+  sky: '#0284c7',
+  amber: '#d97706',
+  violet: '#7c3aed',
+};
+
+const SNAKES_DICE_COLOR_MAP: Record<SnakesLaddersColor, LudoColor> = {
+  rose: 'red',
+  sky: 'blue',
+  amber: 'yellow',
+  violet: 'purple',
+};
+
+const UNO_SEAT_ACCENTS = ['#e11d48', '#2563eb', '#16a34a', '#d97706'] as const;
 
 interface OnlineGameArenaProps {
   initialRoom: OnlineRoomSnapshot;
@@ -514,6 +535,17 @@ export function OnlineGameArena({
         soundService.playDiceRoll();
         hapticService.diceRoll();
         void dispatchAction({ type: 'ludo:roll' });
+      } else if (
+        env.gameId === 'snakes_ladders' &&
+        (e.key === ' ' || e.key === 'Enter') &&
+        env.state.currentTurnIndex === seatIdx &&
+        env.state.winnerIndex === null
+      ) {
+        if (target?.tagName === 'BUTTON' && e.key === 'Enter') return;
+        e.preventDefault();
+        soundService.playDiceRoll();
+        hapticService.diceRoll();
+        void dispatchAction({ type: 'snakes_ladders:roll' });
       }
     };
 
@@ -909,6 +941,18 @@ export function OnlineGameArena({
             } else if (envelope?.gameId === 'tictactoe') {
               isActive = !isFinished && envelope.state.currentTurn - 1 === seat.seatIndex;
               accentHex = seat.seatIndex === 0 ? '#e11d48' : '#0ea5e9';
+            } else if (envelope?.gameId === 'memory') {
+              isActive = !isFinished && envelope.state.currentTurn - 1 === seat.seatIndex;
+              accentHex = seat.seatIndex === 0 ? '#e11d48' : '#06b6d4';
+            } else if (envelope?.gameId === 'snakes_ladders') {
+              isActive =
+                !isFinished && envelope.state.currentTurnIndex === seat.seatIndex;
+              const pColor = envelope.state.players[seat.seatIndex]?.color ?? 'rose';
+              accentHex = SNAKES_ACCENT_HEX[pColor];
+            } else if (envelope?.gameId === 'uno') {
+              isActive =
+                !isFinished && envelope.state.currentTurnIndex === seat.seatIndex;
+              accentHex = UNO_SEAT_ACCENTS[seat.seatIndex % UNO_SEAT_ACCENTS.length];
             }
 
             const isSelf = seat.userId === myUserId;
@@ -1281,6 +1325,136 @@ export function OnlineGameArena({
             </div>
           );
         })()}
+
+        {envelope?.gameId === 'memory' && (() => {
+          const st = envelope.state;
+          const isMyTurn =
+            !isFinished &&
+            st.phase === 'playing' &&
+            st.currentTurn - 1 === mySeatIdx &&
+            !submitting;
+          const seat0Name = room.seats[0]?.displayName ?? 'Player 1';
+          const seat1Name = room.seats[1]?.displayName ?? 'Player 2';
+          const activeName = st.currentTurn === 1 ? seat0Name : seat1Name;
+          const turnSummary =
+            st.phase === 'finished'
+              ? `${st.scores[0] + st.scores[1]}/${st.pairsTotal} Pairs`
+              : st.firstPick !== null
+                ? `${activeName}: pick 2nd`
+                : isMyTurn
+                  ? 'Your Turn'
+                  : `${activeName}'s Turn`;
+
+          return (
+            <div className="w-full max-w-[min(94vw,540px)] flex flex-col items-center gap-2.5">
+              <div className="w-full flex items-center justify-between text-xs font-semibold tabular-nums px-1">
+                <span className="text-rose-600 dark:text-rose-300 truncate max-w-[35%]">
+                  {seat0Name}: {st.scores[0]}
+                </span>
+                <span className="text-slate-600 dark:text-slate-300 truncate max-w-[30%] text-center">
+                  {turnSummary}
+                </span>
+                <span className="text-cyan-600 dark:text-cyan-300 truncate max-w-[35%] text-right">
+                  {seat1Name}: {st.scores[1]}
+                </span>
+              </div>
+              <MemoryBoard
+                state={st}
+                interactive={isMyTurn}
+                seatNames={[seat0Name, seat1Name]}
+                onFlipCard={(index) => {
+                  soundService.playClick();
+                  hapticService.tap();
+                  void dispatchAction({ type: 'memory:flip', index });
+                }}
+              />
+            </div>
+          );
+        })()}
+
+        {envelope?.gameId === 'snakes_ladders' && (() => {
+          const st = envelope.state;
+          const activePlayer = st.players[st.currentTurnIndex];
+          const isMyTurn =
+            !isFinished && st.currentTurnIndex === mySeatIdx && !submitting;
+
+          return (
+            <div className="w-full max-w-[min(92vw,520px)] flex flex-col items-center gap-3">
+              <p className="text-xs font-medium text-slate-600 dark:text-slate-300 text-center line-clamp-2">
+                {st.statusText}
+              </p>
+              <div className="w-full aspect-square max-h-[60dvh]">
+                <SnakesLaddersBoard
+                  gameState={st}
+                  displayPositions={st.players.map((p) => p.position)}
+                  highlightSquare={st.lastMove?.to ?? null}
+                />
+              </div>
+              <div className="flex items-center gap-3">
+                <LudoDice
+                  value={st.lastDiceValue}
+                  rolling={submitting}
+                  canRoll={isMyTurn}
+                  activeColor={SNAKES_DICE_COLOR_MAP[activePlayer?.color ?? 'rose']}
+                  onRoll={() => {
+                    soundService.playDiceRoll();
+                    hapticService.diceRoll();
+                    void dispatchAction({ type: 'snakes_ladders:roll' });
+                  }}
+                />
+                <span className="text-xs font-semibold text-slate-700 dark:text-slate-200">
+                  {isMyTurn
+                    ? 'Your Roll'
+                    : `${activePlayer?.name ?? 'Opponent'}'s Turn`}
+                </span>
+              </div>
+            </div>
+          );
+        })()}
+
+        {envelope?.gameId === 'uno' && (() => {
+          const st = envelope.state;
+          const isMyTurn =
+            !isFinished && st.currentTurnIndex === mySeatIdx && !submitting;
+
+          return (
+            <div className="w-full max-w-4xl flex-1 min-h-0 flex flex-col">
+              <UnoBoard
+                gameState={st}
+                viewerSeatIndex={mySeatIdx}
+                interactive={isMyTurn}
+                onPlayCard={(cardId, chosenColor) => {
+                  soundService.playTokenMove();
+                  hapticService.move();
+                  void dispatchAction({
+                    type: 'uno:play',
+                    cardId,
+                    wildColor: chosenColor,
+                  });
+                }}
+                onDrawCard={() => {
+                  soundService.playClick();
+                  hapticService.tap();
+                  void dispatchAction({ type: 'uno:draw' });
+                }}
+                onKeepDrawnCard={() => {
+                  soundService.playClick();
+                  void dispatchAction({ type: 'uno:keep_drawn' });
+                }}
+                onShoutUno={() => {
+                  soundService.playCapture();
+                  hapticService.success();
+                  void dispatchAction({ type: 'uno:shout' });
+                }}
+                onCatchUno={(targetSeatIndex) => {
+                  soundService.playCapture();
+                  hapticService.success();
+                  void dispatchAction({ type: 'uno:catch', targetSeatIndex });
+                }}
+              />
+            </div>
+          );
+        })()}
       </main>
 
       {/* Match Completion & Rematch Overlay (Dismissible to inspect final board) */}
@@ -1395,7 +1569,10 @@ export function OnlineGameArena({
             realtimeClient.sendRoomChat(room.roomId, text);
           }}
           positionClass={
-            room.gameId === 'ludo' || room.gameId === 'carrom'
+            room.gameId === 'ludo' ||
+            room.gameId === 'carrom' ||
+            room.gameId === 'snakes_ladders' ||
+            room.gameId === 'uno'
               ? 'bottom-[90px] right-3 sm:bottom-5 sm:right-5'
               : 'bottom-4 right-3 sm:bottom-5 sm:right-5'
           }

@@ -88,3 +88,11 @@ export function pickRandomBotIdentity(excludeIds: string[] = []): BotIdentity {
   const randomIndex = Math.floor(Math.random() * pool.length);
   return pool[randomIndex];
 }
+
+export function pickUniqueBotIdentities(count: number): BotIdentity[] {
+  const picked: BotIdentity[] = [];
+  for (let i = 0; i < count; i += 1) {
+    picked.push(pickRandomBotIdentity(picked.map((b) => b.id)));
+  }
+  return picked;
+}

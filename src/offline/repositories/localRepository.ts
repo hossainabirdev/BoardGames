@@ -47,6 +47,7 @@ export interface RecordMatchInput {
   chessCheckmateWin?: boolean;
   carromQueenCovered?: boolean;
   carromMultiPocket?: boolean;
+  snakesLaddersClimbed?: number;
   wasComebackWin?: boolean;
 }
 
@@ -402,6 +403,12 @@ class LocalRepository implements ILocalRepository {
     const tictactoeWins = allStats
       .filter((s) => s.gameId === 'tictactoe')
       .reduce((sum, s) => sum + s.wins, 0);
+    const snakesLaddersWins = allStats
+      .filter((s) => s.gameId === 'snakes_ladders')
+      .reduce((sum, s) => sum + s.wins, 0);
+    const unoWins = allStats
+      .filter((s) => s.gameId === 'uno')
+      .reduce((sum, s) => sum + s.wins, 0);
 
     const currentStates = await this.getAchievementsState();
     const stateMap = new Map(currentStates.map((s) => [s.achievementId, { ...s }]));
@@ -449,6 +456,12 @@ class LocalRepository implements ILocalRepository {
       .reduce((sum, s) => sum + s.wins, 0);
     const humanOnlineTicTacToeWins = allStats
       .filter((s) => s.gameId === 'tictactoe' && s.opponentCategory === 'human_online')
+      .reduce((sum, s) => sum + s.wins, 0);
+    const humanOnlineSnakesLaddersWins = allStats
+      .filter((s) => s.gameId === 'snakes_ladders' && s.opponentCategory === 'human_online')
+      .reduce((sum, s) => sum + s.wins, 0);
+    const humanOnlineUnoWins = allStats
+      .filter((s) => s.gameId === 'uno' && s.opponentCategory === 'human_online')
       .reduce((sum, s) => sum + s.wins, 0);
 
     await applyProgress('general_first_victory', totalWins >= 1 ? 1 : 0);
@@ -533,6 +546,27 @@ class LocalRepository implements ILocalRepository {
         isHumanOnlineWin
       ) {
         await applyProgress('tictactoe_strategist', 1);
+      }
+    }
+
+    if (input.gameId === 'snakes_ladders') {
+      await applyProgress('snakes_ladders_beginner', snakesLaddersWins >= 1 ? 1 : 0);
+      await applyProgress('snakes_ladders_master', snakesLaddersWins);
+      await applyProgress('snakes_ladders_arena_champion', humanOnlineSnakesLaddersWins);
+      if (input.snakesLaddersClimbed && input.snakesLaddersClimbed > 0) {
+        await applyProgress('snakes_ladders_lucky', input.snakesLaddersClimbed, true);
+      }
+    }
+
+    if (input.gameId === 'uno') {
+      await applyProgress('uno_beginner', unoWins >= 1 ? 1 : 0);
+      await applyProgress('uno_master', unoWins);
+      await applyProgress('uno_arena_champion', humanOnlineUnoWins);
+      if (
+        (isWin && (input.aiDifficulty === 'hard' || input.aiDifficulty === 'expert')) ||
+        isHumanOnlineWin
+      ) {
+        await applyProgress('uno_strategist', 1);
       }
     }
 

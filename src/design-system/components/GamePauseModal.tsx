@@ -58,6 +58,18 @@ const GAME_RULES_TIP: Record<GameId, readonly string[]> = {
     'Matching a pair awards a point and allows you to take another turn.',
     'Mismatched cards briefly reveal before flipping back face-down.',
   ],
+  snakes_ladders: [
+    'Roll the dice to advance from Square 1 toward Square 100.',
+    'Landing at the base of a ladder climbs instantly to its top square.',
+    'Landing on a snake head slides you down to its tail square.',
+    'Roll a 6 for a bonus roll (three consecutive 6s forfeit the turn); exact roll required to finish on 100.',
+  ],
+  uno: [
+    'Match the top discard card by color, number, or symbol—or play a Wild / Wild +4 anytime.',
+    'In 2-Player mode, Reverse acts like Skip and gives you another turn immediately.',
+    'In 4-Player mode, Reverse flips turn direction (Clockwise ↔ Counter-Clockwise).',
+    'Shout UNO! when playing down to 1 card—or opponents can Catch you for +2 penalty cards!',
+  ],
 };
 
 export function GamePauseModal({

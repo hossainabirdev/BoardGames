@@ -47,10 +47,10 @@ interface FriendsHubScreenProps {
   onPlayOffline?: () => void;
 }
 
-const FRIEND_GAMES = GAME_CATALOG.filter((g) => g.id !== 'memory');
+const FRIEND_GAMES = GAME_CATALOG;
 
 function normalizeFriendGameId(gameId?: GameId): GameId {
-  return gameId && gameId !== 'memory' ? gameId : 'ludo';
+  return gameId ?? 'ludo';
 }
 
 export function FriendsHubScreen({
@@ -183,7 +183,13 @@ export function FriendsHubScreen({
     setCreating(false);
 
     if (!res.ok || !res.data) {
-      setErrorMsg(res.error?.message ?? 'Could not create private room.');
+      if (res.error?.code === 'INVALID_GAME') {
+        setErrorMsg(
+          `Private online rooms for ${gameMeta.name} require deploying the server update. You can play ${gameMeta.name} vs AI & Pass & Play offline right now!`,
+        );
+      } else {
+        setErrorMsg(res.error?.message ?? 'Could not create private room.');
+      }
       return;
     }
 
@@ -356,7 +362,13 @@ export function FriendsHubScreen({
 
     if (!res.ok || !res.data) {
       setInvitingFriendId(null);
-      setErrorMsg(res.error?.message ?? 'Could not create private invite room.');
+      if (res.error?.code === 'INVALID_GAME') {
+        setErrorMsg(
+          `Private online invites for ${gameMeta.name} require deploying the server update. Enjoy ${gameMeta.name} offline vs AI or Pass & Play anytime!`,
+        );
+      } else {
+        setErrorMsg(res.error?.message ?? 'Could not create private invite room.');
+      }
       return;
     }
 
@@ -593,18 +605,18 @@ export function FriendsHubScreen({
         </div>
       )}
 
-      {/* Compact 6 Friend-Playable Games Strip (Memory Match is Solo / Local Only) */}
+      {/* Compact 9 Friend-Playable Games Strip */}
       <section className="space-y-1.5">
         <div className="flex items-center justify-between gap-2 px-0.5">
           <span className="text-[11px] font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300">
-            Select Game to Invite or Host (6 Friend Tables)
+            Select Game to Invite or Host (9 Friend Tables)
           </span>
           <span className="text-[10px] font-medium text-slate-500 dark:text-slate-400">
-            Memory Match is Solo / Local only
+            Free 0-coin tables for all 9 games
           </span>
         </div>
 
-        <div className="grid grid-cols-3 sm:grid-cols-6 gap-2">
+        <div className="grid grid-cols-3 gap-2">
           {FRIEND_GAMES.map((game) => {
             const theme = GAME_VISUAL_THEMES[game.id];
             const isSelected = selectedGame === game.id;

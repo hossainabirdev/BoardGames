@@ -239,7 +239,7 @@ export function HomeDashboard({
         </div>
       )}
 
-      {/* 2. Primary 7 Classic Boards Grid (2x3 + wide balanced showcase card on final row) */}
+      {/* 2. Primary 9 Classic Boards Grid (3x3 on desktop, balanced wide card on mobile final row) */}
       <section aria-labelledby="games-heading">
         <div className="flex items-center justify-between gap-2 mb-3">
           <h2
@@ -259,7 +259,6 @@ export function HomeDashboard({
             const imgFailed = Boolean(failedCardImages[game.id]);
             const imgLoaded = Boolean(loadedCardImages[game.id]);
             const theme = GAME_VISUAL_THEMES[game.id];
-            const isSoloOnly = game.id === 'memory';
             const isTrailingRow = idx === GAME_CATALOG.length - 1 && GAME_CATALOG.length % 2 === 1;
 
             return (
@@ -270,13 +269,13 @@ export function HomeDashboard({
                 transition={{ duration: 0.14, ease: 'easeOut' }}
                 onClick={() => handleOpenGame(game.id)}
                 className={`game-card group flex overflow-hidden rounded-2xl bg-white dark:bg-[#0d1629] border border-b-[3px] border-slate-200/90 border-b-slate-300/80 dark:border-cyan-400/15 dark:border-b-slate-950 hover:shadow-xl transition-all cursor-pointer ${theme.hoverBorder} ${
-                  isTrailingRow ? 'col-span-2 lg:col-span-3 flex-row items-stretch' : 'flex-col'
+                  isTrailingRow ? 'col-span-2 lg:col-span-1 flex-row lg:flex-col items-stretch' : 'flex-col'
                 }`}
               >
                 <div
                   className={`relative overflow-hidden bg-gradient-to-br from-slate-800 via-slate-900 to-slate-950 ${
                     isTrailingRow
-                      ? 'w-[42%] sm:w-[36%] lg:w-[32%] min-h-[132px] sm:min-h-[154px] shrink-0'
+                      ? 'w-[42%] sm:w-[36%] lg:w-full min-h-[132px] sm:min-h-[154px] lg:min-h-0 lg:aspect-[4/3] shrink-0'
                       : 'aspect-[16/10] sm:aspect-[4/3] w-full'
                   }`}
                 >
@@ -330,25 +329,25 @@ export function HomeDashboard({
 
                 <div
                   className={`flex-1 flex flex-col justify-between gap-2.5 ${
-                    isTrailingRow ? 'p-3.5 sm:p-5 sm:flex-row sm:items-center' : 'p-3 sm:p-4'
+                    isTrailingRow ? 'p-3.5 sm:p-5 lg:p-4 sm:flex-row lg:flex-col sm:items-center lg:items-stretch' : 'p-3 sm:p-4'
                   }`}
                 >
                   <div className="space-y-1 min-w-0">
                     {isTrailingRow && (
-                      <p className="text-xs font-extrabold uppercase tracking-wider text-teal-600 dark:text-teal-300">
-                        Brain Training Duel
+                      <p className="lg:hidden text-xs font-extrabold uppercase tracking-wider text-rose-600 dark:text-rose-300">
+                        Fast Card Duel
                       </p>
                     )}
                     <p
                       className={`text-[11px] sm:text-xs text-slate-600 dark:text-slate-300 leading-relaxed ${
-                        isTrailingRow ? 'line-clamp-2 sm:max-w-md' : 'truncate sm:line-clamp-2 sm:whitespace-normal'
+                        isTrailingRow ? 'line-clamp-2 sm:max-w-md lg:max-w-none' : 'truncate sm:line-clamp-2 sm:whitespace-normal'
                       }`}
                     >
                       {game.tagline}
                     </p>
                   </div>
 
-                  <div className="flex items-center gap-1.5 w-full sm:w-auto shrink-0">
+                  <div className="flex items-center gap-1.5 w-full sm:w-auto lg:w-full shrink-0">
                     <button
                       type="button"
                       onClick={(e) => {
@@ -356,14 +355,23 @@ export function HomeDashboard({
                         handleOpenGame(game.id);
                       }}
                       className={`min-h-[38px] sm:min-h-[40px] flex-1 inline-flex items-center justify-center gap-1.5 rounded-xl text-[11px] sm:text-xs font-bold transition-all cursor-pointer whitespace-nowrap px-3 ${
-                        isTrailingRow ? 'sm:px-5' : ''
+                        isTrailingRow ? 'sm:px-5 lg:px-3' : ''
                       } ${theme.accentButton}`}
                     >
                       <Play size={12} fill="currentColor" />
-                      <span>{isTrailingRow ? `Play ${game.name}` : 'Play'}</span>
+                      <span>
+                        {isTrailingRow ? (
+                          <>
+                            <span className="lg:hidden">Play {game.name}</span>
+                            <span className="hidden lg:inline">Play</span>
+                          </>
+                        ) : (
+                          'Play'
+                        )}
+                      </span>
                     </button>
 
-                    {!isSoloOnly && onQuickOnline ? (
+                    {onQuickOnline && (
                       <button
                         type="button"
                         onClick={(e) => {
@@ -378,11 +386,7 @@ export function HomeDashboard({
                         <Radio size={11} />
                         <span>Online</span>
                       </button>
-                    ) : isSoloOnly ? (
-                      <span className="px-2 py-1 rounded-lg bg-teal-500/10 border border-teal-500/25 text-[10px] font-bold text-teal-700 dark:text-teal-300 whitespace-nowrap shrink-0">
-                        Solo · Local
-                      </span>
-                    ) : null}
+                    )}
                   </div>
                 </div>
               </motion.article>
@@ -422,15 +426,12 @@ export function HomeDashboard({
                 onClick={() => {
                   soundService.playClick();
                   hapticService.tap();
-                  onQuickOnline(featuredGame.id === 'memory' ? 'ludo' : featuredGame.id);
+                  onQuickOnline(featuredGame.id);
                 }}
                 className="min-h-[40px] px-4 rounded-xl bg-gradient-to-b from-cyan-400 to-blue-600 hover:brightness-105 border border-cyan-300/60 border-b-[3px] border-b-blue-900 text-white text-xs font-bold inline-flex items-center gap-1.5 shadow-sm cursor-pointer active:translate-y-[1px] active:border-b transition-all whitespace-nowrap"
               >
                 <Radio size={13} />
-                <span>
-                  Quick Online ·{' '}
-                  {featuredGame.id === 'memory' ? 'Ludo' : featuredGame.name}
-                </span>
+                <span>Quick Online · {featuredGame.name}</span>
               </button>
             )}
             <button

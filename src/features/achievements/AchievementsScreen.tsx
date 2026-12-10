@@ -169,7 +169,7 @@ export function AchievementsScreen({
               ? 'No Unlocked Achievements Here Yet'
               : 'No Matching Milestones'
           }
-          description="Complete matches across Ludo, Chess, Carrom, Connect 4, Checkers, Tic-Tac-Toe, and Memory Match to unlock verified milestones."
+          description="Complete matches across Ludo, Chess, Carrom, Connect 4, Checkers, Tic-Tac-Toe, Memory Match, Snakes & Ladders, and UNO to unlock verified milestones."
         />
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3.5">

@@ -60,7 +60,7 @@ export function SplashScreen({
         </div>
         <h1 className="mt-5 text-3xl font-extrabold tracking-tight font-display">BoardGames</h1>
         <p className="mt-1.5 text-sm font-medium text-slate-500 dark:text-slate-400">
-          7 Classic Tabletop Games · Offline &amp; Live Arena
+          9 Classic Tabletop Games · Offline &amp; Live Arena
         </p>
         <div className="mt-6 h-1.5 w-44 overflow-hidden rounded-full bg-slate-200 dark:bg-slate-800/90 border border-slate-300/40 dark:border-cyan-400/15">
           <motion.div

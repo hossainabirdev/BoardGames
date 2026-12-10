@@ -3,6 +3,7 @@ import {
   Bug,
   Check,
   CheckCircle2,
+  ChevronDown,
   Cloud,
   Copy,
   FileText,
@@ -57,6 +58,7 @@ interface SettingsScreenProps {
   onRefreshSync?: () => Promise<void>;
   onResetLocalData: () => Promise<void>;
   onDeleteCloudAccount: () => Promise<{ ok: boolean; errorMessage?: string }>;
+  onSignOut?: () => Promise<void>;
   onOpenAuth: () => void;
 }
 
@@ -81,6 +83,7 @@ export function SettingsScreen({
   onUpdateSettings,
   onResetLocalData,
   onDeleteCloudAccount,
+  onSignOut,
   onOpenAuth,
 }: SettingsScreenProps) {
   const isOnline = useOnlineStatus();
@@ -88,6 +91,8 @@ export function SettingsScreen({
   const [legalModal, setLegalModal] = useState<'privacy' | 'terms' | null>(null);
   const [confirmMode, setConfirmMode] = useState<'local' | 'cloud' | null>(null);
   const [resetting, setResetting] = useState(false);
+  const [privacyControlsOpen, setPrivacyControlsOpen] = useState(false);
+  const [signingOut, setSigningOut] = useState(false);
   const [accountFeedback, setAccountFeedback] = useState<string | null>(null);
   const [copiedLink, setCopiedLink] = useState(false);
   const [copiedAppUrl, setCopiedAppUrl] = useState(false);
@@ -253,7 +258,7 @@ export function SettingsScreen({
       try {
         await navigator.share({
           title: 'BoardGames — Tabletop Arena',
-          text: 'Play Ludo, Chess, Carrom, Connect 4, Checkers, Tic-Tac-Toe & Memory Match right in your browser!',
+          text: 'Play Ludo, Chess, Carrom, Connect 4, Checkers, Tic-Tac-Toe, Memory Match, Snakes & Ladders & UNO right in your browser!',
           url: liveAppUrl,
         });
         return;
@@ -277,7 +282,7 @@ export function SettingsScreen({
       try {
         await navigator.share({
           title: 'BoardGames',
-          text: 'Play Ludo, Chess, Carrom, Connect 4, Checkers, Tic-Tac-Toe & Memory Match on BoardGames!',
+          text: 'Play Ludo, Chess, Carrom, Connect 4, Checkers, Tic-Tac-Toe, Memory Match, Snakes & Ladders & UNO on BoardGames!',
           url: shareUrl,
         });
         return;
@@ -538,10 +543,12 @@ export function SettingsScreen({
                   </div>
                 )}
 
-                <Button variant="primary" size="sm" fullWidth onClick={onOpenAuth}>
-                  <RefreshCw size={14} />
-                  {isCloudSignedIn ? 'Manage Account' : 'Sign In / Create Account'}
-                </Button>
+                {!isCloudSignedIn && (
+                  <Button variant="primary" size="sm" fullWidth onClick={onOpenAuth}>
+                    <RefreshCw size={14} />
+                    Sign In / Create Account
+                  </Button>
+                )}
               </section>
             )}
 
@@ -712,53 +719,10 @@ export function SettingsScreen({
                         {recoverySubmitting ? 'Saving…' : 'Save Recovery Email'}
                       </Button>
                     </form>
-
-                    <div className="pt-3.5 border-t border-slate-200/70 dark:border-slate-800/80 space-y-2">
-                      <p className="text-xs font-bold text-slate-800 dark:text-slate-200">
-                        Sessions
-                      </p>
-                      {!logoutAllConfirm ? (
-                        <Button
-                          variant="secondary"
-                          size="sm"
-                          fullWidth
-                          onClick={() => setLogoutAllConfirm(true)}
-                        >
-                          <LogOut size={14} />
-                          Sign Out Everywhere
-                        </Button>
-                      ) : (
-                        <div className="space-y-2">
-                          <p className="text-xs text-slate-600 dark:text-slate-300">
-                            This signs out BoardGames on this phone, your PC, and every other
-                            device. You will need to sign in again everywhere.
-                          </p>
-                          <div className="grid grid-cols-2 gap-2">
-                            <Button
-                              variant="danger"
-                              size="sm"
-                              fullWidth
-                              disabled={logoutAllSubmitting}
-                              onClick={() => void handleLogoutAllDevices()}
-                            >
-                              {logoutAllSubmitting ? 'Signing out…' : 'Yes, Sign Out Everywhere'}
-                            </Button>
-                            <Button
-                              variant="secondary"
-                              size="sm"
-                              fullWidth
-                              onClick={() => setLogoutAllConfirm(false)}
-                            >
-                              Cancel
-                            </Button>
-                          </div>
-                        </div>
-                      )}
-                    </div>
                   </section>
                 )}
 
-                <section className="p-4 rounded-2xl bg-white dark:bg-[#0d1629] border border-slate-200 dark:border-cyan-400/20 game-card space-y-3">
+                <section className="p-4 rounded-2xl bg-white dark:bg-[#0d1629] border border-slate-200 dark:border-cyan-400/20 game-card space-y-2.5">
                   <div className="flex items-center justify-between gap-2 text-xs">
                     <span className="font-bold text-slate-800 dark:text-slate-200">
                       Privacy &amp; Data
@@ -783,26 +747,87 @@ export function SettingsScreen({
                     </div>
                   </div>
 
-                  <div className="pt-2.5 border-t border-slate-200/70 dark:border-slate-800/80 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-1 gap-2">
-                    <Button
-                      variant="secondary"
-                      size="sm"
-                      fullWidth
-                      onClick={() => setConfirmMode('local')}
+                  {/* Collapsed Sub-Option inside Privacy so Delete/Reset controls stay discreet */}
+                  <div className="pt-2 border-t border-slate-200/70 dark:border-slate-800/80">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        soundService.playClick();
+                        setPrivacyControlsOpen((prev) => !prev);
+                      }}
+                      aria-expanded={privacyControlsOpen}
+                      className="w-full flex items-center justify-between gap-2 py-1.5 px-2 rounded-xl text-left text-[11px] font-medium text-slate-500 dark:text-slate-400 hover:bg-slate-50 dark:hover:bg-[#081020] transition-colors cursor-pointer"
                     >
-                      <Trash2 size={14} className="text-rose-500" />
-                      Reset Local Data
-                    </Button>
-                    {isCloudSignedIn && (
-                      <Button
-                        variant="danger"
-                        size="sm"
-                        fullWidth
-                        onClick={() => setConfirmMode('cloud')}
-                      >
-                        <ShieldAlert size={14} />
-                        Delete Account
-                      </Button>
+                      <span>Data &amp; Account Removal Options</span>
+                      <ChevronDown
+                        size={14}
+                        className={`shrink-0 transition-transform ${privacyControlsOpen ? 'rotate-180' : ''}`}
+                      />
+                    </button>
+
+                    {privacyControlsOpen && (
+                      <div className="mt-2 pt-2.5 border-t border-slate-200/60 dark:border-slate-800/70 space-y-2">
+                        {isCloudSignedIn && (
+                          !logoutAllConfirm ? (
+                            <Button
+                              variant="secondary"
+                              size="sm"
+                              fullWidth
+                              onClick={() => setLogoutAllConfirm(true)}
+                            >
+                              <LogOut size={14} />
+                              Sign Out Everywhere
+                            </Button>
+                          ) : (
+                            <div className="p-2.5 rounded-xl bg-slate-50 dark:bg-[#081020] border border-slate-200 dark:border-slate-800 space-y-2">
+                              <p className="text-[11px] text-slate-600 dark:text-slate-300">
+                                This signs out BoardGames on all your phones and PCs.
+                              </p>
+                              <div className="grid grid-cols-2 gap-2">
+                                <Button
+                                  variant="danger"
+                                  size="sm"
+                                  fullWidth
+                                  disabled={logoutAllSubmitting}
+                                  onClick={() => void handleLogoutAllDevices()}
+                                >
+                                  {logoutAllSubmitting ? 'Signing out…' : 'Confirm'}
+                                </Button>
+                                <Button
+                                  variant="secondary"
+                                  size="sm"
+                                  fullWidth
+                                  onClick={() => setLogoutAllConfirm(false)}
+                                >
+                                  Cancel
+                                </Button>
+                              </div>
+                            </div>
+                          )
+                        )}
+
+                        <Button
+                          variant="secondary"
+                          size="sm"
+                          fullWidth
+                          onClick={() => setConfirmMode('local')}
+                        >
+                          <Trash2 size={14} className="text-rose-500" />
+                          Reset Local Data
+                        </Button>
+
+                        {isCloudSignedIn && (
+                          <Button
+                            variant="danger"
+                            size="sm"
+                            fullWidth
+                            onClick={() => setConfirmMode('cloud')}
+                          >
+                            <ShieldAlert size={14} />
+                            Delete Account
+                          </Button>
+                        )}
+                      </div>
                     )}
                   </div>
                 </section>
@@ -829,7 +854,7 @@ export function SettingsScreen({
                 </div>
 
                 <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
-                  BoardGames brings all 7 classic tabletop games together: Ludo, Chess, Carrom, Connect 4, Checkers, Tic-Tac-Toe, and Memory Match. Play Ludo, Chess, Carrom, Connect 4, Checkers, and Tic-Tac-Toe offline against smart AI, in local Pass &amp; Play, or online in Quick Match and Private Friend Rooms. Memory Match is solo/local only (vs AI and Pass &amp; Play). Your progress saves locally and syncs automatically when you go online.
+                  BoardGames brings all 9 classic tabletop games together: Ludo, Chess, Carrom, Connect 4, Checkers, Tic-Tac-Toe, Memory Match, Snakes &amp; Ladders, and UNO. Play offline against smart AI, local Pass &amp; Play, Online Quick Match, or Private Friend Rooms across all 9 titles. Your progress saves locally and syncs automatically when you go online.
                 </p>
 
                 <div className="p-3 rounded-xl bg-slate-50 dark:bg-[#081020]/80 border border-slate-200/80 dark:border-slate-800 space-y-1.5">
@@ -885,6 +910,36 @@ export function SettingsScreen({
           </div>
         )}
       </div>
+
+      {/* Log Out at the Very Bottom of Settings (Mobile & Desktop) */}
+      {isCloudSignedIn && onSignOut && (
+        <section className="pt-1">
+          <div className="p-3.5 rounded-2xl bg-white dark:bg-[#0d1629] border border-slate-200/90 dark:border-cyan-400/20 game-card flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="min-w-0">
+              <p className="text-xs font-bold text-slate-800 dark:text-slate-100 truncate">
+                Signed in as @{profile.username}
+              </p>
+              <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                Log out from this device cleanly
+              </p>
+            </div>
+            <Button
+              variant="secondary"
+              size="sm"
+              disabled={signingOut}
+              onClick={() => {
+                soundService.playClick();
+                setSigningOut(true);
+                void onSignOut().finally(() => setSigningOut(false));
+              }}
+              className="w-full sm:w-auto shrink-0"
+            >
+              <LogOut size={14} />
+              {signingOut ? 'Logging out…' : 'Log Out'}
+            </Button>
+          </div>
+        </section>
+      )}
 
       {/* Report a Bug Modal */}
       <Modal
@@ -952,7 +1007,7 @@ export function SettingsScreen({
                 onChange={(e) => setBugCategory(e.target.value as BugCategory)}
                 className="w-full min-h-[40px] px-3 rounded-xl bg-slate-50 dark:bg-[#081020] border border-slate-300 dark:border-cyan-400/20 text-xs focus:outline-none focus:ring-2 focus:ring-blue-500 dark:focus:ring-cyan-400"
               >
-                <option value="gameplay">Gameplay (Ludo, Chess, Carrom, Connect 4, Checkers, Tic-Tac-Toe, Memory Match)</option>
+                <option value="gameplay">Gameplay (Ludo, Chess, Carrom, Connect 4, Checkers, Tic-Tac-Toe, Memory Match, Snakes &amp; Ladders, UNO)</option>
                 <option value="wallet">Wallet, Coins &amp; Passes</option>
                 <option value="account">Sign In &amp; Account</option>
                 <option value="online">Online Match &amp; Invites</option>
@@ -1068,7 +1123,7 @@ export function SettingsScreen({
           ) : (
             <>
               <p>
-                BoardGames features Ludo, Chess, Carrom, Connect 4, Checkers, Tic-Tac-Toe, and solo/local Memory Match under standard tabletop rules. Virtual coins are for in-game tables only and carry no monetary value.
+                BoardGames features Ludo, Chess, Carrom, Connect 4, Checkers, Tic-Tac-Toe, Memory Match, Snakes &amp; Ladders, and UNO under standard tabletop rules. Virtual coins are for in-game tables only and carry no monetary value.
               </p>
               <p>
                 Fair-play matchmaking, anti-bot limits, and login rate protections help keep every room safe and enjoyable.

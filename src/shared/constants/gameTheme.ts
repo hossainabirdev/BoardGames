@@ -102,4 +102,30 @@ export const GAME_VISUAL_THEMES: Record<GameId, GameVisualTheme> = {
     barFill: 'bg-teal-500 dark:shadow-[0_0_10px_rgba(20,184,166,0.55)]',
     subtitle: 'Card Flip Match',
   },
+  snakes_ladders: {
+    accentButton:
+      'bg-gradient-to-b from-lime-500 to-emerald-600 hover:from-lime-400 hover:to-emerald-600 border border-emerald-700 border-b-[3px] border-b-emerald-900 dark:border-lime-400/55 dark:border-b-emerald-900 active:border-b active:translate-y-[1px] text-white shadow-sm shadow-emerald-600/25 dark:shadow-[0_0_18px_-2px_rgba(132,204,22,0.45)]',
+    hoverBorder:
+      'hover:border-lime-400 dark:hover:border-lime-400/75 dark:hover:shadow-[0_0_24px_-6px_rgba(132,204,22,0.42)]',
+    selectedCard:
+      'border-emerald-500 ring-2 ring-emerald-500/25 dark:border-lime-400 dark:ring-lime-400/40 shadow-md dark:shadow-[0_0_26px_-4px_rgba(132,204,22,0.5)]',
+    iconBox:
+      'bg-emerald-500/12 text-emerald-700 dark:bg-lime-500/20 dark:text-lime-300 border border-emerald-500/25 dark:border-lime-400/40',
+    badgeText: 'text-emerald-600 dark:text-lime-300',
+    barFill: 'bg-emerald-500 dark:shadow-[0_0_10px_rgba(132,204,22,0.55)]',
+    subtitle: '2P–4P · 10×10 Race',
+  },
+  uno: {
+    accentButton:
+      'bg-gradient-to-b from-orange-500 to-red-600 hover:from-orange-400 hover:to-red-600 border border-red-700 border-b-[3px] border-b-red-900 dark:border-orange-400/55 dark:border-b-red-900 active:border-b active:translate-y-[1px] text-white shadow-sm shadow-red-600/25 dark:shadow-[0_0_18px_-2px_rgba(249,115,22,0.45)]',
+    hoverBorder:
+      'hover:border-orange-400 dark:hover:border-orange-400/75 dark:hover:shadow-[0_0_24px_-6px_rgba(249,115,22,0.42)]',
+    selectedCard:
+      'border-orange-500 ring-2 ring-orange-500/25 dark:border-orange-400 dark:ring-orange-400/40 shadow-md dark:shadow-[0_0_26px_-4px_rgba(249,115,22,0.5)]',
+    iconBox:
+      'bg-orange-500/12 text-orange-600 dark:bg-orange-500/20 dark:text-orange-300 border border-orange-500/25 dark:border-orange-400/40',
+    badgeText: 'text-orange-600 dark:text-orange-300',
+    barFill: 'bg-orange-500 dark:shadow-[0_0_10px_rgba(249,115,22,0.55)]',
+    subtitle: '2P & 4P · Action Cards',
+  },
 };

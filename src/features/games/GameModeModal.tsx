@@ -30,7 +30,10 @@ import { backendAdapter } from '../../services/backend/backendAdapter';
 import { realtimeClient } from '../../services/backend/realtimeClient';
 import { hapticService } from '../../services/haptics/hapticService';
 import { toastService } from '../../services/notifications/toastService';
-import { pickRandomBotIdentity } from '../../shared/constants/bots';
+import {
+  pickRandomBotIdentity,
+  pickUniqueBotIdentities,
+} from '../../shared/constants/bots';
 import { COIN_ECONOMY, getAiBotWinReward } from '../../shared/constants/economy';
 import { GAME_CATALOG } from '../../shared/constants/games';
 import { GAME_VISUAL_THEMES } from '../../shared/constants/gameTheme';
@@ -47,6 +50,8 @@ import type {
   OnlineRoomSnapshot,
 } from '../../shared/types/multiplayer';
 import type { LudoFormat } from '../../engines/ludo/ludoEngine';
+import type { SnakesLaddersFormat } from '../../engines/snakesladders/snakesLaddersEngine';
+import type { UnoFormat } from '../../engines/uno/unoEngine';
 import type { LudoMatchConfig } from '../ludo/LudoGameScreen';
 import type { ChessMatchConfig } from '../chess/ChessGameScreen';
 import type { CarromMatchConfig } from '../carrom/CarromGameScreen';
@@ -54,6 +59,8 @@ import type { Connect4MatchConfig } from '../connect4/Connect4GameScreen';
 import type { CheckersMatchConfig } from '../checkers/CheckersGameScreen';
 import type { TicTacToeMatchConfig } from '../tictactoe/TicTacToeGameScreen';
 import type { MemoryMatchConfig } from '../memory/MemoryGameScreen';
+import type { SnakesLaddersMatchConfig } from '../snakesladders/SnakesLaddersGameScreen';
+import type { UnoMatchConfig } from '../uno/UnoGameScreen';
 
 export type GameModalMode = 'offline_ai' | 'pass_and_play' | 'online_quick' | 'friends';
 
@@ -73,6 +80,8 @@ interface GameModeModalProps {
   onStartCheckers: (config: CheckersMatchConfig) => void;
   onStartTicTacToe: (config: TicTacToeMatchConfig) => void;
   onStartMemory: (config: MemoryMatchConfig) => void;
+  onStartSnakesLadders: (config: SnakesLaddersMatchConfig) => void;
+  onStartUno: (config: UnoMatchConfig) => void;
   onEnterRoom: (room: OnlineRoomSnapshot) => void;
   onOpenAuth: () => void;
 }
@@ -96,6 +105,8 @@ const INTERNATIONAL_RULE_LABEL: Record<GameId, string> = {
   checkers: 'American Draughts · Forced jumps, multi-capture chains & Kings',
   tictactoe: 'Classic 3×3 Grid · First three-in-a-row wins or draw',
   memory: 'Memory Match · 4×4 Standard or 6×4 Grand pairs duel',
+  snakes_ladders: 'Classic 1–100 · Bonus roll on 6, exact 100 finish, climb & slide',
+  uno: 'Official UNO · Color/number match, Action cards, Wild +4 & UNO shout',
 };
 
 export function GameModeModal({
@@ -114,6 +125,8 @@ export function GameModeModal({
   onStartCheckers,
   onStartTicTacToe,
   onStartMemory,
+  onStartSnakesLadders,
+  onStartUno,
   onEnterRoom,
   onOpenAuth,
 }: GameModeModalProps) {
@@ -127,6 +140,8 @@ export function GameModeModal({
   const [onlineLudoFormat, setOnlineLudoFormat] = useState<LudoFormat>('2p');
   const [carromFormat, setCarromFormat] = useState<'singles' | 'doubles'>('singles');
   const [memoryFormat, setMemoryFormat] = useState<'standard' | 'grand'>('standard');
+  const [snakesLaddersFormat, setSnakesLaddersFormat] = useState<SnakesLaddersFormat>('2p');
+  const [unoFormat, setUnoFormat] = useState<UnoFormat>('2p');
   const [chessClock, setChessClock] = useState<'none' | '5min' | '10min'>('none');
   const [imgFailed, setImgFailed] = useState(false);
 
@@ -162,12 +177,7 @@ export function GameModeModal({
   };
 
   useEffect(() => {
-    const isSoloOnly = gameId === 'memory';
-    const nextMode: SelectedMode =
-      isSoloOnly && (initialMode === 'online_quick' || initialMode === 'friends')
-        ? 'offline_ai'
-        : (initialMode ?? 'offline_ai');
-    setSelectedMode(nextMode);
+    setSelectedMode(initialMode ?? 'offline_ai');
     setImgFailed(false);
     setErrorMsg(null);
     setJoinCode('');
@@ -305,6 +315,9 @@ export function GameModeModal({
   const getOnlineFormatForGame = (targetGameId: GameId): string => {
     if (targetGameId === 'ludo') return onlineLudoFormat;
     if (targetGameId === 'carrom') return carromFormat;
+    if (targetGameId === 'memory') return memoryFormat;
+    if (targetGameId === 'snakes_ladders') return snakesLaddersFormat;
+    if (targetGameId === 'uno') return unoFormat;
     return 'standard';
   };
 
@@ -316,7 +329,7 @@ export function GameModeModal({
   };
 
   const handleFindOnlineMatch = async () => {
-    if (!gameId || gameId === 'memory') return;
+    if (!gameId) return;
     soundService.playClick();
     hapticService.tap();
 
@@ -350,7 +363,13 @@ export function GameModeModal({
     setStartingOnline(false);
 
     if (!res.ok || !res.data) {
-      setErrorMsg(res.error?.message ?? 'Unable to enter matchmaking queue.');
+      if (res.error?.code === 'INVALID_GAME') {
+        setErrorMsg(
+          `Online ${game?.name ?? 'this game'} matchmaking requires the Worker backend update. Play vs AI or Pass & Play offline right now!`,
+        );
+      } else {
+        setErrorMsg(res.error?.message ?? 'Unable to enter matchmaking queue.');
+      }
       return;
     }
 
@@ -370,7 +389,6 @@ export function GameModeModal({
   useEffect(() => {
     if (
       !gameId ||
-      gameId === 'memory' ||
       autoStartOnlineNonce <= 0 ||
       autoStartOnlineNonce === lastAutoOnlineNonceRef.current
     ) {
@@ -383,7 +401,7 @@ export function GameModeModal({
   }, [gameId, autoStartOnlineNonce]);
 
   const handleCreatePrivateRoom = async () => {
-    if (!gameId || gameId === 'memory') return;
+    if (!gameId) return;
     soundService.playClick();
     hapticService.tap();
 
@@ -410,7 +428,13 @@ export function GameModeModal({
     setCreatingRoom(false);
 
     if (!res.ok || !res.data) {
-      setErrorMsg(res.error?.message ?? 'Could not create private room.');
+      if (res.error?.code === 'INVALID_GAME') {
+        setErrorMsg(
+          `Private ${game?.name ?? 'this game'} rooms require the Worker backend update. Try Pass & Play or vs AI offline!`,
+        );
+      } else {
+        setErrorMsg(res.error?.message ?? 'Could not create private room.');
+      }
       return;
     }
 
@@ -486,7 +510,13 @@ export function GameModeModal({
     });
     if (!res.ok || !res.data) {
       setInvitingFriendId(null);
-      setErrorMsg(res.error?.message ?? 'Could not create private invite room.');
+      if (res.error?.code === 'INVALID_GAME') {
+        setErrorMsg(
+          `Online ${game?.name ?? 'this game'} rooms require the Worker backend update. Try Pass & Play or vs AI offline!`,
+        );
+      } else {
+        setErrorMsg(res.error?.message ?? 'Could not create private invite room.');
+      }
       return;
     }
 
@@ -597,6 +627,29 @@ export function GameModeModal({
       return;
     }
 
+    if (gameId === 'snakes_ladders') {
+      const botCount =
+        snakesLaddersFormat === '2p' ? 1 : snakesLaddersFormat === '3p' ? 2 : 3;
+      onStartSnakesLadders({
+        mode,
+        format: snakesLaddersFormat,
+        aiDifficulty,
+        botOpponents: mode === 'offline_ai' ? pickUniqueBotIdentities(botCount) : undefined,
+      });
+      return;
+    }
+
+    if (gameId === 'uno') {
+      const botCount = unoFormat === '2p' ? 1 : 3;
+      onStartUno({
+        mode,
+        format: unoFormat,
+        aiDifficulty,
+        botOpponents: mode === 'offline_ai' ? pickUniqueBotIdentities(botCount) : undefined,
+      });
+      return;
+    }
+
     onStartTicTacToe({
       mode,
       aiDifficulty,
@@ -609,8 +662,6 @@ export function GameModeModal({
     100,
     Math.round((elapsedSeconds / BOT_WAIT_TIMEOUT_SECONDS) * 100),
   );
-
-  const isSoloOnlyGame = gameId === 'memory';
 
   const modeTiles: {
     id: SelectedMode;
@@ -628,30 +679,31 @@ export function GameModeModal({
     {
       id: 'pass_and_play',
       title: 'Pass & Play',
-      sub: gameId === 'ludo' ? 'Local 2P–6P' : 'Same Device',
+      sub:
+        gameId === 'ludo'
+          ? 'Local 2P–6P'
+          : gameId === 'snakes_ladders'
+            ? 'Local 2P–4P'
+            : gameId === 'uno'
+              ? 'Local 2P / 4P'
+              : 'Same Device',
       icon: Smartphone,
     },
     {
       id: 'online_quick',
       title: 'Online Match',
-      sub: isSoloOnlyGame
-        ? 'Solo / Local Only'
-        : isOnline
-          ? `${COIN_ECONOMY.ONLINE_MATCH_ENTRY_FEE} → +${COIN_ECONOMY.ONLINE_MATCH_WIN_PAYOUT}`
-          : 'Offline · No Internet',
+      sub: isOnline
+        ? `${COIN_ECONOMY.ONLINE_MATCH_ENTRY_FEE} → +${COIN_ECONOMY.ONLINE_MATCH_WIN_PAYOUT}`
+        : 'Offline · No Internet',
       icon: Globe,
-      disabled: !isOnline || isSoloOnlyGame,
+      disabled: !isOnline,
     },
     {
       id: 'friends',
       title: 'Play Friends',
-      sub: isSoloOnlyGame
-        ? 'Solo / Local Only'
-        : isOnline
-          ? 'Free Private Room'
-          : 'Offline · No Internet',
+      sub: isOnline ? 'Free Private Room' : 'Offline · No Internet',
       icon: Users,
-      disabled: !isOnline || isSoloOnlyGame,
+      disabled: !isOnline,
     },
   ];
 
@@ -754,6 +806,64 @@ export function GameModeModal({
           </div>
         </div>
       )}
+
+      {gameId === 'snakes_ladders' && (
+        <div className="flex items-center justify-between gap-2">
+          <span className="text-[11px] font-semibold text-slate-600 dark:text-slate-300">
+            Players
+          </span>
+          <div className="flex gap-1.5">
+            {(['2p', '3p', '4p'] as const).map((fmt) => (
+              <button
+                key={fmt}
+                type="button"
+                onClick={() => {
+                  soundService.playClick();
+                  setSnakesLaddersFormat(fmt);
+                }}
+                className={`px-3 py-1 rounded-lg text-xs font-bold border cursor-pointer transition-colors whitespace-nowrap ${
+                  snakesLaddersFormat === fmt
+                    ? tone === 'friends'
+                      ? 'bg-emerald-600 text-white border-emerald-600'
+                      : 'bg-emerald-600 text-white border-emerald-600'
+                    : 'bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700'
+                }`}
+              >
+                {fmt.toUpperCase()}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {gameId === 'uno' && (
+        <div className="flex items-center justify-between gap-2">
+          <span className="text-[11px] font-semibold text-slate-600 dark:text-slate-300">
+            Table Mode
+          </span>
+          <div className="flex gap-1.5">
+            {(['2p', '4p'] as const).map((fmt) => (
+              <button
+                key={fmt}
+                type="button"
+                onClick={() => {
+                  soundService.playClick();
+                  setUnoFormat(fmt);
+                }}
+                className={`px-3 py-1 rounded-lg text-xs font-bold border cursor-pointer transition-colors whitespace-nowrap ${
+                  unoFormat === fmt
+                    ? tone === 'friends'
+                      ? 'bg-emerald-600 text-white border-emerald-600'
+                      : 'bg-rose-600 text-white border-rose-600'
+                    : 'bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700'
+                }`}
+              >
+                {fmt === '2p' ? '2P Duel' : '4P Table'}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
     </>
   );
 
@@ -819,7 +929,7 @@ export function GameModeModal({
 
             {/* Compact Body: 4 Mode Tiles + Focused Options for Selected Mode */}
             <div className="p-4 space-y-3.5">
-              {/* Quick Game Switcher Strip (clean single-row scroll for all 7 games) */}
+              {/* Quick Game Switcher Strip (clean single-row scroll for all 9 games) */}
               <div className="flex items-center gap-1 overflow-x-auto no-scrollbar p-1 rounded-xl bg-slate-100 dark:bg-[#081020] border border-slate-200/80 dark:border-cyan-400/15">
                 {GAME_CATALOG.map((g) => {
                   const isActive = g.id === gameId;
@@ -994,6 +1104,18 @@ export function GameModeModal({
                       {selectedMode === 'pass_and_play' && gameId === 'tictactoe' && (
                         <p className="text-[11px] text-slate-600 dark:text-slate-300">
                           Quick 3×3 X vs O local pass-and-play duel on this device.
+                        </p>
+                      )}
+
+                      {selectedMode === 'pass_and_play' && gameId === 'snakes_ladders' && (
+                        <p className="text-[11px] text-slate-600 dark:text-slate-300">
+                          Classic 1–100 local {snakesLaddersFormat.toUpperCase()} race on one screen with bonus rolls on 6.
+                        </p>
+                      )}
+
+                      {selectedMode === 'pass_and_play' && gameId === 'uno' && (
+                        <p className="text-[11px] text-slate-600 dark:text-slate-300">
+                          Includes a privacy hand shield between turns so nobody peeks at the next player&apos;s cards.
                         </p>
                       )}
                     </>

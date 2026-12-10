@@ -25,7 +25,7 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({
         onClick={() => void install()}
         aria-label="Install BoardGames App"
         className={`inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white border border-emerald-700 border-b-[3px] border-b-emerald-800 font-semibold shadow-sm transition-all cursor-pointer active:translate-y-[1px] active:border-b ${
-          compact ? 'min-h-[34px] px-2.5 text-[11px]' : 'min-h-[38px] px-3 text-xs'
+          compact ? 'min-h-[32px] px-1.5 text-[10px]' : 'min-h-[38px] px-3 text-xs'
         } ${className}`}
       >
         <Download size={compact ? 13 : 14} />
@@ -42,7 +42,7 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({
           onClick={() => setShowIOSGuide(true)}
           aria-label="Install BoardGames on iOS"
           className={`inline-flex items-center gap-1.5 rounded-xl bg-white dark:bg-slate-800 border border-slate-200 border-b-[3px] border-b-slate-300 dark:border-slate-700 dark:border-b-slate-900 font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700 transition-all cursor-pointer ${
-            compact ? 'min-h-[34px] px-2.5 text-[11px]' : 'min-h-[38px] px-3 text-xs'
+            compact ? 'min-h-[32px] px-1.5 text-[10px]' : 'min-h-[38px] px-3 text-xs'
           } ${className}`}
         >
           <Smartphone size={compact ? 13 : 14} />

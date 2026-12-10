@@ -8,6 +8,8 @@ export const OFFICIAL_GAME_ORDER: readonly GameId[] = [
   'checkers',
   'tictactoe',
   'memory',
+  'snakes_ladders',
+  'uno',
 ] as const;
 
 export const HOME_HERO_ART = '/src/assets/images/boardgames_home_hero_1796655421272.jpg';
@@ -206,28 +208,65 @@ export const GAME_CATALOG: readonly GameDefinition[] = [
     enginePhaseLabel: 'Playable (1v1)',
     isEngineAvailable: true,
   },
+  {
+    id: 'snakes_ladders',
+    order: 8,
+    name: 'Snakes & Ladders',
+    tagline: '2P–4P classic 10×10 climb & slide race',
+    description:
+      'Roll the dice to climb wooden ladders, dodge slippery snakes, earn bonus rolls on 6, and hit Square 100 exactly across 2P to 4P matches.',
+    imageUrl: '/src/assets/images/snakes_ladders_play_art_1796880869018.jpg',
+    formats: [
+      {
+        id: '2p',
+        label: '2 Players',
+        playerCount: 2,
+        summary: 'Head-to-head 10×10 dice race to Square 100.',
+      },
+      {
+        id: '3p',
+        label: '3 Players',
+        playerCount: 3,
+        summary: 'Three-player ladder climb & snake ambush showdown.',
+      },
+      {
+        id: '4p',
+        label: '4 Players',
+        playerCount: 4,
+        summary: 'Full four-token classic tabletop race to 100.',
+      },
+    ],
+    enginePhaseLabel: 'Playable (2P–4P)',
+    isEngineAvailable: true,
+  },
+  {
+    id: 'uno',
+    order: 9,
+    name: 'UNO',
+    tagline: '2P & 4P fast action card showdown',
+    description:
+      'Official 108-card rules with Skip, Reverse (acts as Skip in 2P), +2, Wild, Wild +4, Draw & Play, and interactive UNO callouts.',
+    imageUrl: '/src/assets/images/uno_cards_play_art_1796881029728.jpg',
+    formats: [
+      {
+        id: '2p',
+        label: '2 Players',
+        playerCount: 2,
+        summary: 'Fast 1v1 tactical card duel where Reverse acts as Skip.',
+      },
+      {
+        id: '4p',
+        label: '4 Players',
+        playerCount: 4,
+        summary: 'Four-seat arena with directional Reverse swaps and +2/+4 chains.',
+      },
+    ],
+    enginePhaseLabel: 'Playable (2P & 4P)',
+    isEngineAvailable: true,
+  },
 ] as const;
 
-export const UPCOMING_GAME_SLOTS: readonly UpcomingGameSlot[] = [
-  {
-    id: 'snakes_and_ladders',
-    order: 7,
-    name: 'Snakes & Ladders',
-    tagline: '10×10 classic climb & slide tabletop race up to 6 players.',
-    playersLabel: '2P–6P',
-    statusLabel: 'Slot Reserved',
-    accentGradient: 'from-emerald-500/15 to-teal-500/10 border-emerald-500/30',
-  },
-  {
-    id: 'uno_cards',
-    order: 8,
-    name: 'Color Cards Arena',
-    tagline: 'Fast turn-based action card duels for local & online rooms.',
-    playersLabel: '2P–6P',
-    statusLabel: 'Expansion Ready',
-    accentGradient: 'from-amber-500/15 to-orange-500/10 border-amber-500/30',
-  },
-] as const;
+export const UPCOMING_GAME_SLOTS: readonly UpcomingGameSlot[] = [] as const;
 
 export function getGameById(gameId: GameId): GameDefinition {
   const found = GAME_CATALOG.find((g) => g.id === gameId);

@@ -364,7 +364,7 @@ export function WalletScreen({ profile, wallet: externalWallet, onOpenAuth }: Wa
       try {
         await navigator.share({
           title: 'Join me on BoardGames!',
-          text: 'Play Ludo, Chess, Carrom, Connect 4, Checkers, Tic-Tac-Toe & Memory Match on BoardGames!',
+          text: 'Play Ludo, Chess, Carrom, Connect 4, Checkers, Tic-Tac-Toe, Memory Match, Snakes & Ladders & UNO on BoardGames!',
           url: shareUrl,
         });
         return;
