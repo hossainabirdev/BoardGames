@@ -2,7 +2,7 @@
 //
 // Coordinates online matchmaking, private rooms, direct friend invites,
 // authoritative turn validation across Ludo/Chess/Carrom/Connect 4/Checkers/
-// Tic-Tac-Toe/Snakes & Ladders/UNO, bot turns via Durable Object alarms,
+// Tic-Tac-Toe/Snakes & Ladders/UNO/Memory Match, bot turns via Durable Object alarms,
 // match settlement into D1, and real-time WebSocket push via Cloudflare
 // WebSocket Hibernation.
 
@@ -11,6 +11,7 @@ import { chooseCheckersMove } from '../src/ai/checkers/checkersAi';
 import { chooseChessMove } from '../src/ai/chess/chessAi';
 import { chooseConnect4Column } from '../src/ai/connect4/connect4Ai';
 import { chooseLudoMove } from '../src/ai/ludo/ludoAi';
+import { chooseMemoryCard } from '../src/ai/memory/memoryAi';
 import { chooseSnakesLaddersBotRoll } from '../src/ai/snakesladders/snakesLaddersAi';
 import { chooseTicTacToeCell } from '../src/ai/tictactoe/tictactoeAi';
 import { chooseUnoBotMove } from '../src/ai/uno/unoAi';
@@ -44,6 +45,13 @@ import {
   type LudoFormat,
   type LudoGameState,
 } from '../src/engines/ludo/ludoEngine';
+import {
+  createInitialMemoryState,
+  flipMemoryCard,
+  isValidMemoryFlip,
+  type MemoryFormat,
+  type MemoryGameState,
+} from '../src/engines/memory/memoryEngine';
 import {
   applySnakesLaddersRoll,
   createSnakesLaddersGame,
@@ -147,6 +155,7 @@ interface PersistedRoom {
   tictactoeState: TicTacToeGameState | null;
   snakesLaddersState: SnakesLaddersGameState | null;
   unoState: UnoGameState | null;
+  memoryState: MemoryGameState | null;
   rematchVotes: string[];
   rematchCount: number;
   winnerSeatIndices: number[];
@@ -651,6 +660,12 @@ export class RoomDurableObject {
       );
       return;
     }
+
+    if (room.gameId === 'memory') {
+      const format: MemoryFormat = room.matchFormat === 'grand' ? 'grand' : 'standard';
+      room.memoryState = createInitialMemoryState({ format });
+      return;
+    }
   }
 
   private buildEnvelope(room: PersistedRoom): ServerGameStateEnvelope | null {
@@ -688,6 +703,9 @@ export class RoomDurableObject {
     }
     if (room.gameId === 'uno' && room.unoState) {
       return { gameId: 'uno', state: room.unoState };
+    }
+    if (room.gameId === 'memory' && room.memoryState) {
+      return { gameId: 'memory', state: room.memoryState };
     }
     return null;
   }
@@ -748,6 +766,13 @@ export class RoomDurableObject {
     if (room.gameId === 'uno' && room.unoState && room.unoState.winnerIndex === null) {
       return room.unoState.currentTurnIndex;
     }
+    if (
+      room.gameId === 'memory' &&
+      room.memoryState &&
+      room.memoryState.phase === 'playing'
+    ) {
+      return room.memoryState.currentTurn - 1;
+    }
     return null;
   }
 
@@ -776,6 +801,9 @@ export class RoomDurableObject {
       return 800 + randomInt(0, 800);
     }
     if (room.gameId === 'uno') {
+      return 900 + randomInt(0, 900);
+    }
+    if (room.gameId === 'memory') {
       return 900 + randomInt(0, 900);
     }
     return 1050 + randomInt(0, 1300);
@@ -976,6 +1004,7 @@ export class RoomDurableObject {
       tictactoeState: null,
       snakesLaddersState: null,
       unoState: null,
+      memoryState: null,
       rematchVotes: [],
       rematchCount: 0,
       winnerSeatIndices: [],
@@ -1239,6 +1268,7 @@ export class RoomDurableObject {
       tictactoeState: null,
       snakesLaddersState: null,
       unoState: null,
+      memoryState: null,
       rematchVotes: [],
       rematchCount: 0,
       winnerSeatIndices: [],
@@ -1970,6 +2000,31 @@ export class RoomDurableObject {
             return { error: { code: 'INVALID_ACTION', message: 'Action does not match UNO.' } };
           }
         }
+      } else if (room.gameId === 'memory' && room.memoryState) {
+        const expectedSeat = room.memoryState.currentTurn - 1;
+        if (expectedSeat !== seatIndex) {
+          return {
+            error: { code: 'NOT_YOUR_TURN', message: 'Wait for your turn in Memory Match.' },
+          };
+        }
+        if (action.type !== 'memory:flip') {
+          return {
+            error: { code: 'INVALID_ACTION', message: 'Action does not match Memory Match.' },
+          };
+        }
+        if (!isValidMemoryFlip(room.memoryState, action.index)) {
+          return {
+            error: { code: 'ILLEGAL_ACTION', message: 'That card cannot be flipped right now.' },
+          };
+        }
+        room.memoryState = flipMemoryCard(room.memoryState, action.index);
+        if (room.memoryState.phase === 'finished') {
+          room.status = 'finished';
+          room.endedAt = Date.now();
+          if (room.memoryState.winner === 1) room.winnerSeatIndices = [0];
+          else if (room.memoryState.winner === 2) room.winnerSeatIndices = [1];
+          else room.winnerSeatIndices = [];
+        }
       } else {
         return { error: { code: 'UNSUPPORTED_ENGINE', message: 'Game state not initialized.' } };
       }
@@ -2111,6 +2166,15 @@ export class RoomDurableObject {
         return;
       }
       await this.executeSeatAction(room, seatIdx, { type: 'uno:keep_drawn' });
+    }
+
+    if (room.gameId === 'memory' && room.memoryState) {
+      const activeSeat = room.memoryState.currentTurn - 1;
+      if (activeSeat !== seatIdx) return;
+      if (room.memoryState.phase !== 'playing') return;
+      const index = chooseMemoryCard(room.memoryState, room.aiDifficulty);
+      await this.executeSeatAction(room, seatIdx, { type: 'memory:flip', index });
+      return;
     }
   }
 

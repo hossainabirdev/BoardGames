@@ -1765,6 +1765,8 @@ export class D1PersistenceStore {
             checkers: emptyGameBreakdown(),
             tictactoe: emptyGameBreakdown(),
             memory: emptyGameBreakdown(),
+            snakes_ladders: emptyGameBreakdown(),
+            uno: emptyGameBreakdown(),
           },
         };
         statsByUser.set(uid, agg);
@@ -1907,6 +1909,7 @@ export class D1PersistenceStore {
       'connect4',
       'checkers',
       'tictactoe',
+      'memory',
       'snakes_ladders',
       'uno',
     ];

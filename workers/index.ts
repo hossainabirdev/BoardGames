@@ -68,7 +68,7 @@ import {
 } from './rooms';
 import { D1PersistenceStore, WalletMutationError } from './store';
 
-const VALID_GAMES = new Set<GameId>(['ludo', 'chess', 'carrom', 'connect4', 'checkers', 'tictactoe', 'snakes_ladders', 'uno']);
+const VALID_GAMES = new Set<GameId>(['ludo', 'chess', 'carrom', 'connect4', 'checkers', 'tictactoe', 'memory', 'snakes_ladders', 'uno']);
 const VALID_DIFFICULTIES = new Set<AiDifficulty>(['easy', 'medium', 'hard', 'expert']);
 
 interface Ctx {
