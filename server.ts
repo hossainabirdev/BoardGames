@@ -1,3 +1,15 @@
+/*!
+ * BoardGames — Proprietary Software
+ * Copyright (c) 2026 Abir Hossain. All Rights Reserved.
+ * Ownership fingerprint: BG-AH-2026-3E9C8D6935BCFAF3
+ *
+ * No commercial use, copying, modification, rewriting/porting to another
+ * language or platform, hosting, rebranding, redistribution, or selling
+ * is permitted without prior written permission from Abir Hossain.
+ * Protected under the Copyright Act of Bangladesh and applicable
+ * international copyright laws. See the LICENSE file in the repository root.
+ * Unauthorized use may result in legal action.
+ */
 import 'dotenv/config';
 import crypto from 'node:crypto';
 import http from 'node:http';
@@ -24,6 +36,10 @@ import { persistenceStore, WalletMutationError } from './server/persistenceStore
 import { roomManager, type PlayerIdentity } from './server/roomManager';
 import { verifyGoogleIdToken } from './server/socialTokenVerifier';
 import { pickWeightedAiDifficulty } from './src/shared/constants/bots';
+import { BOARDGAMES_COPYRIGHT_NOTICE } from './src/shared/constants/ownership';
+
+// Retain the ownership watermark in the server bundle.
+void BOARDGAMES_COPYRIGHT_NOTICE;
 import {
   COIN_ECONOMY,
   SUPPORTED_CURRENCIES,

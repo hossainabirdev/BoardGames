@@ -107,8 +107,19 @@ npm run build
 
 ## License
 
-© 2026 Abir Hossain. All Rights Reserved.
+© 2026 Abir Hossain. All Rights Reserved. Ownership fingerprint: `BG-AH-2026-3E9C8D6935BCFAF3`
 
-This project is proprietary. You may view the source for learning and personal, non-commercial use only.
+BoardGames is **proprietary software** — it is not open source. This
+repository is public for viewing and personal, non-commercial learning
+only; no license or permission is granted by its public availability.
 
-Commercial use, redistribution, derivative works, hosting, rebranding, and selling are strictly prohibited without written permission from Abir Hossain.
+Without prior written permission from Abir Hossain, the following are
+strictly prohibited: commercial use, copying, redistribution,
+modification or derivative works, rewriting/porting to another language
+or platform, hosting or deploying an instance or clone, rebranding or
+presenting this work as your own, and selling or sublicensing.
+
+Protected under the Copyright Act of Bangladesh and applicable
+international copyright laws. Unauthorized use may result in legal
+action. See [LICENSE](./LICENSE) for the full terms. Permission
+requests: hossainabirdev@gmail.com

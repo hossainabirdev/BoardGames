@@ -1,24 +1,55 @@
-PROPRIETARY LICENSE
+PROPRIETARY LICENSE — BoardGames
 
-© 2026 Abir Hossain. All Rights Reserved.
+Copyright (c) 2026 Abir Hossain. All Rights Reserved.
+Ownership fingerprint: BG-AH-2026-3E9C8D6935BCFAF3
 
-This software and all associated files, designs, assets, and documentation are the exclusive intellectual property of Abir Hossain, protected under the Copyright Act of Bangladesh and applicable international copyright laws and treaties.
+1. OWNERSHIP
+BoardGames — including all source code, game engines, designs, artwork,
+assets, text, documentation, database schemas, and associated files in
+this repository — is the exclusive intellectual property of Abir Hossain.
+It is protected under the Copyright Act of Bangladesh (Copyright Act,
+2000, as amended) and applicable international copyright laws and
+treaties. The name "BoardGames" and its branding are the property of
+Abir Hossain; no trademark or branding rights are granted.
 
-You may view the source code for learning and personal, non-commercial use only.
+2. NO LICENSE GRANTED
+This repository is published for viewing only. No license, right, or
+permission of any kind is granted by its public availability, by
+forking/viewing facilities of the hosting platform, or by implication.
+You may view the source code for personal learning and evaluation only.
 
-The following are strictly prohibited without prior written permission from Abir Hossain:
+3. STRICTLY PROHIBITED WITHOUT PRIOR WRITTEN PERMISSION
+Without prior written permission from Abir Hossain, you must NOT, in
+whole or in part:
+  (a) use this software or any part of it for any commercial purpose;
+  (b) copy, reproduce, redistribute, republish, sublicense, rent, lease,
+      or sell it or any part of it;
+  (c) modify, adapt, translate, or create derivative works from it;
+  (d) rewrite, port, or reimplement it in another programming language,
+      framework, engine, or platform, whether by hand or with automated
+      or AI-assisted tools, where the result is derived from this work;
+  (e) host, deploy, publish, or operate a public or private instance,
+      clone, mirror, or substantially similar service based on it;
+  (f) rebrand, rename, or present this work, or any derivative of it,
+      as your own or as anyone else's;
+  (g) remove, alter, obscure, or bypass any copyright, license,
+      attribution, ownership-fingerprint, or watermark notice; or
+  (h) use the artwork, assets, name, or branding of BoardGames in any
+      other product, listing, or publication.
 
-- Commercial use of any kind
-- Copying, redistribution, or republication, in whole or in part
-- Modification, adaptation, or derivative works
-- Rewriting or porting to another programming language, framework, or platform
-- Hosting, deploying, or operating a public or private instance for others
-- Rebranding, renaming, or presenting this work as your own
-- Selling, sublicensing, renting, or leasing
-- Removing or altering copyright, license, or attribution notices
+4. ENFORCEMENT
+Any unauthorized use is a violation of copyright law. Abir Hossain
+reserves all rights and remedies, including takedown requests, claims
+for damages, injunctive relief, and legal action under the laws of
+Bangladesh and any other applicable jurisdiction. Any permission ever
+granted terminates automatically upon breach of its terms.
 
-Any unauthorized use is a violation of copyright law and may result in legal action, including claims for damages, injunctive relief, and penalties under applicable law.
+5. NO WARRANTY
+This software is provided "as is", without warranty of any kind, express
+or implied. Abir Hossain shall not be liable for any claim, damages, or
+other liability arising from the use of this software.
 
-This software is provided "as is", without warranty of any kind. Abir Hossain shall not be liable for any claim, damages, or other liability arising from the use of this software.
+6. PERMISSION REQUESTS
+For permission requests, contact: Abir Hossain <hossainabirdev@gmail.com>
 
-For permission requests, contact Abir Hossain.
+All rights not expressly granted in writing are reserved.

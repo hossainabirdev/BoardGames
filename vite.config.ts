@@ -1,3 +1,15 @@
+/*!
+ * BoardGames — Proprietary Software
+ * Copyright (c) 2026 Abir Hossain. All Rights Reserved.
+ * Ownership fingerprint: BG-AH-2026-3E9C8D6935BCFAF3
+ *
+ * No commercial use, copying, modification, rewriting/porting to another
+ * language or platform, hosting, rebranding, redistribution, or selling
+ * is permitted without prior written permission from Abir Hossain.
+ * Protected under the Copyright Act of Bangladesh and applicable
+ * international copyright laws. See the LICENSE file in the repository root.
+ * Unauthorized use may result in legal action.
+ */
 import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
 import fs from 'fs';
@@ -151,6 +163,8 @@ export default defineConfig(() => {
     build: {
       rollupOptions: {
         output: {
+          // Copyright banner stamped on every production JS chunk.
+          banner: '/*! BoardGames (c) 2026 Abir Hossain. All Rights Reserved. Proprietary software - see LICENSE. Ownership fingerprint: BG-AH-2026-3E9C8D6935BCFAF3 */',
           manualChunks(id: string): string | undefined {
             if (id.includes('node_modules/react/') || id.includes('node_modules/react-dom/')) {
               return 'react-vendor';

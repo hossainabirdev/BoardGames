@@ -1,3 +1,15 @@
+/*!
+ * BoardGames — Proprietary Software
+ * Copyright (c) 2026 Abir Hossain. All Rights Reserved.
+ * Ownership fingerprint: BG-AH-2026-3E9C8D6935BCFAF3
+ *
+ * No commercial use, copying, modification, rewriting/porting to another
+ * language or platform, hosting, rebranding, redistribution, or selling
+ * is permitted without prior written permission from Abir Hossain.
+ * Protected under the Copyright Act of Bangladesh and applicable
+ * international copyright laws. See the LICENSE file in the repository root.
+ * Unauthorized use may result in legal action.
+ */
 import { useState, type FormEvent } from 'react';
 import {
   Bug,
@@ -37,6 +49,10 @@ import { soundService } from '../../services/audio/soundService';
 import { backendAdapter } from '../../services/backend/backendAdapter';
 import { hapticService } from '../../services/haptics/hapticService';
 import { COIN_ECONOMY } from '../../shared/constants/economy';
+import {
+  BOARDGAMES_COPYRIGHT_YEAR,
+  BOARDGAMES_OWNERSHIP_FINGERPRINT,
+} from '../../shared/constants/ownership';
 import {
   buildShareUrl,
   getShareableBaseUrl,
@@ -884,7 +900,12 @@ export function SettingsScreen({
                       </a>
                     </p>
                     <p className="text-[10px] text-slate-500 dark:text-slate-400 pt-0.5">
-                      &copy; {new Date().getFullYear()} BoardGames · Owned &amp; Created by {APP_OWNER_NAME}. All rights reserved.
+                      &copy; {BOARDGAMES_COPYRIGHT_YEAR} {APP_OWNER_NAME}. All rights reserved.
+                      BoardGames is proprietary software — unauthorized copying, modification,
+                      hosting, rebranding, or commercial use is prohibited.
+                    </p>
+                    <p className="text-[10px] font-mono text-slate-400 dark:text-slate-500">
+                      Ownership fingerprint: {BOARDGAMES_OWNERSHIP_FINGERPRINT}
                     </p>
                   </div>
 
