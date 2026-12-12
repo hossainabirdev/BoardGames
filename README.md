@@ -104,3 +104,11 @@ npm run build
 
 - Never commit `.env`, `.data/`, `.data-test/`, or private service-account credentials.
 - All signing secrets (`SESSION_SECRET`, `GOOGLE_CLIENT_ID`) belong in Worker secrets / runtime environment variables — never in the repo. Firebase is fully off: no Firebase config, SDK, or project remains in this version.
+
+## License
+
+© 2026 Abir Hossain. All Rights Reserved.
+
+This project is proprietary. You may view the source for learning and personal, non-commercial use only.
+
+Commercial use, redistribution, derivative works, hosting, rebranding, and selling are strictly prohibited without written permission from Abir Hossain.
