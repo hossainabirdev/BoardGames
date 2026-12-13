@@ -1,43 +1,47 @@
 {
-  "name": "voicebeam",
+  "name": "react-example",
   "private": true,
+  "version": "0.0.0",
+  "description": "BoardGames \u2014 proprietary software. Copyright (c) 2026 Md. Abir Hossain. All Rights Reserved. See LICENSE.",
   "license": "UNLICENSED",
-  "author": "Md. Abir Hossain",
-  "version": "1.0.0",
+  "author": {
+    "name": "Md. Abir Hossain",
+    "email": "hossainabirdev@gmail.com"
+  },
+  "copyright": "Copyright (c) 2026 Md. Abir Hossain. All Rights Reserved. Ownership fingerprint: BG-AH-2026-3E9C8D6935BCFAF3",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/hossainabirdev/BoardGames.git"
+  },
   "type": "module",
   "scripts": {
-    "dev": "tsx server.ts",
+    "dev": "vite",
+    "dev:legacy": "tsx server.ts",
+    "start": "node --import tsx server.ts",
     "build": "vite build",
-    "start": "node server.ts",
     "preview": "vite preview",
     "clean": "rm -rf dist server.js",
     "lint": "tsc --noEmit",
-    "check:worker": "tsc -p tsconfig.worker.json --noEmit",
-    "deploy": "vite build && wrangler deploy",
-    "cap:sync": "npm run build && node scripts/apply-native.mjs && npx cap sync",
-    "cap:android": "npx cap open android",
-    "cap:ios": "npx cap open ios",
-    "test": "tsx --test tests/*.test.ts"
+    "worker:dev": "wrangler dev",
+    "worker:deploy": "wrangler deploy",
+    "worker:d1:migrate": "wrangler d1 migrations apply boardgames-db --remote",
+    "worker:d1:migrate:local": "wrangler d1 migrations apply boardgames-db --local",
+    "worker:types": "wrangler types"
   },
   "dependencies": {
-    "@capacitor/android": "^9.1.1",
-    "@capacitor/cli": "^9.1.1",
-    "@capacitor/core": "^9.1.1",
-    "@capacitor/ios": "^9.1.1",
-    "@capacitor/push-notifications": "^9.0.2",
+    "@google/genai": "^2.4.0",
     "@tailwindcss/vite": "^4.3.3",
-    "@types/web-push": "^3.6.4",
     "@types/ws": "^8.18.2",
     "@vitejs/plugin-react": "^6.1.1",
+    "chess.js": "^1.4.0",
     "dotenv": "^17.2.3",
     "express": "^4.21.2",
     "lucide-react": "^0.546.0",
+    "motion": "^12.23.24",
     "react": "^19.0.1",
     "react-dom": "^19.0.1",
     "vite": "^8.3.0",
-    "vite-plugin-pwa": "^2.0.0",
-    "web-push": "^4.0.0",
-    "ws": "^8.23.2"
+    "ws": "^8.23.1"
   },
   "devDependencies": {
     "@types/express": "^4.17.21",
@@ -45,11 +49,13 @@
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",
     "autoprefixer": "^10.4.21",
-    "esbuild": "^0.25.0",
+    "esbuild": "^0.28.0",
+    "eslint": "^10.16.0",
     "tailwindcss": "^4.3.3",
     "tsx": "^4.21.0",
     "typescript": "^7.0.2",
+    "vite-plugin-pwa": "^2.0.0",
+    "vitest": "^5.1.2",
     "wrangler": "^4.172.1"
-  },
-  "copyright": "Copyright (c) 2026 Md. Abir Hossain. All Rights Reserved."
+  }
 }

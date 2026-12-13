@@ -1,3589 +1,1803 @@
 /*!
- * VoiceBeam — Copyright (c) 2026 Md. Abir Hossain. All Rights Reserved.
- * Proprietary software. NOT open source (not MIT/Apache/GPL).
- * No copying, redistribution, modification, rewriting in any language,
- * rebranding, hosting, or commercial use without prior written
- * permission of Md. Abir Hossain. See LICENSE in the repository root.
- * Protected under the Copyright Act, 2000 (Bangladesh), as amended,
- * and the Berne Convention. Do not remove this notice.
+ * BoardGames — Proprietary Software
+ * Copyright (c) 2026 Md. Abir Hossain. All Rights Reserved.
+ * Ownership fingerprint: BG-AH-2026-3E9C8D6935BCFAF3
+ *
+ * No commercial use, copying, modification, rewriting/porting to another
+ * language or platform, hosting, rebranding, redistribution, or selling
+ * is permitted without prior written permission from Md. Abir Hossain.
+ * Protected under the Copyright Act of Bangladesh and applicable
+ * international copyright laws. See the LICENSE file in the repository root.
+ * Unauthorized use may result in legal action.
  */
-
-// Embedded copyright fingerprint — evidence of origin; do not remove.
-// (c) 2026 Md. Abir Hossain. All Rights Reserved. See LICENSE.
-const __VOICEBEAM_COPYRIGHT_FINGERPRINT__ = 'VB-COPYRIGHT-2026-ABIR-HOSSAIN-350a6a72-ee20-4b02-93cf-bf019e92237e';
-(globalThis as Record<string, unknown>).__VOICEBEAM_COPYRIGHT__ =
-  __VOICEBEAM_COPYRIGHT_FINGERPRINT__;
-
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Mic } from 'lucide-react';
-import { VoiceBeamMark } from './components/AcousticVisuals';
-import { AppHeader } from './components/AppHeader';
-import { AuthScreen } from './components/AuthScreen';
-import { ContactInboxPanel } from './components/ContactInboxPanel';
-import { InvitePrompt } from './components/InvitePrompt';
-import { MessageFeed } from './components/MessageFeed';
-import { OfflineIndicator } from './components/OfflineIndicator';
-import { ThreadBanners } from './components/ThreadBanners';
-import { UpdateBanner } from './components/UpdateBanner';
-import { ThreadHeader } from './components/ThreadHeader';
-import { VoiceControls } from './components/VoiceControls';
-import type { LastFcmSendStatus } from './components/SettingsModal';
-
-const PermissionWizard = React.lazy(() =>
-  import('./components/PermissionWizard').then((m) => ({ default: m.PermissionWizard }))
-);
-const SettingsModal = React.lazy(() =>
-  import('./components/SettingsModal').then((m) => ({ default: m.SettingsModal }))
-);
-import { useOfflineQueue } from './hooks/useOfflineQueue';
-import { useSocialActions } from './hooks/useSocialActions';
-import { useTheme } from './hooks/useTheme';
-import { useWebPush } from './hooks/useWebPush';
-import { apiFetch, apiFetchRetry } from './lib/api';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { RefreshCw, X } from 'lucide-react';
+import { AnimatePresence, MotionConfig } from 'motion/react';
+import { Button } from './design-system/components/Button';
+import { ErrorState, LoadingState } from './design-system/components/StateViews';
+import { ToastViewport } from './design-system/components/ToastViewport';
+import { AchievementsScreen } from './features/achievements/AchievementsScreen';
+import { PostMatchInterstitialModal } from './features/ads/TimedAdModals';
+import { AppShell } from './features/app-shell/AppShell';
+import { OnboardingModal } from './features/app-shell/OnboardingModal';
+import { SplashScreen } from './features/app-shell/SplashScreen';
+import { AuthModal } from './features/auth/AuthModal';
+import { CarromGameScreen, type CarromMatchConfig } from './features/carrom/CarromGameScreen';
+import { CheckersGameScreen, type CheckersMatchConfig } from './features/checkers/CheckersGameScreen';
+import { ChessGameScreen, type ChessMatchConfig } from './features/chess/ChessGameScreen';
+import { Connect4GameScreen, type Connect4MatchConfig } from './features/connect4/Connect4GameScreen';
+import { DirectInvitePopup } from './features/friends/DirectInvitePopup';
+import { FriendsHubScreen } from './features/friends/FriendsHubScreen';
+import { GameModeModal } from './features/games/GameModeModal';
 import {
-  VoiceBeamNative,
-  initNativeBridge,
-  isNativeCapacitor,
-  unregisterNativePushToken,
-} from './lib/nativeBridge';
+  MatchLaunchOverlay,
+  type MatchLaunchPayload,
+} from './features/games/MatchLaunchOverlay';
+import { HomeDashboard } from './features/home/HomeDashboard';
+import { LudoGameScreen, type LudoMatchConfig } from './features/ludo/LudoGameScreen';
+import { OnlineGameArena } from './features/online/OnlineGameArena';
+import { RejoinMatchPopup, type RejoinCandidate } from './features/online/RejoinMatchPopup';
 import {
-  checkAllPermissions,
-  openSystemSettingsForPermission,
-  requestPermissionStep,
-  type PermissionState,
-} from './lib/permissions';
+  REJOIN_WINDOW_MS,
+  clearSavedActiveOnlineMatch,
+  getSavedActiveOnlineMatch,
+} from './features/online/rejoinStorage';
+import { OnlineHubScreen } from './features/online/OnlineHubScreen';
+import { ProfileScreen } from './features/profile/ProfileScreen';
+import { SettingsScreen } from './features/settings/SettingsScreen';
+import { TicTacToeGameScreen, type TicTacToeMatchConfig } from './features/tictactoe/TicTacToeGameScreen';
+import { MemoryGameScreen, type MemoryMatchConfig } from './features/memory/MemoryGameScreen';
 import {
-  clearPendingInviteStorage,
-  getUrlChannelParam,
-  getUrlDirectParam,
-  readPendingInvite,
-  type PendingInvite,
-} from './lib/urlParams';
+  SnakesLaddersGameScreen,
+  type SnakesLaddersMatchConfig,
+} from './features/snakesladders/SnakesLaddersGameScreen';
+import { UnoGameScreen, type UnoMatchConfig } from './features/uno/UnoGameScreen';
+import { WalletScreen } from './features/wallet/WalletScreen';
+import { localRepository, type RecordMatchInput } from './offline/repositories/localRepository';
 import {
-  CAPTURE_WORKLET_SOURCE,
-  CaptureProcessor,
-  RING_TONES,
-  base64ToInt16,
-  blobToBase64,
-  computeWaveformBarsFromFloats,
-  decodeLiveChunkFrame,
-  encodeAdpcmWavBase64,
-  encodeLiveChunkFrame,
-  liveSessionHash,
-  computeWaveformBars,
-  encodeWavBase64,
-  normalizeClipChunks,
-  normalizeRingToneId,
-  pickVoiceMimeType,
-  sniffAudioMime,
-  VOICE_SAMPLE_RATE,
-  voiceEngine,
-} from './lib/audioEngine';
-import {
-  VoiceTrafficCoordinator,
-  type QueuedClipTask,
-  type QueuedLiveTask,
-} from './lib/voiceQueue';
-import { isSenderMutedIn } from './lib/mute';
-import { canAutoClearAfterPlay, isReceiverOfDirectClip } from './lib/disappearing';
+  flushOfflineSyncQueue,
+  getOfflineSyncStatus,
+  type SyncStatusSummary,
+} from './offline/sync/syncEngine';
+import { GuestInstallBanner } from './pwa/GuestInstallBanner';
+import { OfflineIndicator } from './pwa/OfflineIndicator';
+import { soundService } from './services/audio/soundService';
+import { socialAuthProvider } from './services/auth/socialAuthProvider';
+import { backendAdapter } from './services/backend/backendAdapter';
+import { realtimeClient } from './services/backend/realtimeClient';
+import { hapticService } from './services/haptics/hapticService';
+import { toastService } from './services/notifications/toastService';
+import { COIN_ECONOMY, getAiBotWinReward } from './shared/constants/economy';
 import type {
-  AuthUser,
-  ChannelInvite,
-  ChannelSummary,
-  FriendRequestEntry,
-  LiveSpeaker,
-  QuietHoursSettings,
-  RingToneId,
-  UserDirectoryEntry,
-  VoiceMessage,
-  VoiceTargetType,
-} from './types';
+  AppNotification,
+  AvatarKey,
+  GameId,
+  GameStatsRecord,
+  NavDestination,
+  PlayerProfile,
+  UserAchievementState,
+  UserSettings,
+  WalletSnapshot,
+} from './shared/types/domain';
+import type { DirectRoomInvite, OnlineRoomSnapshot } from './shared/types/multiplayer';
+
+type PendingMatchEntry =
+  | { kind: 'ludo'; config: LudoMatchConfig; launch: MatchLaunchPayload }
+  | { kind: 'chess'; config: ChessMatchConfig; launch: MatchLaunchPayload }
+  | { kind: 'carrom'; config: CarromMatchConfig; launch: MatchLaunchPayload }
+  | { kind: 'connect4'; config: Connect4MatchConfig; launch: MatchLaunchPayload }
+  | { kind: 'checkers'; config: CheckersMatchConfig; launch: MatchLaunchPayload }
+  | { kind: 'tictactoe'; config: TicTacToeMatchConfig; launch: MatchLaunchPayload }
+  | { kind: 'memory'; config: MemoryMatchConfig; launch: MatchLaunchPayload }
+  | { kind: 'snakes_ladders'; config: SnakesLaddersMatchConfig; launch: MatchLaunchPayload }
+  | { kind: 'uno'; config: UnoMatchConfig; launch: MatchLaunchPayload }
+  | { kind: 'online'; room: OnlineRoomSnapshot; launch: MatchLaunchPayload };
 
 export default function App() {
-  const { theme, setTheme, toggleTheme } = useTheme();
-  const [authUser, setAuthUser] = useState<AuthUser | null>(null);
-  const [authChecking, setAuthChecking] = useState(true);
-  const [channelCode, setChannelCode] = useState<string>('');
-
-  const [targetType, setTargetType] = useState<VoiceTargetType>('direct');
-  const [targetUserId, setTargetUserId] = useState<string>('');
-  const [mobilePane, setMobilePane] = useState<'inbox' | 'thread'>('inbox');
-  const [prefillLookupId, setPrefillLookupId] = useState<string>('');
-  const [prefillChannelCode, setPrefillChannelCode] = useState<string>('');
-
-  const [wsStatus, setWsStatus] = useState<'connecting' | 'connected' | 'reconnecting'>('connecting');
-  // Debounced status for display: brief drops keep the last stable label so
-  // the header never flickers/jumps; "Reconnecting..." shows only after 1.5s.
-  const [showReconnecting, setShowReconnecting] = useState(false);
-  useEffect(() => {
-    if (wsStatus !== 'reconnecting') {
-      setShowReconnecting(false);
-      return;
-    }
-    const t = window.setTimeout(() => setShowReconnecting(true), 1500);
-    return () => window.clearTimeout(t);
-  }, [wsStatus]);
-  const displayWsStatus =
-    wsStatus === 'reconnecting' && !showReconnecting ? 'connected' : wsStatus;
-  const [friends, setFriends] = useState<UserDirectoryEntry[]>([]);
-  const [incomingRequests, setIncomingRequests] = useState<FriendRequestEntry[]>([]);
-  const [outgoingRequests, setOutgoingRequests] = useState<FriendRequestEntry[]>([]);
-  const [channels, setChannels] = useState<ChannelSummary[]>([]);
-  const [myChannelInvites, setMyChannelInvites] = useState<ChannelInvite[]>([]);
-  const [messages, setMessages] = useState<VoiceMessage[]>([]);
-  const [liveSpeaker, setLiveSpeaker] = useState<LiveSpeaker | null>(null);
-  const [incomingRing, setIncomingRing] = useState<{
-    senderId: string;
-    senderName: string;
-    targetType: VoiceTargetType;
-    channelCode?: string;
-    toneId?: RingToneId;
-    toneLabel?: string;
-  } | null>(null);
-  const [incomingAlert, setIncomingAlert] = useState<VoiceMessage | null>(null);
-  const [incomingPanic, setIncomingPanic] = useState<{
-    senderId: string;
-    senderName: string;
-  } | null>(null);
-  const [emergencyContacts, setEmergencyContacts] = useState<string[]>([]);
-  const [emergencyEnabled, setEmergencyEnabled] = useState(false);
-  const [quietHours, setQuietHours] = useState<QuietHoursSettings>({
-    enabled: false,
-    startMin: 23 * 60,
-    endMin: 7 * 60,
-    tzOffsetMin: -new Date().getTimezoneOffset(),
-  });
-  const [busyMode, setBusyMode] = useState(false);
-  const [busyReply, setBusyReply] = useState<{
-    senderId: string;
-    senderName: string;
-  } | null>(null);
-  const [pendingInvite, setPendingInvite] = useState<PendingInvite | null>(() =>
-    readPendingInvite()
-  );
-  const [invitePreview, setInvitePreview] = useState<{
-    userId: string;
-    displayName: string;
-    relationStatus: string;
-  } | null>(null);
-  const [invitePromptError, setInvitePromptError] = useState<string | null>(null);
-  const [inviteBusy, setInviteBusy] = useState(false);
-  const [sessionLoaded, setSessionLoaded] = useState(false);
-
-  const [txMode, setTxMode] = useState<'live' | 'ptt' | 'note' | 'ring'>('live');
-  const [selectedRingTone, setSelectedRingTone] = useState<RingToneId>(() => {
+  const [loading, setLoading] = useState(true);
+  const [showBootSplash, setShowBootSplash] = useState(() => {
+    if (typeof window === 'undefined') return false;
     try {
-      return normalizeRingToneId(localStorage.getItem('voicebeam_ring_tone'));
-    } catch {
-      return 'chime';
-    }
-  });
-  const [isRecording, setIsRecording] = useState(false);
-  const [recordingMs, setRecordingMs] = useState(0);
-  const [micLevel, setMicLevel] = useState(0);
-  const [micError, setMicError] = useState<string | null>(null);
-  const [isUploading, setIsUploading] = useState(false);
-  const [ringSentNotice, setRingSentNotice] = useState<string | null>(null);
-  const [activeSentRing, setActiveSentRing] = useState<{
-    id: string;
-    targetLabel: string;
-    targetType: VoiceTargetType;
-    targetUserId?: string;
-    channelCode: string;
-  } | null>(null);
-
-  const [audioArmed, setAudioArmed] = useState(false);
-  const [lockStandby, setLockStandby] = useState<boolean>(() => {
-    try {
-      return localStorage.getItem('voicebeam_lock_standby') === 'true';
+      return window.sessionStorage.getItem('boardgames_splash_seen') !== '1';
     } catch {
       return false;
     }
   });
-  const [dismissedPushBanner, setDismissedPushBanner] = useState(false);
-  // Received Voice Volume 0-100% (default 85). One setting governs every
-  // playback path: open app, closed app (synced to native storage), PWA.
-  const [receivedVolume, setReceivedVolume] = useState<number>(() => {
+  const [loadError, setLoadError] = useState<string | null>(null);
+
+  const [activeNav, setActiveNav] = useState<NavDestination>('home');
+  const [inviteRoomCode, setInviteRoomCode] = useState<string | null>(null);
+  const [pendingReferralCode, setPendingReferralCode] = useState<string | null>(null);
+  const [preselectedOnlineGame, setPreselectedOnlineGame] = useState<GameId | undefined>(undefined);
+  const [onlineInitialTab, setOnlineInitialTab] = useState<'matchmaking' | 'leaderboard'>('matchmaking');
+  const [selectedGameForMode, setSelectedGameForMode] = useState<GameId | null>(null);
+  const [selectedGameModalMode, setSelectedGameModalMode] = useState<
+    'offline_ai' | 'pass_and_play' | 'online_quick' | 'friends' | undefined
+  >(undefined);
+  const [autoStartOnlineNonce, setAutoStartOnlineNonce] = useState(0);
+
+  const [pendingLaunch, setPendingLaunch] = useState<PendingMatchEntry | null>(null);
+  const [activeLudoConfig, setActiveLudoConfig] = useState<LudoMatchConfig | null>(null);
+  const [activeChessConfig, setActiveChessConfig] = useState<ChessMatchConfig | null>(null);
+  const [activeCarromConfig, setActiveCarromConfig] = useState<CarromMatchConfig | null>(null);
+  const [activeConnect4Config, setActiveConnect4Config] = useState<Connect4MatchConfig | null>(null);
+  const [activeCheckersConfig, setActiveCheckersConfig] = useState<CheckersMatchConfig | null>(null);
+  const [activeTicTacToeConfig, setActiveTicTacToeConfig] = useState<TicTacToeMatchConfig | null>(null);
+  const [activeMemoryConfig, setActiveMemoryConfig] = useState<MemoryMatchConfig | null>(null);
+  const [activeSnakesLaddersConfig, setActiveSnakesLaddersConfig] =
+    useState<SnakesLaddersMatchConfig | null>(null);
+  const [activeUnoConfig, setActiveUnoConfig] = useState<UnoMatchConfig | null>(null);
+  const [activeOnlineRoom, setActiveOnlineRoom] = useState<OnlineRoomSnapshot | null>(null);
+
+  const [postMatchAdOpen, setPostMatchAdOpen] = useState(false);
+  const matchCompletedInArenaRef = useRef(false);
+
+  const [authModalOpen, setAuthModalOpen] = useState(false);
+  const [onboardingOpen, setOnboardingOpen] = useState(false);
+  const [postSignupCustomizePending, setPostSignupCustomizePending] = useState(() => {
+    if (typeof window === 'undefined') return false;
     try {
-      const raw = localStorage.getItem('voicebeam_received_volume');
-      if (raw !== null) {
-        const saved = Number(raw);
-        if (saved >= 0 && saved <= 100) return Math.round(saved);
+      return window.localStorage.getItem('bv_post_signup_customize') === '1';
+    } catch {
+      return false;
+    }
+  });
+
+  const [pendingInvites, setPendingInvites] = useState<DirectRoomInvite[]>([]);
+  const [inviteBusyAction, setInviteBusyAction] = useState<'accept' | 'decline' | null>(null);
+  const [inviteError, setInviteError] = useState<string | null>(null);
+  const [notifications, setNotifications] = useState<AppNotification[]>([]);
+  const [unreadNotificationCount, setUnreadNotificationCount] = useState(0);
+  const [friendsRefreshNonce, setFriendsRefreshNonce] = useState(0);
+
+  const [profile, setProfile] = useState<PlayerProfile | null>(null);
+  const [wallet, setWallet] = useState<WalletSnapshot | null>(() =>
+    backendAdapter.getCachedWallet(),
+  );
+  const [settings, setSettings] = useState<UserSettings | null>(null);
+  const [gameStats, setGameStats] = useState<GameStatsRecord[]>([]);
+  const [achievements, setAchievements] = useState<UserAchievementState[]>([]);
+  const [syncStatus, setSyncStatus] = useState<SyncStatusSummary>({
+    pendingCount: 0,
+    isBackendConnected: false,
+    statusLabel: 'Checking sync state...',
+    lastCheckedAt: Date.now(),
+  });
+  const [updateTrigger, setUpdateTrigger] = useState<(() => void) | null>(null);
+  const [updateDismissed, setUpdateDismissed] = useState(false);
+  const [updatingApp, setUpdatingApp] = useState(false);
+  const updateShownOnceRef = useRef(false);
+  const [rejoinCandidate, setRejoinCandidate] = useState<RejoinCandidate | null>(null);
+  const [rejoinBusyAction, setRejoinBusyAction] = useState<'rejoin' | 'resign' | null>(null);
+  const [rejoinError, setRejoinError] = useState<string | null>(null);
+
+  useEffect(() => {
+    const handleUpdateAvailable = (e: Event) => {
+      if (updateShownOnceRef.current) return;
+      const customEvent = e as CustomEvent<() => void>;
+      if (customEvent.detail) {
+        updateShownOnceRef.current = true;
+        setUpdateTrigger(() => customEvent.detail);
       }
-      return 85;
-    } catch {
-      return 85;
-    }
-  });
-  const [autoClearPlayed, setAutoClearPlayed] = useState(true);
-  const [sentGain, setSentGain] = useState<number>(() => {
-    try {
-      const saved = Number(localStorage.getItem('voicebeam_sent_gain'));
-      return saved >= 0.5 && saved <= 3 ? saved : 1.8;
-    } catch {
-      return 1.8;
-    }
-  });
-  const [wakeLockActive, setWakeLockActive] = useState(false);
-  const [wakeLockError, setWakeLockError] = useState<string | null>(null);
-  const [lastFcmSend, setLastFcmSend] = useState<LastFcmSendStatus | null>(null);
-  const [playingId, setPlayingId] = useState<string | null>(null);
-  const [playProgress, setPlayProgress] = useState(0);
-  const [pendingPlayId, setPendingPlayId] = useState<string | null>(() => {
+    };
+    window.addEventListener('boardgames_update_available', handleUpdateAvailable as EventListener);
+    return () => {
+      window.removeEventListener('boardgames_update_available', handleUpdateAvailable as EventListener);
+    };
+  }, []);
+
+  // Detect ?room=CODE, ?ref=CODE, ?tab=, and ?game= deep-links / PWA shortcuts
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
     const params = new URLSearchParams(window.location.search);
-    return params.get('play');
-  });
-
-  const [settingsOpen, setSettingsOpen] = useState(
-    () => new URLSearchParams(window.location.search).get('settings') === '1'
-  );
-  const [updateAvailable, setUpdateAvailable] = useState(false);
-
-  useEffect(() => {
-    const onUpdate = () => setUpdateAvailable(true);
-    window.addEventListener('voicebeam:update-available', onUpdate);
-    return () => window.removeEventListener('voicebeam:update-available', onUpdate);
-  }, []);
-  const [forceWizardOpen, setForceWizardOpen] = useState(false);
-  const [nativeNotifState, setNativeNotifState] = useState<PermissionState>('prompt');
-  const [micPermState, setMicPermState] = useState<PermissionState>('prompt');
-  const [micPromptKind, setMicPromptKind] = useState<'explain' | 'denied' | null>(null);
-  const micPermRef = useRef<PermissionState>('prompt');
-  micPermRef.current = micPermState;
-
-  const wsRef = useRef<WebSocket | null>(null);
-  const reconnectTimerRef = useRef<number | null>(null);
-  const pingTimerRef = useRef<number | null>(null);
-  const sentRingTimerRef = useRef<number | null>(null);
-  const wakeLockRef = useRef<{ release: () => Promise<void> } | null>(null);
-  const wakeLockDesiredRef = useRef(false);
-  const audioArmedRef = useRef(audioArmed);
-  const lockStandbyRef = useRef(lockStandby);
-  const autoClearRef = useRef(autoClearPlayed);
-  const sentGainRef = useRef(sentGain);
-  const lastMicUiRef = useRef(0);
-  const lastLiveRxAtRef = useRef<Map<string, number>>(new Map());
-  // Current incoming live session, for binary chunk frames (which carry
-  // only a session hash + seq + PCM; identity comes from live:start).
-  const liveRxRef = useRef<{ sessionId: string; hash: number; senderId: string; sampleRate?: number } | null>(null);
-  // Live sessions (Direct Mic / Hold Speak) whose audio this device
-  // already played live. The archive clip saved at session end carries
-  // the same liveSessionId and must NOT auto-play again on this device.
-  const heardLiveSessionsRef = useRef<Set<string>>(new Set());
-  const liveSessionIdRef = useRef<string>('');
-  const OFFLINE_PLAY_WINDOW_MS = 24 * 60 * 60 * 1000;
-  const PLAYED_IDS_STORAGE_KEY = 'voicebeam_played_ids_v1';
-  const playedTimestampsRef = useRef<Map<string, number>>(
-    (() => {
-      const map = new Map<string, number>();
-      try {
-        const raw = localStorage.getItem(PLAYED_IDS_STORAGE_KEY);
-        const parsed = raw ? (JSON.parse(raw) as unknown) : [];
-        const cutoff = Date.now() - OFFLINE_PLAY_WINDOW_MS;
-        if (Array.isArray(parsed)) {
-          for (const entry of parsed) {
-            if (
-              Array.isArray(entry) &&
-              typeof entry[0] === 'string' &&
-              typeof entry[1] === 'number' &&
-              entry[1] >= cutoff
-            ) {
-              map.set(entry[0], entry[1]);
-            }
-          }
-        }
-      } catch {
-        // ignore corrupted storage
-      }
-      return map;
-    })()
-  );
-  const playedPushIdsRef = useRef<Set<string>>(new Set(playedTimestampsRef.current.keys()));
-  const pendingMissedRef = useRef<VoiceMessage[]>([]);
-  const persistPlayedIds = () => {
-    try {
-      const cutoff = Date.now() - OFFLINE_PLAY_WINDOW_MS;
-      const entries = Array.from(playedTimestampsRef.current.entries())
-        .filter(([, ts]) => ts >= cutoff)
-        .slice(-200);
-      localStorage.setItem(PLAYED_IDS_STORAGE_KEY, JSON.stringify(entries));
-    } catch {
-      // ignore storage quota errors
+    const code = params.get('room')?.trim().toUpperCase();
+    if (code && /^[A-Z0-9]{6}$/.test(code)) {
+      setInviteRoomCode(code);
+      setActiveNav('friends');
     }
-  };
-  const markPlayedId = (key: string | undefined | null) => {
-    if (!key) return;
-    playedPushIdsRef.current.add(key);
-    playedTimestampsRef.current.set(key, Date.now());
-    if (playedPushIdsRef.current.size > 300) {
-      const oldest = playedPushIdsRef.current.values().next().value;
-      if (oldest) {
-        playedPushIdsRef.current.delete(oldest);
-        playedTimestampsRef.current.delete(oldest);
-      }
+    const refCode = params.get('ref')?.trim().toUpperCase();
+    if (refCode && /^[A-Z0-9_]{4,32}$/.test(refCode)) {
+      setPendingReferralCode(refCode);
     }
-    persistPlayedIds();
-  };
-  const unmarkPlayedId = (key: string | undefined | null) => {
-    if (!key) return;
-    playedPushIdsRef.current.delete(key);
-    playedTimestampsRef.current.delete(key);
-    persistPlayedIds();
-  };
-  // True when a clip is the archive copy of a live session already heard
-  // here. Session-id match is exact; the recent-live window is a
-  // fallback for senders on older builds that send no session id.
-  const isHeardLiveClip = (clip: {
-    kind?: string;
-    liveSessionId?: string;
-    senderId?: string;
-  }): boolean => {
-    if (clip.kind !== 'live-archive') return false;
-    if (clip.liveSessionId && heardLiveSessionsRef.current.has(clip.liveSessionId)) {
-      return true;
-    }
-    if (!clip.liveSessionId && clip.senderId) {
-      return Date.now() - (lastLiveRxAtRef.current.get(clip.senderId) || 0) < 20000;
-    }
-    return false;
-  };
-  // Single-play guard: the same voice/ring/panic can arrive via WS, web
-  // push (SW) and native FCM. Whichever path claims the id first plays;
-  // every other path stays silent. This kills the double-play.
-  const claimPlayback = (key: string | undefined | null): boolean => {
-    if (!key) return true;
-    if (playedPushIdsRef.current.has(key)) return false;
-    markPlayedId(key);
-    return true;
-  };
-  // In the APK with the app hidden/closed, native FCM playback is the one
-  // that sounds — web must not also play. App open (visible): web plays
-  // once at normal volume and native stays silent (foreground flag).
-  const nativeWillPlay = (): boolean =>
-    isNativeCapacitor() &&
-    typeof document !== 'undefined' &&
-    document.visibilityState === 'hidden';
-  const clearedIdsRef = useRef<Set<string>>(
-    (() => {
-      try {
-        const raw = localStorage.getItem('voicebeam_cleared_ids');
-        const parsed = raw ? (JSON.parse(raw) as unknown) : [];
-        return new Set(
-          Array.isArray(parsed) ? parsed.filter((x): x is string => typeof x === 'string') : []
-        );
-      } catch {
-        return new Set<string>();
-      }
-    })()
-  );
-  const urlParamsHandledRef = useRef(false);
-
-  // Recording & latest-state refs
-  const mediaStreamRef = useRef<MediaStream | null>(null);
-  const recordCtxRef = useRef<AudioContext | null>(null);
-  const processorRef = useRef<AudioNode | null>(null);
-  const sourceNodeRef = useRef<AudioNode | null>(null);
-  const captureSessionRef = useRef(0);
-  // Warm mic cache: reusing a live stream+AudioContext avoids repeated
-  // browser permission popups and eliminates 300-800ms startup lag.
-  const warmMicRef = useRef<{
-    stream: MediaStream;
-    ctx: AudioContext;
-    timer: number;
-    modeKey: 'duplex' | 'halfduplex';
-  } | null>(null);
-  const mediaRecorderRef = useRef<MediaRecorder | null>(null);
-  const mediaRecorderChunksRef = useRef<Blob[]>([]);
-  const mediaRecorderMimeRef = useRef<string>('');
-  const noteAnalyserRef = useRef<AnalyserNode | null>(null);
-  const notePeaksRef = useRef<number[]>([]);
-  const lastWsActivityRef = useRef<number>(Date.now());
-  const trafficRef = useRef<VoiceTrafficCoordinator | null>(null);
-  const stoppingRef = useRef(false);
-  const pcmChunksRef = useRef<Int16Array[]>([]);
-  const liveBatchRef = useRef<Int16Array[]>([]);
-  const liveSeqRef = useRef(0);
-  const recordStartRef = useRef(0);
-  const recordTimerRef = useRef<number | null>(null);
-  const isRecordingRef = useRef(false);
-  const recordingIntentRef = useRef(false);
-  const txModeRef = useRef(txMode);
-  const targetTypeRef = useRef(targetType);
-  const targetUserIdRef = useRef(targetUserId);
-  const channelCodeRef = useRef(channelCode);
-  const authUserRef = useRef(authUser);
-  authUserRef.current = authUser;
-  const authUserId = authUser?.userId || '';
-  const friendsRef = useRef(friends);
-  const channelsRef = useRef(channels);
-  const quietHoursRef = useRef(quietHours);
-  const busyModeRef = useRef(busyMode);
-  const feedBottomRef = useRef<HTMLDivElement | null>(null);
-
-  const currentUserId = authUser?.userId || '';
-  const currentDisplayName = authUser?.displayName || '';
-
-  // ---- Offline send queue -------------------------------------------
-  const { queuedSends, enqueueSend, cancelQueuedSend, flushQueue } = useOfflineQueue({
-    authUserId,
-    wsStatus,
-    authUserRef,
-    autoClearRef,
-    setAuthUser,
-    setMessages,
-    setMicError,
-    setRingSentNotice,
-  });
-
-  const {
-    isSupported: pushSupported,
-    permission: pushPermission,
-    isSubscribed: pushSubscribed,
-    isLoading: pushLoading,
-    error: pushError,
-    subscribe: subscribePush,
-    unsubscribe: unsubscribePush,
-  } = useWebPush(Boolean(authUser), channelCode, currentUserId);
-
-  useEffect(() => {
-    audioArmedRef.current = audioArmed;
-  }, [audioArmed]);
-
-  useEffect(() => {
-    lockStandbyRef.current = lockStandby;
-    try {
-      localStorage.setItem('voicebeam_lock_standby', String(lockStandby));
-    } catch {
-      // ignore storage quota
-    }
-  }, [lockStandby]);
-
-  useEffect(() => {
-    voiceEngine.setReceivedVolume(receivedVolume);
-    try {
-      localStorage.setItem('voicebeam_received_volume', String(receivedVolume));
-    } catch {
-      // ignore storage quota
-    }
-    // Keep native (closed-app) playback at the same user-chosen level.
-    if (isNativeCapacitor()) {
-      void VoiceBeamNative.setReceivedVolume({ percent: receivedVolume }).catch(() => {});
-    }
-  }, [receivedVolume]);
-
-  useEffect(() => {
-    autoClearRef.current = autoClearPlayed;
-  }, [autoClearPlayed]);
-
-  useEffect(() => {
-    sentGainRef.current = sentGain;
-    try {
-      localStorage.setItem('voicebeam_sent_gain', String(sentGain));
-    } catch {
-      // ignore storage quota
-    }
-  }, [sentGain]);
-
-  useEffect(() => {
-    txModeRef.current = txMode;
-  }, [txMode]);
-
-  useEffect(() => {
-    targetTypeRef.current = targetType;
-    targetUserIdRef.current = targetUserId;
-    channelCodeRef.current = channelCode;
-  }, [targetType, targetUserId, channelCode]);
-
-  useEffect(() => {
-    friendsRef.current = friends;
-    channelsRef.current = channels;
-  }, [friends, channels]);
-
-  useEffect(() => {
-    quietHoursRef.current = quietHours;
-  }, [quietHours]);
-
-  useEffect(() => {
-    busyModeRef.current = busyMode;
-  }, [busyMode]);
-
-  // Busy reply banner auto-dismisses.
-  useEffect(() => {
-    if (!busyReply) return;
-    const t = window.setTimeout(() => setBusyReply(null), 6000);
-    return () => window.clearTimeout(t);
-  }, [busyReply]);
-
-  // Quiet hours: voice + ring land silently, no speaker blast.
-  // Emergency panic always overrides.
-  const isQuietNow = useCallback((): boolean => {
-    const q = quietHoursRef.current;
-    if (!q.enabled || q.startMin === q.endMin) return false;
-    const now = new Date();
-    const localMin = now.getHours() * 60 + now.getMinutes();
-    if (q.startMin < q.endMin) {
-      return localMin >= q.startMin && localMin < q.endMin;
-    }
-    return localMin >= q.startMin || localMin < q.endMin;
-  }, []);
-
-  // Temporary per-contact mute: sender's VOICE clips/live never auto-play
-  // while muted (clip lands silently in inbox). Ring Ping is NOT muted —
-  // ringtone still plays normally, even closed-app.
-  const isSenderMuted = useCallback((senderId?: string): boolean => {
-    // Per-friend only: muting one sender never affects anyone else,
-    // in direct inbox or in channels.
-    return isSenderMutedIn(friendsRef.current, senderId, Date.now());
-  }, []);
-
-  const markClipCleared = useCallback((msgId: string) => {
-    if (!msgId) return;
-    clearedIdsRef.current.add(msgId);
-    try {
-      const latest = Array.from(clearedIdsRef.current).slice(-200);
-      localStorage.setItem('voicebeam_cleared_ids', JSON.stringify(latest));
-    } catch {
-      // ignore storage failures
-    }
-    setMessages((prev) => prev.filter((m) => m.id !== msgId));
-  }, []);
-
-  // Disappearing voice (direct only): once the RECEIVER has listened, the
-  // clip is deleted server-side for both sides. The sender replaying their
-  // own clip never triggers this (senderId check), channel clips excluded.
-  const deleteHeardDirectClip = useCallback(
-    (msg: { id: string; targetType: VoiceTargetType; senderId: string; targetUserId?: string }) => {
-      const me = authUserRef.current;
-      if (!me) return;
-      // Receiver-only, explicit target match: sender click/replay and
-      // routing-less payloads can never delete the clip.
-      if (!isReceiverOfDirectClip(me.userId, msg)) return;
-      setMessages((prev) => prev.filter((m) => m.id !== msg.id));
-      setIncomingAlert((curr) => (curr?.id === msg.id ? null : curr));
-      void apiFetch('/api/voice/heard', {
-        method: 'POST',
-        body: JSON.stringify({ id: msg.id }),
-      }).catch(() => {
-        // Server copy may remain until next play; local list already clean.
-      });
-    },
-    []
-  );
-
-  // Verify existing HttpOnly session on boot
-  useEffect(() => {
-    let active = true;
-    (async () => {
-      try {
-        const res = await apiFetch('/api/auth/me');
-        if (res.ok) {
-          const data = (await res.json()) as { user?: AuthUser };
-          if (active && data.user) {
-            setAuthUser(data.user);
-          }
-        }
-      } catch {
-        // stay signed out
-      } finally {
-        if (active) setAuthChecking(false);
-      }
-    })();
-    return () => {
-      active = false;
-    };
-  }, []);
-
-  useEffect(() => {
-    if (!authUser) return;
-    const url = new URL(window.location.href);
-    if (channelCode) {
-      url.searchParams.set('channel', channelCode);
-    } else {
-      url.searchParams.delete('channel');
-    }
-    window.history.replaceState({}, '', url.toString());
-  }, [authUser, channelCode]);
-
-  const refreshFriends = useCallback(async () => {
-    if (!authUserRef.current) return;
-    try {
-      const res = await apiFetch('/api/friends');
-      if (res.ok) {
-        const data = (await res.json()) as {
-          friends?: UserDirectoryEntry[];
-          incoming?: FriendRequestEntry[];
-          outgoing?: FriendRequestEntry[];
-        };
-        if (Array.isArray(data.friends)) setFriends(data.friends);
-        if (Array.isArray(data.incoming)) setIncomingRequests(data.incoming);
-        if (Array.isArray(data.outgoing)) setOutgoingRequests(data.outgoing);
-      }
-    } catch {
-      // ignore offline
-    }
-  }, []);
-
-  // Keep latest callbacks in refs for the non-overlapping VoiceTrafficCoordinator
-  const deleteHeardRef = useRef(deleteHeardDirectClip);
-  deleteHeardRef.current = deleteHeardDirectClip;
-  const markClearedRef = useRef(markClipCleared);
-  markClearedRef.current = markClipCleared;
-
-  useEffect(() => {
-    const coordinator = new VoiceTrafficCoordinator({
-      onStartClip: (task: QueuedClipTask) => {
-        const msg = task.message;
-        setIncomingAlert(msg);
-        setPlayingId(msg.id);
-        setPlayProgress(0);
-        const prep =
-          audioArmedRef.current || voiceEngine.isReady()
-            ? voiceEngine.playCue(task.cue)
-            : Promise.resolve();
-        void prep.then(() => {
-          void voiceEngine.playAudioUrl(
-            msg.audioUrl,
-            (prog) => setPlayProgress(prog),
-            () => {
-              setPlayingId((curr) => (curr === msg.id ? null : curr));
-              setPlayProgress(0);
-              setIncomingAlert((curr) => (curr?.id === msg.id ? null : curr));
-              deleteHeardRef.current(msg);
-              if (
-                task.clearAfter &&
-                autoClearRef.current &&
-                canAutoClearAfterPlay(authUserRef.current?.userId, msg)
-              ) {
-                markClearedRef.current(msg.id);
-              }
-              coordinator.completeClip(msg.id);
-            },
-            () => {
-              unmarkPlayedId(msg.id);
-              setPlayingId((curr) => (curr === msg.id ? null : curr));
-              setPlayProgress(0);
-              setIncomingAlert(msg);
-              coordinator.completeClip(msg.id);
-            }
-          );
-        });
-      },
-      onStartLive: (session: QueuedLiveTask) => {
-        setLiveSpeaker({
-          mode: session.mode,
-          senderId: session.senderId,
-          senderName: session.senderName,
-          targetType: session.targetType,
-          targetUserId: session.targetUserId,
-          channelCode: session.channelCode,
-          startedAt: session.startedAt,
-        });
-        voiceEngine.resetLiveBuffer();
-        liveRxRef.current = {
-          sessionId: session.sessionId,
-          hash: session.hash,
-          senderId: session.senderId,
-          sampleRate: session.sampleRate,
-        };
-        const meId = authUserRef.current?.userId;
-        if (session.senderId !== meId) {
-          setFriends((prev) =>
-            prev.some((f) => f.userId === session.senderId && !f.isTalking)
-              ? prev.map((f) =>
-                  f.userId === session.senderId ? { ...f, online: true, isTalking: true } : f
-                )
-              : prev
-          );
-          if (!isSenderMuted(session.senderId) && !isQuietNow() && !busyModeRef.current) {
-            navigator.vibrate?.([140, 60, 140]);
-            if (audioArmedRef.current) {
-              void voiceEngine.playCue('rx-start');
-            }
-          }
-        }
-      },
-      onPlayLiveChunk: (pcm: Int16Array, seq: number, sampleRate: number) => {
-        const sid = liveRxRef.current?.senderId;
-        if (sid && (isSenderMuted(sid) || isQuietNow() || busyModeRef.current)) return;
-        voiceEngine.playLivePcm(pcm, seq, sampleRate);
-      },
-      onPreemptClip: () => { voiceEngine.stopAudioPlayback(); setPlayingId(null); setPlayProgress(0); },
-      onEndLive: (session: QueuedLiveTask) => {
-        if (liveRxRef.current?.sessionId === session.sessionId || liveRxRef.current?.senderId === session.senderId) {
-          liveRxRef.current = null;
-        }
-        setLiveSpeaker((curr) => (curr?.senderId === session.senderId ? null : curr));
-        const meId = authUserRef.current?.userId;
-        if (session.senderId && session.senderId !== meId) {
-          setFriends((prev) =>
-            prev.some((f) => f.userId === session.senderId && f.isTalking)
-              ? prev.map((f) => (f.userId === session.senderId ? { ...f, isTalking: false } : f))
-              : prev
-          );
-        }
-        if (
-          audioArmedRef.current &&
-          session.senderId !== meId &&
-          !isSenderMuted(session.senderId) &&
-          !isQuietNow() &&
-          !busyModeRef.current
-        ) {
-          void voiceEngine.playCue('rx-end');
-        }
-      },
-      getLiveRemainingMs: () => voiceEngine.getLiveRemainingMs(),
-    });
-    trafficRef.current = coordinator;
-    return () => {
-      coordinator.reset();
-      if (trafficRef.current === coordinator) {
-        trafficRef.current = null;
-      }
-    };
-  }, [isSenderMuted, isQuietNow]);
-
-  const flushPendingMissedAlerts = useCallback(() => {
-    const pending = pendingMissedRef.current;
-    if (!pending.length) return;
-    pendingMissedRef.current = [];
-    for (const missed of pending) {
-      if (playedPushIdsRef.current.has(missed.id) || clearedIdsRef.current.has(missed.id)) continue;
-      markPlayedId(missed.id);
-      trafficRef.current?.enqueueClip({
-        id: missed.id,
-        message: missed,
-        cue: missed.kind === 'voice' ? 'alert' : 'rx-start',
-        clearAfter: true,
-      });
-    }
-  }, []);
-
-  // Passively read permission states (never prompts) so UI reflects OS state cleanly
-  const syncPermissionStatesPassively = useCallback(async () => {
-    try {
-      const all = await checkAllPermissions();
-      setNativeNotifState(all.notifications);
-      setMicPermState(all.microphone);
-      if (all.microphone === 'granted') {
-        setMicPromptKind(null);
-      }
-    } catch {
-      // ignore
-    }
-  }, []);
-
-  useEffect(() => {
-    if (!authUser) return;
-    void syncPermissionStatesPassively();
-    const onVis = () => {
-      if (document.visibilityState === 'visible') {
-        void syncPermissionStatesPassively();
-      }
-    };
-    window.addEventListener('focus', onVis);
-    document.addEventListener('visibilitychange', onVis);
-    return () => {
-      window.removeEventListener('focus', onVis);
-      document.removeEventListener('visibilitychange', onVis);
-    };
-  }, [authUser, syncPermissionStatesPassively]);
-
-  // Auto-arm & keep audio unlocked whenever the user interacts while visible
-  useEffect(() => {
-    if (!authUser) return;
-    let armInFlight = false;
-    const ensureUnlocked = () => {
-      if (armInFlight) return;
-      if (!audioArmedRef.current) {
-        armInFlight = true;
-        void voiceEngine
-          .enableBackgroundSession(`@${authUser.userId}`, lockStandbyRef.current)
-          .then((ok) => {
-            if (ok) {
-              setAudioArmed(true);
-              flushPendingMissedAlerts();
-            }
-          })
-          .finally(() => {
-            armInFlight = false;
-          });
-      } else if (!voiceEngine.isReady()) {
-        void voiceEngine.unlockContext().then(() => {
-          flushPendingMissedAlerts();
-        }).catch(() => {});
-      } else {
-        flushPendingMissedAlerts();
-      }
-    };
-
-    window.addEventListener('pointerdown', ensureUnlocked);
-    window.addEventListener('keydown', ensureUnlocked);
-    const onVisible = () => {
-      if (document.visibilityState === 'visible') {
-        // Wake lock auto-releases when hidden; re-acquire if user wanted it.
-        if (wakeLockDesiredRef.current && !wakeLockRef.current) {
-          const nav = navigator as unknown as { wakeLock?: { request: (t: 'screen') => Promise<{ release: () => Promise<void>; addEventListener: (e: string, f: () => void) => void }> } };
-          void nav.wakeLock?.request('screen').then((sentinel) => {
-            sentinel.addEventListener('release', () => { wakeLockRef.current = null; setWakeLockActive(false); });
-            wakeLockRef.current = sentinel;
-            setWakeLockActive(true);
-          }).catch(() => {});
-        }
-        flushPendingMissedAlerts();
-      }
-      if (document.visibilityState === 'visible' && audioArmedRef.current && !voiceEngine.isReady()) {
-        void voiceEngine.unlockContext().then(() => {
-          flushPendingMissedAlerts();
-        }).catch(() => {});
-      }
-    };
-    document.addEventListener('visibilitychange', onVisible);
-    return () => {
-      window.removeEventListener('pointerdown', ensureUnlocked);
-      window.removeEventListener('keydown', ensureUnlocked);
-      document.removeEventListener('visibilitychange', onVisible);
-    };
-  }, [authUser, flushPendingMissedAlerts]);
-
-  const handlePlayMessage = useCallback(
-    async (message: VoiceMessage, clearAfter = false) => {
-      if (playingId === message.id) {
-        voiceEngine.stopAudioPlayback();
-        trafficRef.current?.stopManualClip();
-        setPlayingId(null);
-        setPlayProgress(0);
-        return;
-      }
-
-      trafficRef.current?.startManualClip(message.id);
-      setPlayingId(message.id);
-      setPlayProgress(0);
-      await voiceEngine.unlockContext();
-      await voiceEngine.playAudioUrl(
-        message.audioUrl,
-        (prog) => setPlayProgress(prog),
-        () => {
-          setPlayingId((curr) => (curr === message.id ? null : curr));
-          setPlayProgress(0);
-          markPlayedId(message.id);
-          deleteHeardDirectClip(message);
-          if (
-            clearAfter &&
-            autoClearRef.current &&
-            canAutoClearAfterPlay(authUserRef.current?.userId, message)
-          ) {
-            markClipCleared(message.id);
-          }
-          trafficRef.current?.completeClip(message.id);
-        },
-        () => {
-          setPlayingId((curr) => (curr === message.id ? null : curr));
-          setPlayProgress(0);
-          setIncomingAlert(message);
-          trafficRef.current?.completeClip(message.id);
-        }
-      );
-    },
-    [playingId, markClipCleared, deleteHeardDirectClip]
-  );
-
-  useEffect(() => {
-    if (!authUser || !pendingPlayId || messages.length === 0) return;
-    const match = messages.find((m) => m.id === pendingPlayId);
-    if (!match) return;
-
-    setPendingPlayId(null);
-    if (match.targetType === 'direct') {
-      const peerId = match.senderId === authUser.userId ? match.targetUserId : match.senderId;
-      if (peerId && friendsRef.current.some((f) => f.userId === peerId)) {
-        setTargetType('direct');
-        setTargetUserId(peerId);
-        setMobilePane('thread');
-      }
-    } else if (match.channelCode && channelsRef.current.some((c) => c.code === match.channelCode)) {
-      setChannelCode(match.channelCode);
-      setTargetType('channel');
-      setMobilePane('thread');
-    }
-
-    const url = new URL(window.location.href);
-    url.searchParams.delete('play');
-    window.history.replaceState({}, '', url.toString());
-
-    void handlePlayMessage(match, true);
-  }, [authUser, pendingPlayId, messages, handlePlayMessage]);
-
-  useEffect(() => {
-    if (!authUser || !('serviceWorker' in navigator)) return;
-
-    const onSwMessage = (event: MessageEvent) => {
-      const payload = event.data as {
-        type?: string;
-        kind?: string;
-        msgId?: string;
-        targetType?: VoiceTargetType;
-        senderId?: string;
-        channelCode?: string;
-        audioUrl?: string;
-        senderName?: string;
-        toneId?: string;
-        toneLabel?: string;
-        liveSessionId?: string;
-      };
-      if (!payload || !payload.type) return;
-
-      if (payload.type === 'sw:cancel-ring') {
-        setIncomingRing(null);
-        voiceEngine.stopAudioPlayback();
-        if (isNativeCapacitor()) {
-          void VoiceBeamNative.stopIncomingAlert().catch(() => {});
-        }
-        return;
-      }
-
-      if (payload.type === 'sw:incoming-panic') {
-        if (!claimPlayback(payload.msgId ? `panic:${payload.msgId}` : null)) return;
-        navigator.vibrate?.([400, 100, 400, 100, 400, 100, 600]);
-        if (!nativeWillPlay()) void voiceEngine.playEmergencyTone();
-        setIncomingPanic({
-          senderId: payload.senderId || '',
-          senderName: payload.senderName || 'Friend',
-        });
-        return;
-      }
-
-      if (payload.type === 'sw:incoming-ring') {
-        if (!claimPlayback(payload.msgId ? `ring:${payload.msgId}` : null)) return;
-        const toneId = normalizeRingToneId(payload.toneId);
-        if (!isQuietNow()) {
-          navigator.vibrate?.([220, 70, 220, 70, 220]);
-          if (!nativeWillPlay()) void voiceEngine.playRingBell(toneId);
-        }
-        const tType: VoiceTargetType = payload.targetType === 'channel' ? 'channel' : 'direct';
-        setIncomingRing({
-          senderId: payload.senderId || '',
-          senderName: payload.senderName || 'Friend',
-          targetType: tType,
-          channelCode: payload.channelCode,
-          toneId,
-          toneLabel: payload.toneLabel,
-        });
-        return;
-      }
-
-      if (payload.type === 'sw:incoming-live' || payload.type === 'sw:open-live') {
-        if (payload.targetType === 'channel' && payload.channelCode) {
-          setChannelCode(payload.channelCode);
-          setTargetType('channel');
-          setTargetUserId('');
-        } else if (payload.senderId) {
-          setTargetType('direct');
-          setTargetUserId(payload.senderId);
-        }
-        setMobilePane('thread');
-        navigator.vibrate?.([220, 70, 220]);
-        if (payload.type === 'sw:open-live' && !audioArmedRef.current) {
-          void voiceEngine
-            .enableBackgroundSession(`@${authUser.userId}`, lockStandbyRef.current)
-            .then((ok) => {
-              if (ok) setAudioArmed(true);
-            });
-        }
-        if (audioArmedRef.current || payload.type === 'sw:open-live') {
-          void voiceEngine.playCue('rx-start');
-        }
-        return;
-      }
-
-      if (payload.type === 'sw:play-voice' && !payload.audioUrl && payload.msgId) {
-        // Notification tap with no playable URL: play from inbox once
-        // messages load (missed-clip path, valid within 24h).
-        unmarkPlayedId(payload.msgId);
-        setPendingPlayId(payload.msgId);
-        return;
-      }
-      if (payload.type === 'sw:play-voice' && payload.audioUrl) {
-        const playKey = payload.msgId || 'push-clip';
-        if (payload.msgId) markPlayedId(payload.msgId);
-        if (payload.targetType === 'channel' && payload.channelCode) {
-          setChannelCode(payload.channelCode);
-          setTargetType('channel');
-          setTargetUserId('');
-        } else if (payload.senderId) {
-          setTargetType('direct');
-          setTargetUserId(payload.senderId);
-        }
-        setMobilePane('thread');
-        setPlayingId(playKey);
-        setPlayProgress(0);
-        void voiceEngine.unlockContext().then(() => {
-          void voiceEngine.playAudioUrl(
-            payload.audioUrl!,
-            (p) => setPlayProgress(p),
-            () => {
-              setPlayingId((curr) => (curr === playKey ? null : curr));
-              setPlayProgress(0);
-              if (payload.msgId && payload.senderId) {
-                deleteHeardDirectClip({
-                  id: payload.msgId,
-                  targetType: payload.targetType === 'channel' ? 'channel' : 'direct',
-                  senderId: payload.senderId,
-                  targetUserId: authUser.userId,
-                });
-              }
-              if (
-                autoClearRef.current &&
-                payload.msgId &&
-                payload.senderId &&
-                canAutoClearAfterPlay(authUser.userId, {
-                  targetType: payload.targetType === 'channel' ? 'channel' : 'direct',
-                  senderId: payload.senderId,
-                  targetUserId: authUser.userId,
-                })
-              ) {
-                markClipCleared(payload.msgId);
-              }
-            },
-            () => {
-              if (payload.msgId) {
-                unmarkPlayedId(payload.msgId);
-                setPendingPlayId(payload.msgId);
-              }
-              setPlayingId((curr) => (curr === playKey ? null : curr));
-              setPlayProgress(0);
-            }
-          );
-        });
-      } else if (
-        payload.type === 'sw:incoming-push' &&
-        payload.audioUrl &&
-        payload.msgId &&
-        !playedPushIdsRef.current.has(payload.msgId)
-      ) {
-        const msgId = payload.msgId;
-        markPlayedId(msgId);
-        // Own echo never plays. Archive copy of a live session already
-        // heard live on this device stays silent (it remains in the
-        // inbox; auto-clear removes it like a heard clip).
-        if (payload.senderId === authUser.userId) return;
-        if (
-          isHeardLiveClip({
-            kind: payload.kind,
-            liveSessionId: payload.liveSessionId,
-            senderId: payload.senderId,
-          })
-        ) {
-          if (autoClearRef.current) {
-            markClipCleared(msgId);
-            if (payload.senderId) {
-              deleteHeardDirectClip({
-                id: msgId,
-                targetType: payload.targetType === 'channel' ? 'channel' : 'direct',
-                senderId: payload.senderId,
-                targetUserId: authUser.userId,
-              });
-            }
-          }
-          return;
-        }
-        if (nativeWillPlay()) return; // native FCM plays it closed-app
-        const queuedMsg: VoiceMessage = {
-          id: msgId,
-          channelCode: payload.channelCode || '',
-          targetType: payload.targetType === 'channel' ? 'channel' : 'direct',
-          targetUserId: payload.targetType === 'direct' ? authUser.userId : undefined,
-          senderId: payload.senderId || '',
-          senderName: payload.senderName || payload.senderId || 'Friend',
-          durationMs: 1000,
-          createdAt: Date.now(),
-          audioUrl: payload.audioUrl,
-          kind: payload.kind === 'live-archive' ? 'live-archive' : 'voice',
-          liveSessionId: payload.liveSessionId,
-          waveform: [],
-        };
-        trafficRef.current?.enqueueClip({
-          id: msgId,
-          message: queuedMsg,
-          cue: payload.kind === 'voice' ? 'alert' : 'rx-start',
-          clearAfter: true,
-        });
-      }
-    };
-
-    navigator.serviceWorker.addEventListener('message', onSwMessage);
-    return () => {
-      navigator.serviceWorker.removeEventListener('message', onSwMessage);
-    };
-  }, [authUser, markClipCleared, deleteHeardDirectClip, isQuietNow]);
-
-  // Native Capacitor bridge (FCM / CallStyle / iOS CallKit actions)
-  useEffect(() => {
-    if (!authUser) {
-      return;
-    }
-
-    return initNativeBridge({
-      onIncomingAction: (payload) => {
-        if (payload.action === 'open_settings') {
-          setSettingsOpen(true);
-          return;
-        }
-        if (payload.action === 'dismiss') {
-          setIncomingRing(null);
-          voiceEngine.stopAudioPlayback();
-          return;
-        }
-
-        if (payload.targetType === 'channel' && payload.channelCode) {
-          setChannelCode(payload.channelCode);
-          setTargetType('channel');
-          setTargetUserId('');
-        } else if (payload.senderId) {
-          setTargetType('direct');
-          setTargetUserId(payload.senderId);
-        }
-        setMobilePane('thread');
-
-        if (payload.action === 'reply_live') {
-          setTxMode('live');
-          setIncomingRing(null);
-          if (!audioArmedRef.current) {
-            void voiceEngine
-              .enableBackgroundSession(`@${authUser.userId}`, lockStandbyRef.current)
-              .then((ok) => {
-                if (ok) setAudioArmed(true);
-              });
-          }
-          return;
-        }
-
-        if (payload.action === 'incoming_panic') {
-          if (!claimPlayback(payload.msgId ? `panic:${payload.msgId}` : null)) return;
-          navigator.vibrate?.([400, 100, 400, 100, 400, 100, 600]);
-          setIncomingPanic({
-            senderId: payload.senderId || '',
-            senderName: payload.senderName || 'Friend',
-          });
-          void voiceEngine.playEmergencyTone();
-          return;
-        }
-
-        if (payload.action === 'incoming_ring') {
-          const toneId = normalizeRingToneId(payload.toneId);
-          setIncomingRing({
-            senderId: payload.senderId || '',
-            senderName: payload.senderName || 'Friend',
-            targetType: payload.targetType === 'channel' ? 'channel' : 'direct',
-            channelCode: payload.channelCode,
-            toneId,
-          });
-          if (!isQuietNow() && claimPlayback(payload.msgId ? `ring:${payload.msgId}` : null)) {
-            void voiceEngine.playRingBell(toneId);
-          }
-          return;
-        }
-
-        if (payload.action === 'play_clip' && payload.audioUrl) {
-          const clipId = payload.msgId || `native-${Date.now()}`;
-          setPlayingId(clipId);
-          setPlayProgress(0);
-          void voiceEngine.unlockContext().then(() => {
-            void voiceEngine.playAudioUrl(
-              payload.audioUrl!,
-              (p) => setPlayProgress(p),
-              () => {
-                setPlayingId((curr) => (curr === clipId ? null : curr));
-                setPlayProgress(0);
-                if (payload.msgId && payload.senderId) {
-                  deleteHeardDirectClip({
-                    id: payload.msgId,
-                    targetType: payload.targetType === 'channel' ? 'channel' : 'direct',
-                    senderId: payload.senderId,
-                    targetUserId: authUser.userId,
-                  });
-                }
-                if (
-                  autoClearRef.current &&
-                  payload.msgId &&
-                  payload.senderId &&
-                  canAutoClearAfterPlay(authUser.userId, {
-                    targetType: payload.targetType === 'channel' ? 'channel' : 'direct',
-                    senderId: payload.senderId,
-                    targetUserId: authUser.userId,
-                  })
-                ) {
-                  markClipCleared(payload.msgId);
-                }
-              },
-              () => {
-                setPlayingId((curr) => (curr === clipId ? null : curr));
-                setPlayProgress(0);
-              }
-            );
-          });
-        }
-      },
-    });
-  }, [authUser, markClipCleared, deleteHeardDirectClip, isQuietNow]);
-
-  // Authenticated WebSocket connection
-  useEffect(() => {
-    if (!authUserId) return;
-    let disposed = false;
-    let attempt = 0;
-
-    const connect = () => {
-      if (disposed) return;
-      setWsStatus(attempt === 0 ? 'connecting' : 'reconnecting');
-
-      const proto = window.location.protocol === 'https:' ? 'wss' : 'ws';
-      const ws = new WebSocket(`${proto}://${window.location.host}/ws?binaryLive=2`);
-      ws.binaryType = 'arraybuffer';
-      wsRef.current = ws;
-
-      ws.onopen = () => {
-        if (disposed) {
-          ws.close();
-          return;
-        }
-        attempt = 0;
-        lastWsActivityRef.current = Date.now();
-        setWsStatus('connected');
-        if (isRecordingRef.current && txModeRef.current === 'live' && liveSessionIdRef.current) {
-          ws.send(JSON.stringify({ type: 'ptt:start', mode: 'live', liveSessionId: liveSessionIdRef.current, targetType: targetTypeRef.current, targetUserId: targetUserIdRef.current, channelCode: channelCodeRef.current, sampleRate: VOICE_SAMPLE_RATE }));
-        }
-
-        if (pingTimerRef.current) window.clearInterval(pingTimerRef.current);
-        pingTimerRef.current = window.setInterval(() => {
-          if (ws.readyState === WebSocket.OPEN) {
-            if (Date.now() - lastWsActivityRef.current > 35000) {
-              // Half-open weak-network socket: force immediate clean reconnect
-              ws.close();
-              return;
-            }
-            ws.send(JSON.stringify({ type: 'ping' }));
-          }
-        }, 15000);
-      };
-
-      ws.onmessage = (event) => {
-        lastWsActivityRef.current = Date.now();
-        if (event.data instanceof ArrayBuffer) {
-          const frame = decodeLiveChunkFrame(event.data);
-          const matchedSession = frame
-            ? trafficRef.current?.findLiveBySenderOrHash(undefined, frame.sessionHash) || null
-            : null;
-          const rxSenderId = matchedSession?.senderId || liveRxRef.current?.senderId;
-          const rxSessionId = matchedSession?.sessionId || liveRxRef.current?.sessionId;
-          const rxHash = matchedSession?.hash ?? liveRxRef.current?.hash;
-          if (!frame) return;
-          if (rxHash === undefined || frame.sessionHash !== rxHash || !rxSenderId) {
-            trafficRef.current?.bufferUnknownLiveChunk(frame.sessionHash, frame.pcm, frame.seq);
-            return;
-          }
-          if (
-            rxSenderId !== authUserId &&
-            !isSenderMuted(rxSenderId) &&
-            !isQuietNow() &&
-            !busyModeRef.current
-          ) {
-            lastLiveRxAtRef.current.set(rxSenderId, Date.now());
-            if (rxSessionId) {
-              heardLiveSessionsRef.current.add(rxSessionId);
-              if (heardLiveSessionsRef.current.size > 100) {
-                const oldest = heardLiveSessionsRef.current.values().next().value;
-                if (oldest) heardLiveSessionsRef.current.delete(oldest);
-              }
-            }
-            trafficRef.current?.pushLiveChunk(frame.pcm, frame.seq, { hash: frame.sessionHash });
-          }
-          return;
-        }
-        try {
-          const data = JSON.parse(event.data);
-          if (!data || typeof data.type !== 'string') return;
-
-          if (data.type === 'session:init') {
-            const nextFriends = (Array.isArray(data.users) ? data.users : []) as UserDirectoryEntry[];
-            const nextIncoming = (
-              Array.isArray(data.incomingRequests) ? data.incomingRequests : []
-            ) as FriendRequestEntry[];
-            const nextOutgoing = (
-              Array.isArray(data.outgoingRequests) ? data.outgoingRequests : []
-            ) as FriendRequestEntry[];
-            const nextChannels = (
-              Array.isArray(data.channels) ? data.channels : []
-            ) as ChannelSummary[];
-            const nextChannelCode =
-              typeof data.channelCode === 'string' &&
-              nextChannels.some((c) => c.code === data.channelCode)
-                ? data.channelCode
-                : nextChannels[0]?.code || '';
-
-            setSessionLoaded(true);
-            setFriends(nextFriends);
-            setIncomingRequests(nextIncoming);
-            setOutgoingRequests(nextOutgoing);
-            setChannels(nextChannels);
-            setMyChannelInvites(
-              Array.isArray(data.myInvites) ? (data.myInvites as ChannelInvite[]) : []
-            );
-            setChannelCode(nextChannelCode);
-            if (data.quietHours && typeof data.quietHours === 'object') {
-              setQuietHours(data.quietHours as QuietHoursSettings);
-            }
-            if (typeof data.busyMode === 'boolean') {
-              setBusyMode(data.busyMode);
-            }
-            if (typeof data.bio === 'string' || typeof data.avatarColor === 'string') {
-              setAuthUser((prev) => {
-                if (!prev) return prev;
-                const nextDisplayName =
-                  typeof data.displayName === 'string' && data.displayName
-                    ? data.displayName
-                    : prev.displayName;
-                const nextBio = typeof data.bio === 'string' ? data.bio : prev.bio;
-                const nextAvatarColor =
-                  typeof data.avatarColor === 'string' ? data.avatarColor : prev.avatarColor;
-                // Preserve identity when nothing changed — a new object here
-                // used to retrigger the WebSocket effect and loop reconnects.
-                if (
-                  nextDisplayName === prev.displayName &&
-                  nextBio === prev.bio &&
-                  nextAvatarColor === prev.avatarColor
-                ) {
-                  return prev;
-                }
-                return {
-                  ...prev,
-                  displayName: nextDisplayName,
-                  bio: nextBio,
-                  avatarColor: nextAvatarColor,
-                };
-              });
-            }
-            if (Array.isArray(data.emergencyContacts)) {
-              setEmergencyContacts(
-                (data.emergencyContacts as unknown[]).filter(
-                  (id): id is string => typeof id === 'string'
-                )
-              );
-            }
-            if (typeof data.emergencyEnabled === 'boolean') {
-              setEmergencyEnabled(data.emergencyEnabled);
-            }
-
-            const incomingMsgs = (Array.isArray(data.messages) ? data.messages : []) as VoiceMessage[];
-            setMessages(
-              incomingMsgs.filter(
-                (m) => !m.heardAt && !clearedIdsRef.current.has(m.id)
-              )
-            );
-            setIncomingAlert((curr) =>
-              curr &&
-              (curr.senderId === authUserId ||
-                clearedIdsRef.current.has(curr.id) ||
-                incomingMsgs.some((m) => m.id === curr.id && m.heardAt))
-                ? null
-                : curr
-            );
-
-            // Handle deep-link ?to= or ?channel= or ?ring=1 or ?live=1 safely (never auto-adds or auto-joins)
-            if (!urlParamsHandledRef.current) {
-              urlParamsHandledRef.current = true;
-              const urlTo = getUrlDirectParam();
-              const urlChannel = getUrlChannelParam();
-              const searchParams = new URLSearchParams(window.location.search);
-              const isRingLink = searchParams.get('ring') === '1';
-              const isLiveLink = searchParams.get('live') === '1';
-              const ringFrom = searchParams.get('from') || urlTo;
-              const ringTone = normalizeRingToneId(searchParams.get('tone'));
-              const ringToneLabel = RING_TONES.find((t) => t.id === ringTone)?.label;
-
-              if (urlTo && urlTo !== authUserId) {
-                const matchedFriend = nextFriends.find((f) => f.userId === urlTo);
-                if (matchedFriend) {
-                  setTargetType('direct');
-                  setTargetUserId(urlTo);
-                  setMobilePane('thread');
-                  if (isRingLink) {
-                    setIncomingRing({
-                      senderId: matchedFriend.userId,
-                      senderName: matchedFriend.displayName,
-                      targetType: 'direct',
-                      toneId: ringTone,
-                      toneLabel: ringToneLabel,
-                    });
-                    navigator.vibrate?.([220, 70, 220, 70, 220]);
-                    void voiceEngine.playRingBell(ringTone);
-                  }
-                } else {
-                  setPrefillLookupId(urlTo);
-                  setMobilePane('inbox');
-                }
-              } else if (urlChannel) {
-                if (nextChannels.some((c) => c.code === urlChannel)) {
-                  setChannelCode(urlChannel);
-                  setTargetType('channel');
-                  setTargetUserId('');
-                  setMobilePane('thread');
-                  if (isRingLink) {
-                    const matchedFriend = nextFriends.find((f) => f.userId === ringFrom);
-                    setIncomingRing({
-                      senderId: ringFrom || '',
-                      senderName: matchedFriend?.displayName || ringFrom || 'Channel member',
-                      targetType: 'channel',
-                      channelCode: urlChannel,
-                      toneId: ringTone,
-                      toneLabel: ringToneLabel,
-                    });
-                    navigator.vibrate?.([220, 70, 220, 70, 220]);
-                    void voiceEngine.playRingBell(ringTone);
-                  }
-                } else {
-                  setPrefillChannelCode(urlChannel);
-                  setMobilePane('inbox');
-                }
-              } else if (isRingLink) {
-                setIncomingRing({
-                  senderId: ringFrom || '',
-                  senderName: ringFrom || 'Friend',
-                  targetType: 'direct',
-                  toneId: ringTone,
-                  toneLabel: ringToneLabel,
-                });
-                navigator.vibrate?.([220, 70, 220, 70, 220]);
-                void voiceEngine.playRingBell(ringTone);
-              }
-
-              if (isRingLink || isLiveLink) {
-                const cleanUrl = new URL(window.location.href);
-                cleanUrl.searchParams.delete('ring');
-                cleanUrl.searchParams.delete('live');
-                cleanUrl.searchParams.delete('from');
-                cleanUrl.searchParams.delete('tone');
-                window.history.replaceState({}, '', cleanUrl.toString());
-              }
-            }
-
-            // Deliver recent rings & very recent unheard alerts on wake-up / reconnect
-            const rings = Array.isArray(data.recentRings)
-              ? (data.recentRings as Array<{
-                  senderId: string;
-                  senderName: string;
-                  targetType: VoiceTargetType;
-                  channelCode?: string;
-                  toneId?: string;
-                  toneLabel?: string;
-                  createdAt: number;
-                }>)
-              : [];
-            if (rings.length > 0) {
-              const latestRing = rings[rings.length - 1];
-              const ringKey = `${latestRing.senderId}-${latestRing.createdAt}`;
-              if (!playedPushIdsRef.current.has(ringKey)) {
-                playedPushIdsRef.current.add(ringKey);
-                const toneId = normalizeRingToneId(latestRing.toneId);
-                navigator.vibrate?.([220, 70, 220, 70, 220]);
-                setIncomingRing({
-                  senderId: latestRing.senderId,
-                  senderName: latestRing.senderName || latestRing.senderId,
-                  targetType: latestRing.targetType === 'channel' ? 'channel' : 'direct',
-                  channelCode: latestRing.channelCode,
-                  toneId,
-                  toneLabel: latestRing.toneLabel,
-                });
-                if (audioArmedRef.current || voiceEngine.isReady()) {
-                  void voiceEngine.playRingBell(toneId);
-                }
-              }
-            }
-
-            const recentCutoff = Date.now() - OFFLINE_PLAY_WINDOW_MS;
-            const missedAlerts = incomingMsgs
-              .filter(
-                (m) =>
-                  m.senderId !== authUserId &&
-                  !isSenderMuted(m.senderId) &&
-                  !isQuietNow() &&
-                  !busyModeRef.current &&
-                  !isHeardLiveClip(m) &&
-                  (m.kind === 'voice' || m.kind === 'live-archive') &&
-                  m.createdAt >= recentCutoff &&
-                  !clearedIdsRef.current.has(m.id) &&
-                  !playedPushIdsRef.current.has(m.id)
-              )
-              .sort((a, b) => a.createdAt - b.createdAt);
-            if (missedAlerts.length > 0) {
-              setIncomingAlert(missedAlerts[missedAlerts.length - 1]);
-              if (audioArmedRef.current || voiceEngine.isReady() || isNativeCapacitor()) {
-                for (const missed of missedAlerts) {
-                  markPlayedId(missed.id);
-                  trafficRef.current?.enqueueClip({
-                    id: missed.id,
-                    message: missed,
-                    cue: missed.kind === 'voice' ? 'alert' : 'rx-start',
-                    clearAfter: true,
-                  });
-                }
-              } else {
-                // Browser autoplay hasn't unlocked yet: hold all missed clips
-                // (up to 24h old) and auto-play on the very first tap/key.
-                pendingMissedRef.current = missedAlerts;
-              }
-            }
-            return;
-          }
-
-          if (data.type === 'users:update') {
-            if (Array.isArray(data.users)) {
-              const updatedFriends = data.users as UserDirectoryEntry[];
-              setFriends(updatedFriends);
-              if (
-                targetTypeRef.current === 'direct' &&
-                targetUserIdRef.current &&
-                !updatedFriends.some((f) => f.userId === targetUserIdRef.current)
-              ) {
-                setTargetUserId('');
-                setMobilePane('inbox');
-              }
-            }
-            if (Array.isArray(data.incomingRequests)) {
-              setIncomingRequests(data.incomingRequests as FriendRequestEntry[]);
-            }
-            if (Array.isArray(data.outgoingRequests)) {
-              setOutgoingRequests(data.outgoingRequests as FriendRequestEntry[]);
-            }
-            return;
-          }
-
-          if (data.type === 'voice:heard' && data.id) {
-            trafficRef.current?.removeClip(data.id);
-            // Receiver: gone immediately. Sender: show ✓✓ Heard
-            // briefly (4s) so they know it played, then the row
-            // removes itself — heard clips never linger in the list.
-            // Heard = auto-remove immediately on BOTH sides.
-            markClearedRef.current(data.id);
-            setIncomingAlert((curr) => (curr?.id === data.id ? null : curr));
-            return;
-          }
-
-          if (data.type === 'voice:deleted' && data.id) {
-            trafficRef.current?.removeClip(data.id);
-            setMessages((prev) => prev.filter((m) => m.id !== data.id));
-            setIncomingAlert((curr) => (curr?.id === data.id ? null : curr));
-            return;
-          }
-
-          if (data.type === 'messages:sync') {
-            const incomingMsgs = (Array.isArray(data.messages) ? data.messages : []) as VoiceMessage[];
-            setMessages(
-              incomingMsgs.filter(
-                (m) => !m.heardAt && !clearedIdsRef.current.has(m.id)
-              )
-            );
-            setIncomingAlert((curr) =>
-              curr &&
-              (curr.senderId === authUserId ||
-                clearedIdsRef.current.has(curr.id) ||
-                incomingMsgs.some((m) => m.id === curr.id && m.heardAt))
-                ? null
-                : curr
-            );
-            return;
-          }
-
-          if (data.type === 'busy:reply') {
-            if (data.senderId && data.senderId !== authUserId) {
-              setBusyReply({
-                senderId: data.senderId,
-                senderName: data.senderName || data.senderId,
-              });
-              if (audioArmedRef.current) {
-                void voiceEngine.playCue('tx-end');
-              }
-            }
-            return;
-          }
-
-          if (data.type === 'panic:alert') {
-            if (data.senderId && data.senderId !== authUserId) {
-              if (!claimPlayback(data.msgId ? `panic:${data.msgId}` : null)) return;
-              navigator.vibrate?.([400, 100, 400, 100, 400, 100, 600]);
-              setIncomingPanic({
-                senderId: data.senderId,
-                senderName: data.senderName || data.senderId,
-              });
-              if (!nativeWillPlay()) void voiceEngine.playEmergencyTone();
-              void refreshFriends();
-            }
-            return;
-          }
-
-          if (data.type === 'live:start') {
-            const tType: VoiceTargetType = data.targetType === 'channel' ? 'channel' : 'direct';
-            if (tType === 'direct' && !friendsRef.current.some((f) => f.userId === data.senderId)) {
-              return;
-            }
-            if (
-              tType === 'channel' &&
-              (!data.channelCode || !channelsRef.current.some((c) => c.code === data.channelCode))
-            ) {
-              return;
-            }
-            void voiceEngine.unlockContext().catch(() => {});
-            trafficRef.current?.startLive({
-              sessionId: String(data.liveSessionId || `${data.senderId}-${data.startedAt || Date.now()}`),
-              senderId: String(data.senderId || ''),
-              senderName: String(data.senderName || data.senderId || 'Friend'),
-              mode: data.mode === 'ptt' ? 'ptt' : 'live',
-              targetType: tType,
-              targetUserId: data.targetUserId,
-              channelCode: data.channelCode,
-              sampleRate: Number(data.sampleRate) || VOICE_SAMPLE_RATE,
-              startedAt: data.startedAt || Date.now(),
-            });
-            return;
-          }
-
-          if (data.type === 'live:chunk') {
-            const tType: VoiceTargetType = data.targetType === 'channel' ? 'channel' : 'direct';
-            if (tType === 'direct' && !friendsRef.current.some((f) => f.userId === data.senderId)) {
-              return;
-            }
-            if (
-              tType === 'channel' &&
-              (!data.channelCode || !channelsRef.current.some((c) => c.code === data.channelCode))
-            ) {
-              return;
-            }
-
-            if (
-              data.senderId !== authUserId &&
-              !isSenderMuted(data.senderId) &&
-              !isQuietNow() &&
-              !busyModeRef.current &&
-              data.pcmBase64
-            ) {
-              lastLiveRxAtRef.current.set(data.senderId, Date.now());
-              if (data.liveSessionId) {
-                heardLiveSessionsRef.current.add(String(data.liveSessionId));
-                if (heardLiveSessionsRef.current.size > 100) {
-                  const oldest = heardLiveSessionsRef.current.values().next().value;
-                  if (oldest) heardLiveSessionsRef.current.delete(oldest);
-                }
-              }
-              trafficRef.current?.pushLiveChunk(
-                base64ToInt16(data.pcmBase64),
-                Number(data.seq) || 0,
-                {
-                  sessionId: data.liveSessionId ? String(data.liveSessionId) : undefined,
-                  senderId: data.senderId,
-                }
-              );
-            }
-            return;
-          }
-
-          if (data.type === 'live:stop') {
-            trafficRef.current?.stopLive({
-              sessionId: data.liveSessionId ? String(data.liveSessionId) : undefined,
-              senderId: data.senderId ? String(data.senderId) : undefined,
-            });
-            return;
-          }
-
-          if (data.type === 'ring:cancel') {
-            setIncomingRing(null);
-            voiceEngine.stopAudioPlayback();
-            if (isNativeCapacitor()) {
-              void VoiceBeamNative.stopIncomingAlert().catch(() => {});
-            }
-            return;
-          }
-
-          if (data.type === 'ring:alert') {
-            if (data.senderId && data.senderId !== authUserId) {
-              const tType: VoiceTargetType = data.targetType === 'channel' ? 'channel' : 'direct';
-              if (tType === 'direct' && !friendsRef.current.some((f) => f.userId === data.senderId)) {
-                return;
-              }
-              if (
-                tType === 'channel' &&
-                (!data.channelCode || !channelsRef.current.some((c) => c.code === data.channelCode))
-              ) {
-                return;
-              }
-
-              // Busy mode: ring lands silently too; sender already got
-              // the busy auto-reply from the server.
-              if (busyModeRef.current) return;
-              if (!claimPlayback(data.msgId ? `ring:${data.msgId}` : null)) return;
-              const toneId = normalizeRingToneId(data.toneId);
-              if (!isQuietNow()) navigator.vibrate?.([180, 70, 180]);
-              setIncomingRing({
-                senderId: data.senderId,
-                senderName: data.senderName || data.senderId,
-                targetType: tType,
-                channelCode: data.channelCode,
-                toneId,
-                toneLabel: typeof data.toneLabel === 'string' ? data.toneLabel : undefined,
-              });
-              if (!isQuietNow() && !nativeWillPlay()) void voiceEngine.playRingBell(toneId);
-            }
-            return;
-          }
-
-          if (data.type === 'voice:message' && data.message) {
-            const incoming = data.message as VoiceMessage;
-            if (incoming.senderId !== authUserId) {
-              if (
-                incoming.targetType === 'direct' &&
-                !friendsRef.current.some((f) => f.userId === incoming.senderId)
-              ) {
-                return;
-              }
-              if (
-                incoming.targetType === 'channel' &&
-                !channelsRef.current.some((c) => c.code === incoming.channelCode)
-              ) {
-                return;
-              }
-            }
-
-            setMessages((prev) => {
-              if (prev.some((m) => m.id === incoming.id)) return prev;
-              return [...prev, incoming].slice(-50);
-            });
-
-            // Archive copy of a live session already heard live here:
-            // never auto-play it a second time, on any path.
-            const heardLiveClip =
-              incoming.senderId !== authUserId && isHeardLiveClip(incoming);
-            if (heardLiveClip) {
-              markPlayedId(incoming.id);
-              if (autoClearRef.current) {
-                markClipCleared(incoming.id);
-                deleteHeardDirectClip(incoming);
-              }
-            }
-            if (nativeWillPlay() && incoming.senderId !== authUserId) {
-              // Native closed-app playback owns this clip; don't replay
-              // it from the missed-alert path when the app reopens.
-              markPlayedId(incoming.id);
-            }
-
-            if (
-              incoming.senderId !== authUserId &&
-              !isSenderMuted(incoming.senderId) &&
-              !isQuietNow() &&
-              !busyModeRef.current &&
-              !heardLiveClip &&
-              !nativeWillPlay()
-            ) {
-              navigator.vibrate?.([240, 70, 240, 70, 280]);
-              setIncomingAlert(incoming);
-
-              if (!playedPushIdsRef.current.has(incoming.id)) {
-                markPlayedId(incoming.id);
-                trafficRef.current?.enqueueClip({
-                  id: incoming.id,
-                  message: incoming,
-                  cue: incoming.kind === 'voice' ? 'alert' : 'rx-start',
-                  clearAfter: true,
-                });
-              }
-            }
-            return;
-          }
-        } catch {
-          // ignore malformed messages
-        }
-      };
-
-      ws.onclose = (ev) => {
-        if (pingTimerRef.current) {
-          window.clearInterval(pingTimerRef.current);
-          pingTimerRef.current = null;
-        }
-        if (disposed) return;
-        if (ev.code === 4001) {
-          setAuthUser(null);
-          return;
-        }
-        setWsStatus('reconnecting');
-        if (document.visibilityState === 'hidden' && !lockStandbyRef.current) {
-          return;
-        }
-        attempt += 1;
-        const delay = Math.min(5000, 1000 * attempt);
-        reconnectTimerRef.current = window.setTimeout(connect, delay);
-      };
-    };
-
-    const onVisibilityChange = () => {
-      if (disposed) return;
-      if (document.visibilityState === 'hidden') {
-        stopWarmMic();
-        if (!isRecordingRef.current && !lockStandbyRef.current) {
-          voiceEngine.suspendIfIdle();
-          if (reconnectTimerRef.current) {
-            window.clearTimeout(reconnectTimerRef.current);
-            reconnectTimerRef.current = null;
-          }
-        }
-      } else {
-        void refreshFriends();
-        const state = wsRef.current?.readyState;
-        if (state === undefined || state === WebSocket.CLOSED || state === WebSocket.CLOSING) {
-          if (reconnectTimerRef.current) {
-            window.clearTimeout(reconnectTimerRef.current);
-            reconnectTimerRef.current = null;
-          }
-          attempt = 0;
-          connect();
-        }
-      }
-    };
-
-    const onOnline = () => {
-      if (disposed) return;
-      const state = wsRef.current?.readyState;
-      if (state === undefined || state === WebSocket.CLOSED || state === WebSocket.CLOSING) {
-        if (reconnectTimerRef.current) {
-          window.clearTimeout(reconnectTimerRef.current);
-          reconnectTimerRef.current = null;
-        }
-        attempt = 0;
-        connect();
-      }
-    };
-
-    connect();
-    document.addEventListener('visibilitychange', onVisibilityChange);
-    window.addEventListener('online', onOnline);
-
-    return () => {
-      disposed = true;
-      document.removeEventListener('visibilitychange', onVisibilityChange);
-      window.removeEventListener('online', onOnline);
-      if (reconnectTimerRef.current) window.clearTimeout(reconnectTimerRef.current);
-      if (pingTimerRef.current) window.clearInterval(pingTimerRef.current);
-      if (wsRef.current) {
-        wsRef.current.close();
-        wsRef.current = null;
-      }
-    };
-  }, [authUserId, refreshFriends, markClipCleared, deleteHeardDirectClip, isSenderMuted, isQuietNow]);
-
-  const lastScrolledThreadRef = useRef('');
-  useEffect(() => {
-    const threadKey = `${targetType}:${targetUserId}:${channelCode}`;
-    const switchedThread = lastScrolledThreadRef.current !== threadKey;
-    lastScrolledThreadRef.current = threadKey;
-    feedBottomRef.current?.scrollIntoView({
-      behavior: switchedThread ? 'auto' : 'smooth',
-    });
-  }, [messages.length, targetType, targetUserId, channelCode]);
-
-  // Invite link prompt: works logged-in, and after login when the link was
-  // opened logged-out (pending invite survives in localStorage).
-  useEffect(() => {
-    if (!authUser || !pendingInvite || !sessionLoaded) return;
-    if (pendingInvite.kind === 'channel') {
-      if (channelsRef.current.some((c) => c.code === pendingInvite.code)) {
-        // Already a member (e.g. normal reload with ?channel=): no prompt.
-        clearPendingInviteStorage();
-        setPendingInvite(null);
-      }
-      return;
-    }
-    let active = true;
-    void (async () => {
-      try {
-        const res = await apiFetch('/api/invites/friend/preview', {
-          method: 'POST',
-          body: JSON.stringify({ code: pendingInvite.code }),
-        });
-        const data = (await res.json()) as {
-          user?: { userId: string; displayName: string; relationStatus: string };
-          error?: string;
-        };
-        if (!active) return;
-        if (res.ok && data.user) {
-          if (data.user.relationStatus === 'accepted') {
-            clearPendingInviteStorage();
-            setPendingInvite(null);
-            setTargetType('direct');
-            setTargetUserId(data.user.userId);
-            setMobilePane('thread');
-            return;
-          }
-          setInvitePreview(data.user);
-          setInvitePromptError(null);
-        } else {
-          setInvitePreview(null);
-          setInvitePromptError(data.error || 'This invite link is invalid or expired.');
-        }
-      } catch {
-        if (active) setInvitePromptError('Could not check this invite link.');
-      }
-    })();
-    return () => {
-      active = false;
-    };
-  }, [authUser, pendingInvite, channels, sessionLoaded]);
-
-  const dismissPendingInvite = () => {
-    clearPendingInviteStorage();
-    setPendingInvite(null);
-    setInvitePreview(null);
-    setInvitePromptError(null);
-    const url = new URL(window.location.href);
-    url.searchParams.delete('invite');
-    window.history.replaceState({}, '', url.toString());
-  };
-
-  const acceptPendingInvite = async () => {
-    if (!pendingInvite || inviteBusy) return;
-    setInviteBusy(true);
-    try {
-      if (pendingInvite.kind === 'friend') {
-        const res = await apiFetch('/api/invites/friend/accept', {
-          method: 'POST',
-          body: JSON.stringify({ code: pendingInvite.code }),
-        });
-        const data = (await res.json()) as {
-          status?: string;
-          friends?: UserDirectoryEntry[];
-          incoming?: FriendRequestEntry[];
-          outgoing?: FriendRequestEntry[];
-          error?: string;
-        };
-        if (!res.ok) {
-          setInvitePromptError(data.error || 'Could not use this invite link.');
-          return;
-        }
-        if (Array.isArray(data.friends)) setFriends(data.friends);
-        if (Array.isArray(data.incoming)) setIncomingRequests(data.incoming);
-        if (Array.isArray(data.outgoing)) setOutgoingRequests(data.outgoing);
-        const ownerId = invitePreview?.userId;
-        dismissPendingInvite();
-        if (data.status === 'accepted' && ownerId) {
-          setTargetType('direct');
-          setTargetUserId(ownerId);
-          setMobilePane('thread');
-        } else {
-          setMobilePane('inbox');
-          setRingSentNotice('Friend request sent from invite link');
-          window.setTimeout(() => setRingSentNotice(null), 3500);
-        }
-      } else {
-        const res = await handleJoinChannel(pendingInvite.code);
-        if (!res.ok) {
-          setInvitePromptError(res.error || 'Could not join this channel.');
-          return;
-        }
-        const code = pendingInvite.code;
-        dismissPendingInvite();
-        if (res.pending) {
-          setMobilePane('inbox');
-          setRingSentNotice(`Join request sent to #${code}. An admin must approve it.`);
-          window.setTimeout(() => setRingSentNotice(null), 4000);
-        } else {
-          setChannelCode(res.channelCode || code);
-          setTargetType('channel');
-          setTargetUserId('');
-          setMobilePane('thread');
-        }
-      }
-    } finally {
-      setInviteBusy(false);
-    }
-  };
-
-  const toggleArmSpeaker = async () => {
-    if (audioArmed) {
-      voiceEngine.disableBackgroundSession();
-      setAudioArmed(false);
-      return;
-    }
-    const ok = await voiceEngine.enableBackgroundSession(
-      `@${currentUserId}`,
-      lockStandbyRef.current
-    );
-    setAudioArmed(ok);
-    if (ok) {
-      await voiceEngine.playCue('rx-start');
-      flushPendingMissedAlerts();
-    }
-  };
-
-  const toggleLockStandby = async () => {
-    if (!authUser) return;
-    const next = !lockStandby;
-    setLockStandby(next);
-    if (next) {
-      const ok = await voiceEngine.enableBackgroundSession(`@${authUser.userId}`, true);
-      setAudioArmed(ok);
-      if (!ok) {
-        setLockStandby(false);
-      }
-    } else if (audioArmedRef.current) {
-      await voiceEngine.enableBackgroundSession(`@${authUser.userId}`, false);
-    }
-  };
-
-  const toggleWakeLock = async () => {
-    setWakeLockError(null);
-    if (isNativeCapacitor()) {
-      const next = !wakeLockActive;
-      try {
-        const res = await VoiceBeamNative.setKeepScreenOn({ enabled: next });
-        setWakeLockActive(Boolean(res?.active));
-      } catch {
-        setWakeLockError('Could not update Keep Screen Awake on this device.');
-      }
-      return;
-    }
-
-    if (wakeLockActive && wakeLockRef.current) {
-      wakeLockDesiredRef.current = false;
-      try {
-        await wakeLockRef.current.release();
-      } catch {
-        // ignore
-      }
-      wakeLockRef.current = null;
-      setWakeLockActive(false);
-      return;
-    }
-    wakeLockDesiredRef.current = true;
-
-    const nav = navigator as unknown as {
-      wakeLock?: {
-        request: (
-          type: 'screen'
-        ) => Promise<{
-          release: () => Promise<void>;
-          addEventListener: (ev: string, fn: () => void) => void;
-        }>;
-      };
-    };
-    if (!nav.wakeLock) {
-      setWakeLockError('Screen Wake Lock is not supported in this browser.');
-      return;
-    }
-
-    try {
-      const sentinel = await nav.wakeLock.request('screen');
-      sentinel.addEventListener('release', () => {
-        setWakeLockActive(false);
-        wakeLockRef.current = null;
-      });
-      wakeLockRef.current = sentinel;
-      setWakeLockActive(true);
-    } catch {
-      setWakeLockActive(false);
-      setWakeLockError('Browser blocked Screen Wake Lock. Keep tab focused and try again.');
-    }
-  };
-
-  const stopWarmMic = () => {
-    if (!warmMicRef.current) return;
-    window.clearTimeout(warmMicRef.current.timer);
-    warmMicRef.current.stream.getTracks().forEach((t) => t.stop());
-    void warmMicRef.current.ctx.close().catch(() => {});
-    warmMicRef.current = null;
-  };
-
-  const cleanupRecordingGraph = (keepWarm = false, modeKey: 'duplex' | 'halfduplex' = 'halfduplex') => {
-    if (recordTimerRef.current) {
-      window.clearInterval(recordTimerRef.current);
-      recordTimerRef.current = null;
-    }
-    // Invalidate the capture session FIRST: any stale worklet/script
-    // callback still queued must not push chunks into the next
-    // recording. (Duplicate interleaved chunks = slow-motion voice.)
-    captureSessionRef.current++;
-    if (noteAnalyserRef.current) {
-      try { noteAnalyserRef.current.disconnect(); } catch { /* already gone */ }
-      noteAnalyserRef.current = null;
-    }
-    if (sourceNodeRef.current) {
-      try { sourceNodeRef.current.disconnect(); } catch { /* already gone */ }
-      sourceNodeRef.current = null;
-    }
-    if (processorRef.current) {
-      const proc = processorRef.current as AudioNode & {
-        port?: MessagePort;
-        onaudioprocess?: unknown;
-      };
-      if (proc.port) proc.port.onmessage = null;
-      if ('onaudioprocess' in proc) proc.onaudioprocess = null;
-      try { proc.disconnect(); } catch { /* already gone */ }
-      processorRef.current = null;
-    }
-    const stream = mediaStreamRef.current;
-    const ctx = recordCtxRef.current;
-    mediaStreamRef.current = null;
-    recordCtxRef.current = null;
+    const tabParam = params.get('tab')?.trim().toLowerCase();
     if (
-      keepWarm &&
-      stream &&
-      ctx &&
-      typeof document !== 'undefined' &&
-      document.visibilityState === 'visible' &&
-      stream.getTracks().some((t) => t.readyState === 'live')
+      tabParam === 'online' ||
+      tabParam === 'friends' ||
+      tabParam === 'wallet' ||
+      tabParam === 'profile' ||
+      tabParam === 'settings' ||
+      tabParam === 'achievements'
     ) {
-      stopWarmMic();
-      const timer = window.setTimeout(stopWarmMic, 45000);
-      warmMicRef.current = { stream, ctx, timer, modeKey };
-      return;
+      setActiveNav(tabParam);
     }
-    if (ctx) void ctx.close().catch(() => {});
-    if (stream) stream.getTracks().forEach((t) => t.stop());
-  };
-
-  const isTargetAuthorized = (): boolean => {
-    if (targetTypeRef.current === 'direct') {
-      return Boolean(
-        targetUserIdRef.current &&
-          friendsRef.current.some((f) => f.userId === targetUserIdRef.current)
-      );
-    }
-    return Boolean(
-      channelCodeRef.current &&
-        channelsRef.current.some((c) => c.code === channelCodeRef.current)
-    );
-  };
-
-  const handleRequestNotifications = async () => {
-    const res = await requestPermissionStep('notifications', { onSubscribeWebPush: subscribePush });
-    setNativeNotifState(res.state);
-    if (res.state === 'granted') {
-      setDismissedPushBanner(true);
-    }
-  };
-
-  const handleOpenNotifSettings = async () => {
-    if (isNativeCapacitor()) {
-      await openSystemSettingsForPermission('notifications');
-    } else {
-      setSettingsOpen(true);
-    }
-  };
-
-  const handleAllowMicrophone = async () => {
-    const res = await requestPermissionStep('microphone');
-    setMicPermState(res.state);
-    if (res.state === 'granted') {
-      setMicPromptKind(null);
-      setMicError(null);
-    } else if (res.state === 'denied') {
-      setMicPromptKind('denied');
-    }
-  };
-
-  const handleOpenMicSettings = async () => {
-    if (isNativeCapacitor()) {
-      await openSystemSettingsForPermission('microphone');
-    } else {
-      setSettingsOpen(true);
-    }
-  };
-
-  const startRecording = async () => {
-    if (isRecordingRef.current || recordingIntentRef.current || !authUser) return;
-    setMicError(null);
-
-    if (!isTargetAuthorized()) {
-      setMobilePane('inbox');
-      setMicError(
-        targetTypeRef.current === 'direct'
-          ? 'Find an exact username and get your friend request accepted first.'
-          : 'Create or join a private channel by exact name first.'
-      );
-      return;
-    }
-    if (targetTypeRef.current === 'channel') {
-      const ch = channelsRef.current.find((c) => c.code === channelCodeRef.current);
-      if (ch && ch.canSpeak === false) {
-        setMicError('Listen-only channel — only admins can speak here.');
-        return;
-      }
-    }
-    // Direct Mic is live-only and cannot be queued. Offline, say so
-    // clearly and point to the queueable modes instead of failing silent.
+    const gameParam = params.get('game')?.trim().toLowerCase();
     if (
-      txModeRef.current === 'live' &&
-      ((typeof navigator !== 'undefined' && !navigator.onLine) ||
-        wsRef.current?.readyState !== WebSocket.OPEN)
+      gameParam === 'ludo' ||
+      gameParam === 'chess' ||
+      gameParam === 'carrom' ||
+      gameParam === 'connect4' ||
+      gameParam === 'checkers' ||
+      gameParam === 'tictactoe' ||
+      gameParam === 'memory' ||
+      gameParam === 'snakes_ladders' ||
+      gameParam === 'uno'
     ) {
-      setMicError('Direct Mic needs live connection. Use Hold Speak or Voice Rec — it will queue and send when net returns.');
-      return;
+      setSelectedGameForMode(gameParam);
     }
+  }, []);
 
-    // Feature-time single-ask microphone gate: explain in 1 line before first
-    // prompt; never loop or prompt again if already granted or denied.
-    if (micPermRef.current !== 'granted' && !warmMicRef.current) {
-      const latestPerms = await checkAllPermissions();
-      setMicPermState(latestPerms.microphone);
-      if (latestPerms.microphone === 'denied') {
-        setMicPromptKind('denied');
-        return;
-      }
-      // 'prompt' must NOT block recording: WebView/PC permission queries
-      // report 'prompt' even when the mic is actually allowed, and
-      // getUserMedia below raises the real system prompt itself.
-      // Blocking here silently killed Direct Mic + Hold Speak.
-      if (latestPerms.microphone === 'prompt') {
-        setMicPromptKind('explain');
-      }
-    }
+  useEffect(() => {
+    const unsub = backendAdapter.onWalletChange((nextWallet) => {
+      setWallet(nextWallet);
+    });
+    return unsub;
+  }, []);
 
-    recordingIntentRef.current = true;
-    stoppingRef.current = false;
-
-    const currentMode = txModeRef.current;
-    const isStreamingMode = currentMode === 'live'; // Hold Speak records a clip like Voice Rec
-    const desiredModeKey: 'duplex' | 'halfduplex' = currentMode === 'live' ? 'duplex' : 'halfduplex';
-    liveSessionIdRef.current = isStreamingMode
-      ? typeof crypto !== 'undefined' && crypto.randomUUID
-        ? crypto.randomUUID()
-        : `live-${Date.now()}-${Math.random().toString(36).slice(2, 9)}`
-      : '';
-
+  const hydrateWorkspace = useCallback(async () => {
+    setLoading(true);
+    setLoadError(null);
     try {
-      // Wait cleanly for tx-start cue (~115ms) before attaching capture source
-      // so speaker beep never triggers AGC/AEC ducking on opening syllables.
-      if (isStreamingMode && audioArmedRef.current) {
-        await voiceEngine.playCue('tx-start');
-        await new Promise((r) => window.setTimeout(r, 115));
-      }
-      if (!audioArmedRef.current) {
-        const armed = await voiceEngine.enableBackgroundSession(
-          `@${authUser.userId}`,
-          lockStandbyRef.current
-        );
-        if (armed) setAudioArmed(true);
-      }
-      if (!recordingIntentRef.current) {
-        if (isStreamingMode && wsRef.current?.readyState === WebSocket.OPEN) {
-          wsRef.current.send(
-            JSON.stringify({
-              type: 'ptt:stop',
-              liveSessionId: liveSessionIdRef.current,
-              targetType: targetTypeRef.current,
-              targetUserId: targetUserIdRef.current,
-              channelCode: channelCodeRef.current,
-            })
-          );
-        }
-        return;
-      }
+      const [loadedProfile, loadedSettings, loadedStats, loadedAchievements, loadedSync] =
+        await Promise.all([
+          localRepository.getOrCreateProfile(),
+          localRepository.getOrCreateSettings(),
+          localRepository.getGameStats(),
+          localRepository.getAchievementsState(),
+          getOfflineSyncStatus(),
+        ]);
 
-      // Reuse warm mic stream when constraints match and tracks are live
-      // (stops permission popup loops and removes 300-800ms mic startup lag).
-      let stream: MediaStream;
-      let ctx: AudioContext;
-      const warm = warmMicRef.current;
-      if (
-        warm &&
-        warm.modeKey === desiredModeKey &&
-        warm.stream.getTracks().some((t) => t.readyState === 'live')
-      ) {
-        window.clearTimeout(warm.timer);
-        warmMicRef.current = null;
-        stream = warm.stream;
-        ctx = warm.ctx;
-      } else {
-        stopWarmMic();
-        stream = await navigator.mediaDevices.getUserMedia({
-          audio: {
-            sampleRate: { ideal: 48000 },
-            channelCount: { ideal: 1 },
-            echoCancellation: desiredModeKey === 'duplex',
-            noiseSuppression: true,
-            autoGainControl: true,
-          },
-        });
-        setMicPermState('granted');
-        setMicPromptKind(null);
-        const AudioCtx =
-          window.AudioContext ||
-          (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
-        ctx = new AudioCtx({ latencyHint: 'interactive' });
-      }
-      if (ctx.state === 'suspended') await ctx.resume();
-      if (!recordingIntentRef.current) {
-        const timer = window.setTimeout(() => {
-          stream.getTracks().forEach((t) => t.stop());
-          void ctx.close().catch(() => {});
-        }, 45000);
-        warmMicRef.current = { stream, ctx, timer, modeKey: desiredModeKey };
-        if (isStreamingMode && wsRef.current?.readyState === WebSocket.OPEN) {
-          wsRef.current.send(
-            JSON.stringify({
-              type: 'ptt:stop',
-              liveSessionId: liveSessionIdRef.current,
-              targetType: targetTypeRef.current,
-              targetUserId: targetUserIdRef.current,
-              channelCode: channelCodeRef.current,
-            })
-          );
-        }
-        return;
-      }
-      mediaStreamRef.current = stream;
-      recordCtxRef.current = ctx;
-      // Direct Mic: mic is open first, only then announce live session
-      if (isStreamingMode && wsRef.current?.readyState === WebSocket.OPEN) {
-        wsRef.current.send(JSON.stringify({
-          type: 'ptt:start', mode: 'live',
-          liveSessionId: liveSessionIdRef.current,
-          targetType: targetTypeRef.current,
-          targetUserId: targetUserIdRef.current,
-          channelCode: channelCodeRef.current,
-          sampleRate: VOICE_SAMPLE_RATE,
-        }));
-      }
+      setProfile(loadedProfile);
+      setSettings(loadedSettings);
+      setGameStats(loadedStats);
+      setAchievements(loadedAchievements);
+      setSyncStatus(loadedSync);
 
-      const source = ctx.createMediaStreamSource(stream);
-      sourceNodeRef.current = source;
-      const captureSession = ++captureSessionRef.current;
-
-      pcmChunksRef.current = [];
-      liveBatchRef.current = [];
-      liveSeqRef.current = 0;
-      mediaRecorderRef.current = null;
-      mediaRecorderChunksRef.current = [];
-      mediaRecorderMimeRef.current = '';
-      notePeaksRef.current = [];
-      recordStartRef.current = Date.now();
-      isRecordingRef.current = true;
-
-      setIsRecording(true);
-      setRecordingMs(0);
-      setMicLevel(0.1);
-
-      // Voice Rec: ChatBox-quality 48kHz Opus clips via MediaRecorder when supported,
-      // paired with a lightweight AnalyserNode for genuine live meter + waveform bars.
-      const voiceMime = currentMode === 'note' || currentMode === 'ptt' ? pickVoiceMimeType() : '';
-      let usingMediaRecorder = false;
-      if ((currentMode === 'note' || currentMode === 'ptt') && voiceMime && typeof MediaRecorder !== 'undefined') {
-        try {
-          const rec = new MediaRecorder(stream, {
-            mimeType: voiceMime,
-            audioBitsPerSecond: 64000,
-          });
-          mediaRecorderChunksRef.current = [];
-          mediaRecorderMimeRef.current = voiceMime;
-          rec.ondataavailable = (ev: BlobEvent) => {
-            if (ev.data && ev.data.size > 0) {
-              mediaRecorderChunksRef.current.push(ev.data);
+      void backendAdapter.ensureOnlineSession(loadedProfile).then(async (sessionRes) => {
+        if (sessionRes.ok && sessionRes.data) {
+          if (sessionRes.data.wallet) {
+            setWallet(sessionRes.data.wallet);
+          } else {
+            void backendAdapter.getAuthoritativeWallet();
+          }
+          if (!sessionRes.data.user.isGuest) {
+            realtimeClient.ensureConnected();
+            void backendAdapter.getPendingInvites().then((invRes) => {
+              if (invRes.ok && invRes.data) {
+                setPendingInvites(invRes.data);
+              }
+            });
+            void backendAdapter.getNotifications().then((notifRes) => {
+              if (notifRes.ok && notifRes.data) {
+                setNotifications(notifRes.data.notifications);
+                setUnreadNotificationCount(notifRes.data.unreadCount);
+              }
+            });
+            const linked = await localRepository.linkCloudAccount({
+              email: sessionRes.data.user.email ?? loadedProfile.email ?? '',
+              displayName: sessionRes.data.user.displayName,
+              username: sessionRes.data.user.username,
+              avatarKey: sessionRes.data.user.avatarKey,
+              countryCode: sessionRes.data.user.countryCode,
+            });
+            setProfile(linked);
+            await flushOfflineSyncQueue();
+            const statsRes = await backendAdapter.getProfileStats();
+            if (statsRes.ok && statsRes.data) {
+              await localRepository.hydrateFromCloudStats(
+                statsRes.data.matches,
+                statsRes.data.stats,
+              );
+              const [hydratedStats, hydratedAchievements] = await Promise.all([
+                localRepository.getGameStats(),
+                localRepository.getAchievementsState(),
+              ]);
+              setGameStats(hydratedStats);
+              setAchievements(hydratedAchievements);
             }
-          };
-          rec.start(100);
-          mediaRecorderRef.current = rec;
-          const analyser = ctx.createAnalyser();
-          analyser.fftSize = 512;
-          source.connect(analyser);
-          noteAnalyserRef.current = analyser;
-          usingMediaRecorder = true;
-        } catch {
-          mediaRecorderRef.current = null;
-          usingMediaRecorder = false;
-        }
-      }
-
-      if (usingMediaRecorder) {
-        const buf = new Float32Array(noteAnalyserRef.current?.fftSize || 512);
-        recordTimerRef.current = window.setInterval(() => {
-          const elapsed = Date.now() - recordStartRef.current;
-          setRecordingMs(elapsed);
-          const analyser = noteAnalyserRef.current;
-          if (analyser) {
-            analyser.getFloatTimeDomainData(buf);
-            let peak = 0;
-            for (let i = 0; i < buf.length; i += 4) {
-              const abs = Math.abs(buf[i]);
-              if (abs > peak) peak = abs;
-            }
-            notePeaksRef.current.push(peak);
-            setMicLevel(Math.min(1, peak * 2.2));
+          } else {
+            await flushOfflineSyncQueue();
           }
-          if (elapsed >= 300000) {
-            void stopAndSendRecording();
-          }
-        }, 80);
-        return;
-      }
-
-      const capture = new CaptureProcessor(ctx.sampleRate);
-      const flushLiveChunks = () => {
-        if (wsRef.current?.readyState !== WebSocket.OPEN) return;
-        let batchSamples = 0;
-        for (const b of liveBatchRef.current) batchSamples += b.length;
-        if (batchSamples < 480) return;
-
-        const merged = new Int16Array(batchSamples);
-        let offset = 0;
-        for (const b of liveBatchRef.current) {
-          merged.set(b, offset);
-          offset += b.length;
+          const nextSync = await getOfflineSyncStatus();
+          setSyncStatus(nextSync);
+        } else {
+          void backendAdapter.getAuthoritativeWallet();
         }
-        // Slice into bounded 480-sample (20ms / 960B) frames so brief CPU/net
-        // stalls never exceed WebSocket frame limits or cause burst drops.
-        let pos = 0;
-        while (pos + 480 <= merged.length) {
-          liveSeqRef.current++;
-          wsRef.current.send(encodeLiveChunkFrame(merged.subarray(pos, pos + 480), liveSeqRef.current));
-          pos += 480;
-        }
-        liveBatchRef.current = pos < merged.length ? [merged.subarray(pos)] : [];
-      };
-
-      const handleInput = (input: Float32Array) => {
-        if (!isRecordingRef.current || captureSession !== captureSessionRef.current) return;
-
-        const now = performance.now();
-        if (now - lastMicUiRef.current >= 90) {
-          lastMicUiRef.current = now;
-          let peak = 0;
-          for (let i = 0; i < input.length; i += 8) {
-            const abs = Math.abs(input[i]);
-            if (abs > peak) peak = abs;
-          }
-          setMicLevel(Math.min(1, peak * 2.2));
-        }
-
-        const downsampled = capture.process(input, sentGainRef.current);
-
-        pcmChunksRef.current.push(downsampled);
-        if (txModeRef.current === 'live' && pcmChunksRef.current.length > 2800) {
-          pcmChunksRef.current.shift();
-        }
-
-        if (txModeRef.current === 'live') {
-          liveBatchRef.current.push(downsampled);
-          flushLiveChunks();
-        }
-      };
-
-      // Capture on the audio thread via AudioWorklet with ScriptProcessor fallback.
-      let wired = false;
-      try {
-        const ctxAny = ctx as AudioContext & { __vbWorklet?: boolean };
-        if (ctx.audioWorklet && !ctxAny.__vbWorklet) {
-          const blob = new Blob([CAPTURE_WORKLET_SOURCE], { type: 'application/javascript' });
-          const url = URL.createObjectURL(blob);
-          try {
-            await ctx.audioWorklet.addModule(url);
-          } finally {
-            URL.revokeObjectURL(url);
-          }
-          ctxAny.__vbWorklet = true;
-        }
-        if (ctx.audioWorklet) {
-          const node = new AudioWorkletNode(ctx, 'voicebeam-capture');
-          node.port.onmessage = (ev: MessageEvent<Float32Array>) => handleInput(ev.data);
-          source.connect(node);
-          const pullGain = ctx.createGain();
-          pullGain.gain.value = 0;
-          node.connect(pullGain);
-          pullGain.connect(ctx.destination);
-          processorRef.current = node;
-          wired = true;
-        }
-      } catch {
-        wired = false;
-      }
-      if (!wired) {
-        const processor = ctx.createScriptProcessor(1024, 1, 1);
-        processor.onaudioprocess = (ev) =>
-          handleInput(ev.inputBuffer.getChannelData(0).slice());
-        source.connect(processor);
-        const muteGain = ctx.createGain();
-        muteGain.gain.value = 0;
-        processor.connect(muteGain);
-        muteGain.connect(ctx.destination);
-        processorRef.current = processor;
-      }
-
-      recordTimerRef.current = window.setInterval(() => {
-        const elapsed = Date.now() - recordStartRef.current;
-        setRecordingMs(elapsed);
-        if (txModeRef.current !== 'live' && elapsed >= 300000) {
-          void stopAndSendRecording();
-        }
-      }, 100);
+      });
     } catch (err) {
-      recordingIntentRef.current = false;
-      if (isStreamingMode && wsRef.current?.readyState === WebSocket.OPEN) {
-        wsRef.current.send(
-          JSON.stringify({
-            type: 'ptt:stop',
-            liveSessionId: liveSessionIdRef.current,
-            targetType: targetTypeRef.current,
-            targetUserId: targetUserIdRef.current,
-            channelCode: channelCodeRef.current,
-          })
-        );
-      }
-      cleanupRecordingGraph(false);
-      isRecordingRef.current = false;
-      setIsRecording(false);
-      setMicLevel(0);
-      const errName = (err as { name?: string })?.name || '';
-      if (errName === 'NotAllowedError' || errName === 'PermissionDeniedError') {
-        setMicPermState('denied');
-        setMicPromptKind('denied');
-      } else {
-        setMicError('Could not access microphone on this device.');
-      }
-    }
-  };
-
-  const stopAndSendRecording = async (cancel = false) => {
-    recordingIntentRef.current = false;
-    if (!isRecordingRef.current || stoppingRef.current) return;
-    stoppingRef.current = true;
-    // Release tail (Hold Speak): keep capturing 140ms after release so
-    // the last word is never clipped off mid-syllable.
-    if (!cancel && txModeRef.current === 'ptt') {
-      await new Promise((r) => window.setTimeout(r, 140));
-    }
-    isRecordingRef.current = false;
-
-    const elapsedMs = Date.now() - recordStartRef.current;
-    const modeAtStop = txModeRef.current;
-    const modeKey: 'duplex' | 'halfduplex' = modeAtStop === 'live' ? 'duplex' : 'halfduplex';
-    const routeType = targetTypeRef.current;
-    const routeTargetId = targetUserIdRef.current;
-    const routeChannel = channelCodeRef.current;
-
-    // Finalize MediaRecorder if active (Voice Rec 48kHz Opus)
-    let opusBlob: Blob | null = null;
-    const activeRecorder = mediaRecorderRef.current;
-    mediaRecorderRef.current = null;
-    if (activeRecorder && activeRecorder.state !== 'inactive') {
-      opusBlob = await new Promise<Blob | null>((resolve) => {
-        const finish = () => {
-          const chunks = mediaRecorderChunksRef.current;
-          mediaRecorderChunksRef.current = [];
-          if (!chunks.length) {
-            resolve(null);
-            return;
-          }
-          resolve(new Blob(chunks, { type: mediaRecorderMimeRef.current || activeRecorder.mimeType || 'audio/webm' }));
-        };
-        activeRecorder.addEventListener('stop', finish, { once: true });
-        try {
-          activeRecorder.stop();
-        } catch {
-          finish();
-        }
-      });
-    }
-
-    const capturedChunks = [...pcmChunksRef.current];
-    const capturedPeaks = [...notePeaksRef.current];
-    notePeaksRef.current = [];
-
-    if (modeAtStop === 'live') {
-      if (liveBatchRef.current.length > 0 && wsRef.current?.readyState === WebSocket.OPEN) {
-        let batchSamples = 0;
-        for (const b of liveBatchRef.current) batchSamples += b.length;
-        const merged = new Int16Array(batchSamples);
-        let offset = 0;
-        for (const b of liveBatchRef.current) {
-          merged.set(b, offset);
-          offset += b.length;
-        }
-        let pos = 0;
-        while (pos < merged.length) {
-          const take = Math.min(960, merged.length - pos);
-          liveSeqRef.current++;
-          wsRef.current.send(encodeLiveChunkFrame(merged.subarray(pos, pos + take), liveSeqRef.current));
-          pos += take;
-        }
-      }
-      if (wsRef.current?.readyState === WebSocket.OPEN) {
-        wsRef.current.send(
-          JSON.stringify({
-            type: 'ptt:stop',
-            liveSessionId: liveSessionIdRef.current,
-            targetType: routeType,
-            targetUserId: routeTargetId,
-            channelCode: routeChannel,
-          })
-        );
-      }
-      void voiceEngine.playCue('tx-end');
-    }
-
-    cleanupRecordingGraph(!cancel, modeKey);
-    setIsRecording(false);
-    setMicLevel(0);
-    setRecordingMs(0);
-
-    const hasOpus = Boolean(opusBlob && opusBlob.size >= 64);
-    if (cancel || elapsedMs < 260 || (!hasOpus && capturedChunks.length === 0)) {
-      if (!cancel && elapsedMs < 260 && modeAtStop === 'ptt') {
-        setMicError('Hold a little longer to speak.');
-        window.setTimeout(() => setMicError(null), 1800);
-      }
-      return;
-    }
-
-    let clipDurationMs = Math.max(260, Math.round(elapsedMs));
-    let audioBase64 = '';
-    let audioMime = 'audio/wav';
-    let waveform: number[] = [];
-
-    if (hasOpus && opusBlob) {
-      const head = new Uint8Array(await opusBlob.slice(0, 12).arrayBuffer());
-      audioMime = sniffAudioMime(head).mime;
-      audioBase64 = await blobToBase64(opusBlob);
-      waveform = computeWaveformBarsFromFloats(new Float32Array(capturedPeaks), 28);
-    } else {
-      const normalizedChunks = normalizeClipChunks(capturedChunks);
-      let normalizedSamples = 0;
-      for (const c of normalizedChunks) normalizedSamples += c.length;
-      clipDurationMs = Math.max(
-        260,
-        Math.round((normalizedSamples / VOICE_SAMPLE_RATE) * 1000) || elapsedMs
+      setLoadError(
+        err instanceof Error ? err.message : 'Failed to initialize local workspace.',
       );
-      const useCompactAdpcm = normalizedSamples > VOICE_SAMPLE_RATE * 175;
-      audioBase64 = useCompactAdpcm
-        ? encodeAdpcmWavBase64(normalizedChunks, VOICE_SAMPLE_RATE)
-        : encodeWavBase64(normalizedChunks, VOICE_SAMPLE_RATE);
-      audioMime = 'audio/wav';
-      waveform = computeWaveformBars(normalizedChunks, 28);
-    }
-
-    const msgId =
-      typeof crypto !== 'undefined' && crypto.randomUUID
-        ? crypto.randomUUID()
-        : `msg-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
-
-    const voicePayload = {
-      id: msgId,
-      channelCode: routeChannel,
-      targetType: routeType,
-      targetUserId: routeTargetId,
-      durationMs: clipDurationMs,
-      audioBase64,
-      audioMime,
-      kind: modeAtStop === 'live' ? 'live-archive' : 'voice',
-      liveSessionId: modeAtStop === 'live' ? liveSessionIdRef.current || undefined : undefined,
-      waveform,
-    };
-    const queueThisVoice = async () => {
-      const queued = await enqueueSend({
-        id: msgId,
-        kind: 'voice',
-        payload: voicePayload,
-        targetLabel: routeType === 'direct' && routeTargetId ? `@${routeTargetId}` : `#${routeChannel}`,
-        targetType: routeType,
-        targetUserId: routeType === 'direct' ? routeTargetId : undefined,
-        channelCode: routeType === 'channel' ? routeChannel : undefined,
-        durationMs: clipDurationMs,
-      });
-      if (queued) {
-        setRingSentNotice('No connection — voice saved, will send automatically when net returns.');
-        window.setTimeout(() => setRingSentNotice(null), 4000);
-      } else {
-        setMicError('Could not deliver voice clip. Check your internet connection.');
-      }
-    };
-    if (typeof navigator !== 'undefined' && !navigator.onLine) {
-      await queueThisVoice();
-      return;
-    }
-    setIsUploading(true);
-    try {
-      const res = await apiFetchRetry('/api/voice/send', {
-        method: 'POST',
-        body: JSON.stringify(voicePayload),
-      });
-      if (res.status === 401) {
-        setAuthUser(null);
-        return;
-      }
-      const data = (await res.json().catch(() => ({}))) as {
-        message?: VoiceMessage;
-        pushSent?: number;
-        fcmSent?: number;
-        error?: string;
-      };
-      if (!res.ok) {
-        if (res.status >= 500 || res.status === 429) {
-          await queueThisVoice();
-          return;
-        }
-        setMicError(data.error || 'Voice could not be sent.');
-        return;
-      }
-      setLastFcmSend({
-        fcmSent: Number(data.fcmSent ?? 0),
-        pushSent: Number(data.pushSent ?? 0),
-        targetLabel: routeType === 'direct' && routeTargetId ? `@${routeTargetId}` : `#${routeChannel}`,
-        kind: 'voice',
-        at: Date.now(),
-      });
-      if (data.message && !autoClearRef.current) {
-        setMessages((prev) => {
-          if (prev.some((m) => m.id === data.message!.id)) return prev;
-          return [...prev, data.message!].slice(-50);
-        });
-      }
-    } catch {
-      await queueThisVoice();
     } finally {
-      setIsUploading(false);
+      setLoading(false);
     }
-  };
+  }, []);
 
   useEffect(() => {
-    if (!authUser) return;
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.code === 'Escape') {
-        setSettingsOpen(false);
-        setUpdateAvailable(false);
+    void hydrateWorkspace();
+  }, [hydrateWorkspace]);
+
+  // Apply referral link once authenticated session is active
+  useEffect(() => {
+    if (!pendingReferralCode || !profile) return;
+    let active = true;
+    const redeem = async () => {
+      const sessionRes = await backendAdapter.ensureOnlineSession(profile);
+      if (!active || !sessionRes.ok) return;
+      const res = await backendAdapter.redeemReferralCode(pendingReferralCode);
+      if (active) {
+        if (res.ok && res.data?.wallet) {
+          setWallet(res.data.wallet);
+        }
+        setPendingReferralCode(null);
+      }
+    };
+    void redeem();
+    return () => {
+      active = false;
+    };
+  }, [pendingReferralCode, profile]);
+
+  useEffect(() => {
+    soundService.initAutoUnlock();
+  }, []);
+
+
+  useEffect(() => {
+    if (!settings) return;
+    const root = document.documentElement;
+    if (settings.themeMode === 'dark') {
+      root.classList.add('dark');
+    } else {
+      root.classList.remove('dark');
+    }
+    if (settings.reducedMotion) {
+      root.classList.add('reduced-motion');
+    } else {
+      root.classList.remove('reduced-motion');
+    }
+    soundService.configure({
+      soundEnabled: settings.soundEnabled,
+      musicEnabled: settings.musicEnabled,
+    });
+    hapticService.configure(settings.vibrationEnabled);
+  }, [settings]);
+
+  const refreshStatsAndSync = useCallback(async () => {
+    const [loadedProfile, loadedStats, loadedAchievements, status] = await Promise.all([
+      localRepository.getOrCreateProfile(),
+      localRepository.getGameStats(),
+      localRepository.getAchievementsState(),
+      getOfflineSyncStatus(),
+    ]);
+    setProfile(loadedProfile);
+    setGameStats(loadedStats);
+    setAchievements(loadedAchievements);
+    setSyncStatus(status);
+    if (backendAdapter.getSessionToken()) {
+      void backendAdapter.getAuthoritativeWallet();
+      const sessionUser = backendAdapter.getSessionUser();
+      if (sessionUser && !sessionUser.isGuest) {
+        realtimeClient.ensureConnected();
+        void backendAdapter.getPendingInvites().then((invRes) => {
+          if (invRes.ok && invRes.data) {
+            setPendingInvites(invRes.data);
+          }
+        });
+        void backendAdapter.getNotifications().then((notifRes) => {
+          if (notifRes.ok && notifRes.data) {
+            setNotifications(notifRes.data.notifications);
+            setUnreadNotificationCount(notifRes.data.unreadCount);
+          }
+        });
+      } else {
+        setPendingInvites([]);
+        setNotifications([]);
+        setUnreadNotificationCount(0);
+      }
+    }
+  }, []);
+
+  // Subscribe globally to real-time direct game invites and notifications for signed-in Cloud users
+  useEffect(() => {
+    const unsubReceived = realtimeClient.onInviteReceived((invite) => {
+      setInviteError(null);
+      setPendingInvites((prev) => {
+        if (prev.some((item) => item.inviteId === invite.inviteId)) {
+          return prev;
+        }
+        soundService.playChime();
+        hapticService.success();
+        return [invite, ...prev];
+      });
+    });
+
+    const unsubCancelled = realtimeClient.onInviteCancelled((inviteId) => {
+      setPendingInvites((prev) => prev.filter((item) => item.inviteId !== inviteId));
+    });
+
+    const unsubNotification = realtimeClient.onNotificationReceived((notification) => {
+      setNotifications((prev) => {
+        if (prev.some((n) => n.notificationId === notification.notificationId)) {
+          return prev;
+        }
+        soundService.playChime();
+        if (!notification.isRead) {
+          setUnreadNotificationCount((c) => c + 1);
+        }
+        toastService.info(notification.title || notification.body);
+        return [notification, ...prev];
+      });
+      if (notification.type === 'friend_request_accepted') {
+        setFriendsRefreshNonce((n) => n + 1);
+      }
+    });
+
+    const unsubSession = backendAdapter.onSessionChange((user) => {
+      if (!user || user.isGuest) {
+        setPendingInvites([]);
+        setNotifications([]);
+        setUnreadNotificationCount(0);
         return;
       }
-      if (e.code !== 'Space' || e.repeat) return;
-      const tag = (e.target as HTMLElement | null)?.tagName;
-      if (tag === 'INPUT' || tag === 'TEXTAREA') return;
-      if (settingsOpen) return;
-      if (txModeRef.current !== 'ptt') return;
-      e.preventDefault();
-      void startRecording();
-    };
+      realtimeClient.ensureConnected();
+      void backendAdapter.getPendingInvites().then((res) => {
+        if (res.ok && res.data) {
+          setPendingInvites(res.data);
+        }
+      });
+      void backendAdapter.getNotifications().then((res) => {
+        if (res.ok && res.data) {
+          setNotifications(res.data.notifications);
+          setUnreadNotificationCount(res.data.unreadCount);
+        }
+      });
+      void (async () => {
+        await flushOfflineSyncQueue();
+        const statsRes = await backendAdapter.getProfileStats();
+        if (statsRes.ok && statsRes.data) {
+          await localRepository.hydrateFromCloudStats(
+            statsRes.data.matches,
+            statsRes.data.stats,
+          );
+          await refreshStatsAndSync();
+        }
+      })();
+    });
 
-    const onKeyUp = (e: KeyboardEvent) => {
-      if (e.code !== 'Space') return;
-      if (txModeRef.current !== 'ptt') return;
-      if (isRecordingRef.current || recordingIntentRef.current) {
-        e.preventDefault();
-        void stopAndSendRecording();
-      }
-    };
+    const unsubConn = realtimeClient.onConnectionStateChange((nextState) => {
+      if (nextState !== 'connected') return;
+      const sessionUser = backendAdapter.getSessionUser();
+      if (!sessionUser || sessionUser.isGuest) return;
+      void backendAdapter.getPendingInvites().then((res) => {
+        if (res.ok && res.data) {
+          setPendingInvites(res.data);
+        }
+      });
+      void backendAdapter.getNotifications().then((res) => {
+        if (res.ok && res.data) {
+          setNotifications(res.data.notifications);
+          setUnreadNotificationCount(res.data.unreadCount);
+        }
+      });
+    });
 
-    const onWindowBlur = () => {
-      if (txModeRef.current === 'ptt' && (isRecordingRef.current || recordingIntentRef.current)) {
-        void stopAndSendRecording();
-      }
-    };
-
-    window.addEventListener('keydown', onKeyDown);
-    window.addEventListener('keyup', onKeyUp);
-    window.addEventListener('blur', onWindowBlur);
     return () => {
-      window.removeEventListener('keydown', onKeyDown);
-      window.removeEventListener('keyup', onKeyUp);
-      window.removeEventListener('blur', onWindowBlur);
+      unsubReceived();
+      unsubCancelled();
+      unsubNotification();
+      unsubSession();
+      unsubConn();
     };
-  }, [authUser, settingsOpen]);
+  }, []);
+
+  useEffect(() => {
+    if (pendingInvites.length === 0) return;
+    const expiryTimer = window.setInterval(() => {
+      const now = Date.now();
+      setPendingInvites((prev) => {
+        const filtered = prev.filter((inv) => inv.expiresAt > now);
+        return filtered.length === prev.length ? prev : filtered;
+      });
+    }, 2000);
+    return () => window.clearInterval(expiryTimer);
+  }, [pendingInvites.length]);
+
+  const handleNotificationClick = useCallback((notification: AppNotification) => {
+    soundService.playClick();
+    setNotifications((prev) =>
+      prev.filter((n) => n.notificationId !== notification.notificationId),
+    );
+    if (!notification.isRead) {
+      setUnreadNotificationCount((c) => Math.max(0, c - 1));
+    }
+    void backendAdapter.markNotificationRead(notification.notificationId);
+    if (notification.type === 'friend_request_accepted') {
+      setPreselectedOnlineGame(undefined);
+      setActiveNav('friends');
+      setFriendsRefreshNonce((n) => n + 1);
+    }
+  }, []);
+
+  const handleMarkAllNotificationsRead = useCallback(() => {
+    soundService.playClick();
+    setNotifications([]);
+    setUnreadNotificationCount(0);
+    void backendAdapter.markAllNotificationsRead();
+  }, []);
 
   const handleUpdateProfile = async (
-    nextDisplayName: string,
-    bio?: string,
-    avatarColor?: string
+    patch: Partial<
+      Pick<
+        PlayerProfile,
+        'username' | 'displayName' | 'avatarKey' | 'countryCode' | 'onboardingCompleted'
+      >
+    >,
   ) => {
-    try {
-      const res = await apiFetch('/api/auth/profile', {
-        method: 'POST',
-        body: JSON.stringify({
-          displayName: nextDisplayName,
-          channelCode,
-          bio,
-          avatarColor,
-        }),
-      });
-      if (res.ok) {
-        const data = (await res.json()) as { user?: AuthUser };
-        if (data.user) {
-          setAuthUser(data.user);
+    const current = profile ?? (await localRepository.getOrCreateProfile());
+    const wantsDisplayNameChange =
+      patch.displayName !== undefined &&
+      patch.displayName.trim() !== current.displayName;
+    const wantsUsernameChange =
+      patch.username !== undefined &&
+      patch.username.trim().toLowerCase() !== current.username.toLowerCase();
+
+    if (
+      wantsDisplayNameChange ||
+      wantsUsernameChange ||
+      patch.countryCode !== undefined ||
+      patch.avatarKey !== undefined
+    ) {
+      const sessionRes = await backendAdapter.ensureOnlineSession(current);
+      if (!sessionRes.ok) {
+        if (wantsDisplayNameChange || wantsUsernameChange) {
+          throw new Error(
+            'Connect online to verify the coin fee required for Name or Username changes.',
+          );
+        }
+      } else {
+        const serverUpdate = await backendAdapter.updateServerProfileWithCoins({
+          displayName: patch.displayName,
+          username: patch.username,
+          avatarKey: patch.avatarKey,
+          countryCode: patch.countryCode,
+        });
+        if (!serverUpdate.ok || !serverUpdate.data) {
+          if (
+            serverUpdate.error?.code !== 'NETWORK_UNREACHABLE' ||
+            wantsDisplayNameChange ||
+            wantsUsernameChange
+          ) {
+            throw new Error(
+              serverUpdate.error?.message ?? 'Unable to update profile.',
+            );
+          }
+        } else {
+          setWallet(serverUpdate.data.wallet);
+          patch = {
+            ...patch,
+            displayName: serverUpdate.data.user.displayName,
+            username: serverUpdate.data.user.username,
+            avatarKey: serverUpdate.data.user.avatarKey,
+            countryCode: serverUpdate.data.user.countryCode,
+          };
         }
       }
-    } catch {
-      // ignore if offline
     }
+
+    const updated = await localRepository.updateProfile(patch);
+    setProfile(updated);
+    await refreshStatsAndSync();
   };
 
-  const handleDeleteAccount = async (
-    password: string
-  ): Promise<{ ok: boolean; error?: string }> => {
-    try {
-      const res = await apiFetch('/api/auth/delete-account', {
-        method: 'POST',
-        body: JSON.stringify({ password }),
-      });
-      const data = (await res.json().catch(() => ({}))) as { error?: string };
-      if (!res.ok) return { ok: false, error: data.error || 'Could not delete account.' };
-    } catch {
-      return { ok: false, error: 'Network error. Check connection and try again.' };
+  const handleUpdateSettings = async (patch: Partial<UserSettings>) => {
+    const updated = await localRepository.updateSettings(patch);
+    setSettings(updated);
+  };
+
+  const handleResetLocalData = async () => {
+    setPendingLaunch(null);
+    setActiveLudoConfig(null);
+    setActiveChessConfig(null);
+    setActiveCarromConfig(null);
+    setActiveConnect4Config(null);
+    setActiveCheckersConfig(null);
+    setActiveTicTacToeConfig(null);
+    setActiveMemoryConfig(null);
+    setActiveSnakesLaddersConfig(null);
+    setActiveUnoConfig(null);
+    setActiveOnlineRoom(null);
+    matchCompletedInArenaRef.current = false;
+    await socialAuthProvider.signOut();
+    await backendAdapter.logoutAccount();
+    await localRepository.resetAllLocalData();
+    await hydrateWorkspace();
+  };
+
+  const handleDeleteCloudAccount = async (): Promise<{
+    ok: boolean;
+    errorMessage?: string;
+  }> => {
+    const res = await backendAdapter.deleteCloudAccount();
+    if (!res.ok) {
+      return {
+        ok: false,
+        errorMessage:
+          res.error?.message ?? 'Unable to delete cloud account on server.',
+      };
     }
-    // Account is gone server-side: clear local state like a logout.
-    voiceEngine.disableBackgroundSession();
-    setAudioArmed(false);
-    void unregisterNativePushToken().catch(() => {});
-    try {
-      for (const key of Object.keys(localStorage)) {
-        if (key.startsWith('voicebeam')) localStorage.removeItem(key);
-      }
-    } catch { /* storage unavailable */ }
-    urlParamsHandledRef.current = false;
-    setSettingsOpen(false);
-    setAuthUser(null);
-    setMessages([]);
-    setFriends([]);
-    setIncomingRequests([]);
-    setOutgoingRequests([]);
-    setChannels([]);
-    setChannelCode('');
-    setTargetUserId('');
-    setMobilePane('inbox');
+    await handleResetLocalData();
     return { ok: true };
   };
 
-  const handleLogout = async () => {
-    if (isRecordingRef.current) {
-      await stopAndSendRecording(true);
-    }
-    voiceEngine.disableBackgroundSession();
-    setAudioArmed(false);
-    await unregisterNativePushToken();
-    try {
-      await apiFetch('/api/auth/logout', { method: 'POST', body: '{}' });
-    } catch {
-      // ignore
-    }
-    urlParamsHandledRef.current = false;
-    setAuthUser(null);
-    setMessages([]);
-    setFriends([]);
-    setIncomingRequests([]);
-    setOutgoingRequests([]);
-    setChannels([]);
-    setChannelCode('');
-    setTargetUserId('');
-    setMobilePane('inbox');
+  const handleSignOut = async () => {
+    await socialAuthProvider.signOut();
+    await backendAdapter.logoutAccount();
+    await localRepository.unlinkCloudAccount();
+    setPendingInvites([]);
+    setNotifications([]);
+    setUnreadNotificationCount(0);
+    await refreshStatsAndSync();
+    toastService.info('Logged out cleanly.');
   };
 
-  const {
-    handleLookupUser,
-    handleSendFriendRequest,
-    handleAcceptFriendRequest,
-    handleSendTestVoiceClip,
-    handleDeclineFriendRequest,
-    handleRemoveFriend,
-    handleMuteFriend,
-    handleUnmuteFriend,
-    handleBlockUser,
-    handleReportUser,
-    handlePanic,
-    handleToggleEmergencyEnabled,
-    handleSaveEmergencyContacts,
-    handleQuietHoursChange,
-    handleToggleBusyMode,
-    handleCreateChannel,
-    handleJoinChannel,
-    handleLeaveChannel,
-    handleRefreshChannels,
-    handleChannelAdminAction,
-  } = useSocialActions({
-    authUser,
-    channelCode,
-    emergencyContacts,
-    emergencyEnabled,
-    enqueueSend,
-    isTargetAuthorized,
-    isUploading,
-    quietHours,
-    busyMode,
-    targetType,
-    targetUserId,
-    audioArmedRef,
-    autoClearRef,
-    lockStandbyRef,
-    targetTypeRef,
-    targetUserIdRef,
-    wsRef,
-    setAudioArmed,
-    setAuthUser,
-    setBusyMode,
-    setChannelCode,
-    setChannels,
-    setEmergencyContacts,
-    setEmergencyEnabled,
-    setFriends,
-    setIncomingRequests,
-    setIsUploading,
-    setLastFcmSend,
-    setMessages,
-    setMicError,
-    setMobilePane,
-    setMyChannelInvites,
-    setOutgoingRequests,
-    setQuietHours,
-    setRingSentNotice,
-    setSettingsOpen,
-    setTargetType,
-    setTargetUserId,
-  });
-
-  const handleClearCurrentThread = async () => {
-    try {
-      if (targetType === 'direct' && targetUserId) {
-        await apiFetch(`/api/messages?peer=${encodeURIComponent(targetUserId)}`, {
-          method: 'DELETE',
-        });
-        setMessages((prev) =>
-          prev.filter(
-            (m) =>
-              !(
-                m.targetType === 'direct' &&
-                ((m.senderId === currentUserId && m.targetUserId === targetUserId) ||
-                  (m.senderId === targetUserId && m.targetUserId === currentUserId))
-              )
-          )
-        );
-      } else if (targetType === 'channel' && channelCode) {
-        await apiFetch(`/api/messages?channel=${encodeURIComponent(channelCode)}`, {
-          method: 'DELETE',
-        });
-        setMessages((prev) =>
-          prev.filter((m) => !(m.targetType === 'channel' && m.channelCode === channelCode))
-        );
+  const dismissPostSignupCustomize = async () => {
+    setPostSignupCustomizePending(false);
+    if (typeof window !== 'undefined') {
+      try {
+        window.localStorage.removeItem('bv_post_signup_customize');
+      } catch {
+        // Ignore storage restriction
       }
-    } catch {
-      // ignore
     }
+    await handleUpdateProfile({ onboardingCompleted: true });
   };
 
-  const sendRingToTarget = async (
-    overrideType?: VoiceTargetType,
-    overrideUserId?: string
-  ): Promise<{ ok: boolean; status?: string; error?: string }> => {
-    if (!authUser || isUploading) {
-      return { ok: false, error: 'Already sending another alert.' };
-    }
-    const effectiveType = overrideType ?? targetType;
-    const effectiveUserId =
-      effectiveType === 'direct' ? (overrideUserId ?? targetUserId) : '';
-    const effectiveChannel = channelCode;
-
-    const selectedCh = channelsRef.current.find((c) => c.code === effectiveChannel);
-    const authorized =
-      effectiveType === 'direct'
-        ? Boolean(effectiveUserId && friendsRef.current.some((f) => f.userId === effectiveUserId))
-        : Boolean(effectiveChannel && selectedCh && selectedCh.canSpeak !== false);
-
-    setMicError(null);
-    setRingSentNotice(null);
-
-    if (!authorized) {
-      setMobilePane('inbox');
-      const errMsg =
-        effectiveType === 'direct'
-          ? 'Friend request must be accepted before ringing.'
-          : selectedCh && selectedCh.canSpeak === false
-            ? 'Listen-only channel — only admins can ring here.'
-            : 'Create or join a private channel by exact name first.';
-      setMicError(errMsg);
-      return { ok: false, error: errMsg };
-    }
-
-    if (!audioArmedRef.current) {
-      const armed = await voiceEngine.enableBackgroundSession(
-        `@${authUser.userId}`,
-        lockStandbyRef.current
-      );
-      if (armed) setAudioArmed(true);
-    }
-
-    const ringClientId =
-      typeof crypto !== 'undefined' && crypto.randomUUID
-        ? crypto.randomUUID()
-        : `ring-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
-    const ringPayload = {
-      id: ringClientId,
-      channelCode: effectiveChannel,
-      targetType: effectiveType,
-      targetUserId: effectiveType === 'direct' ? effectiveUserId : undefined,
-      toneId: selectedRingTone,
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const tryAutoSync = () => {
+      if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
+      const currentProfile = profile;
+      if (!currentProfile) return;
+      void backendAdapter.ensureOnlineSession(currentProfile).then(async (sessionRes) => {
+        if (sessionRes.ok) {
+          const syncRes = await flushOfflineSyncQueue();
+          if (syncRes.syncedCount > 0 || !backendAdapter.getCachedWallet()) {
+            await refreshStatsAndSync();
+          }
+        }
+      });
     };
-    const ringLabel = effectiveType === 'direct' ? `@${effectiveUserId}` : `#${effectiveChannel}`;
-    const queueThisRing = async () => {
-      await enqueueSend({
-        id: ringClientId,
-        kind: 'ring',
-        payload: ringPayload,
-        targetLabel: ringLabel,
-        targetType: effectiveType,
-        targetUserId: effectiveType === 'direct' ? effectiveUserId : undefined,
-        channelCode: effectiveType === 'channel' ? effectiveChannel : undefined,
-      });
-      const statusLabel = `No connection — ring to ${ringLabel} queued, will send when net returns.`;
-      setRingSentNotice(statusLabel);
-      window.setTimeout(() => setRingSentNotice(null), 4000);
-      return { ok: true, status: statusLabel };
-    };
-    if (typeof navigator !== 'undefined' && !navigator.onLine) {
-      void voiceEngine.playCue('ring-out');
-      return queueThisRing();
-    }
-    setIsUploading(true);
-    try {
-      void voiceEngine.playCue('ring-out');
-      const res = await apiFetch('/api/voice/ping', {
-        method: 'POST',
-        body: JSON.stringify(ringPayload),
-      });
-      if (res.status === 401) {
-        setAuthUser(null);
-        return { ok: false, error: 'Session expired.' };
-      }
-      const data = (await res.json().catch(() => ({}))) as {
-        id?: string;
-        onlineDelivered?: number;
-        pushSent?: number;
-        fcmSent?: number;
-        error?: string;
-      };
-      if (!res.ok) {
-        if (res.status >= 500 || res.status === 429) return queueThisRing();
-        const errMsg = data.error || 'Could not ring this target.';
-        setMicError(errMsg);
-        return { ok: false, error: errMsg };
-      }
-      const targetLabel =
-        effectiveType === 'direct' ? `@${effectiveUserId}` : `#${effectiveChannel}`;
-      const onlineCount = Number(data.onlineDelivered || 0);
-      const pushCount = Number(data.pushSent || 0) + Number(data.fcmSent || 0);
-      setLastFcmSend({
-        fcmSent: Number(data.fcmSent ?? 0),
-        pushSent: Number(data.pushSent ?? 0),
-        targetLabel,
-        kind: 'ring',
-        at: Date.now(),
-      });
-      let statusLabel = `Rang ${targetLabel}`;
-      if (onlineCount > 0 && pushCount > 0) {
-        statusLabel = `Rang ${targetLabel} (speaker + push)`;
-      } else if (onlineCount > 0) {
-        statusLabel = `Rang ${targetLabel}'s live speaker`;
-      } else if (pushCount > 0) {
-        statusLabel = `Sent wake-up ring push to ${targetLabel}`;
-      } else {
-        statusLabel = `${targetLabel} is offline (no push enabled)`;
-      }
-      setRingSentNotice(statusLabel);
-      if (data.id) {
-        setActiveSentRing({
-          id: data.id,
-          targetLabel,
-          targetType: effectiveType,
-          targetUserId: effectiveType === 'direct' ? effectiveUserId : undefined,
-          channelCode: effectiveChannel,
+    const onVisibilityChange = () => {
+      if (document.visibilityState === 'visible') {
+        // Re-validate the session against the server first: if the session
+        // was revoked elsewhere (logout-everywhere, password change,
+        // account deleted), the tab drops to signed-out at once instead of
+        // showing a stale "logged in" state.
+        void backendAdapter.revalidateSession().then(() => {
+          const sessionUser = backendAdapter.getSessionUser();
+          if (sessionUser && !sessionUser.isGuest) {
+            realtimeClient.ensureConnected();
+            void backendAdapter.getPendingInvites().then((invRes) => {
+              if (invRes.ok && invRes.data) {
+                setPendingInvites(invRes.data);
+              }
+            });
+            void backendAdapter.getNotifications().then((notifRes) => {
+              if (notifRes.ok && notifRes.data) {
+                setNotifications(notifRes.data.notifications);
+                setUnreadNotificationCount(notifRes.data.unreadCount);
+              }
+            });
+          }
         });
-        if (sentRingTimerRef.current) window.clearTimeout(sentRingTimerRef.current);
-        sentRingTimerRef.current = window.setTimeout(() => {
-          setActiveSentRing(null);
-        }, 15000);
+        tryAutoSync();
       }
-      window.setTimeout(() => setRingSentNotice(null), 3500);
-      return { ok: true, status: statusLabel };
-    } catch {
-      return queueThisRing();
-    } finally {
-      setIsUploading(false);
-    }
-  };
+    };
+    window.addEventListener('online', tryAutoSync);
+    document.addEventListener('visibilitychange', onVisibilityChange);
+    return () => {
+      window.removeEventListener('online', tryAutoSync);
+      document.removeEventListener('visibilitychange', onVisibilityChange);
+    };
+  }, [profile, refreshStatsAndSync]);
 
-  const handleSendRing = async () => {
-    await sendRingToTarget();
-  };
+  const handleRecordMatch = async (input: RecordMatchInput) => {
+    matchCompletedInArenaRef.current = true;
+    const isWin = input.outcome === 'win';
+    const computedCoinsSpent =
+      input.coinsSpent ??
+      (input.mode === 'online_quick' ? COIN_ECONOMY.ONLINE_MATCH_ENTRY_FEE : 0);
+    const computedCoinsEarned =
+      input.coinsEarned ??
+      (input.mode === 'offline_ai' && isWin
+        ? getAiBotWinReward(input.aiDifficulty)
+        : input.mode === 'online_quick' && isWin
+          ? COIN_ECONOMY.ONLINE_MATCH_WIN_PAYOUT
+          : 0);
 
-  const handleCancelRing = async () => {
-    const current = activeSentRing;
-    if (!current) return;
-    setActiveSentRing(null);
-    if (sentRingTimerRef.current) {
-      window.clearTimeout(sentRingTimerRef.current);
-      sentRingTimerRef.current = null;
-    }
-    try {
-      await apiFetch('/api/voice/cancel', {
-        method: 'POST',
-        body: JSON.stringify({
-          msgId: current.id,
-          targetType: current.targetType,
-          targetUserId: current.targetUserId,
-          channelCode: current.channelCode,
-        }),
-      });
-      setRingSentNotice(`Stopped ring for ${current.targetLabel}`);
-      window.setTimeout(() => setRingSentNotice(null), 2000);
-    } catch {
-      // ignore transient errors
-    }
-  };
+    const result = await localRepository.recordCompletedMatch({
+      ...input,
+      coinsSpent: computedCoinsSpent,
+      coinsEarned: computedCoinsEarned,
+    });
 
-  const handleQuickVoice = async (userId: string) => {
-    if (!authUser || isUploading) return;
-    if (!friendsRef.current.some((f) => f.userId === userId)) return;
-    if (isRecordingRef.current) {
-      await stopAndSendRecording(false);
-    }
-    targetTypeRef.current = 'direct';
-    targetUserIdRef.current = userId;
-    txModeRef.current = 'note';
-    setTargetType('direct');
-    setTargetUserId(userId);
-    setTxMode('note');
-    setMicError(null);
-    setMobilePane('thread');
-    await startRecording();
-  };
+    let latestCoinsBalance =
+      backendAdapter.getCachedWallet()?.authoritativeBalance ?? wallet?.authoritativeBalance ?? 0;
 
-  const handleQuickRing = async (
-    userId: string
-  ): Promise<{ ok: boolean; status?: string; stopped?: boolean; error?: string }> => {
-    if (!authUser) return { ok: false, error: 'Sign in required.' };
-    if (!friendsRef.current.some((f) => f.userId === userId)) {
-      return { ok: false, error: 'Friend request must be accepted before ringing.' };
-    }
-    if (activeSentRing?.targetType === 'direct' && activeSentRing.targetUserId === userId) {
-      await handleCancelRing();
-      return { ok: true, stopped: true, status: `Stopped ring for @${userId}` };
-    }
-    if (isRecordingRef.current) {
-      await stopAndSendRecording(false);
-    }
-    targetTypeRef.current = 'direct';
-    targetUserIdRef.current = userId;
-    txModeRef.current = 'ring';
-    setTargetType('direct');
-    setTargetUserId(userId);
-    setTxMode('ring');
-    setMicError(null);
-    return await sendRingToTarget('direct', userId);
-  };
-
-  const handleQuickLive = async (userId: string) => {
-    if (!authUser || isUploading) return;
-    if (!friendsRef.current.some((f) => f.userId === userId)) return;
-    if (isRecordingRef.current) {
-      await stopAndSendRecording(false);
-    }
-    targetTypeRef.current = 'direct';
-    targetUserIdRef.current = userId;
-    txModeRef.current = 'live';
-    setTargetType('direct');
-    setTargetUserId(userId);
-    setTxMode('live');
-    setMicError(null);
-    setMobilePane('thread');
-    await startRecording();
-  };
-
-  const cycleReceivedVolume = () => {
-    const next = receivedVolume < 60 ? 85 : receivedVolume < 95 ? 100 : 50;
-    setReceivedVolume(next);
-    voiceEngine.setReceivedVolume(next);
-    void voiceEngine.playLoudTestTone();
-  };
-
-  const openSettings = useCallback(() => setSettingsOpen(true), []);
-  const backToInbox = useCallback(() => setMobilePane('inbox'), []);
-  const handleSelectTarget = useCallback((t: VoiceTargetType, targetId: string) => {
-    if (
-      isRecordingRef.current &&
-      (t !== targetTypeRef.current ||
-        (t === 'direct'
-          ? targetId !== targetUserIdRef.current
-          : targetId !== channelCodeRef.current))
-    ) {
-      void stopAndSendRecording(false);
-    }
-    if (t === 'channel') {
-      setChannelCode(targetId);
-      setTargetType('channel');
-      setTargetUserId('');
-      if (wsRef.current?.readyState === WebSocket.OPEN) {
-        wsRef.current.send(JSON.stringify({ type: 'join', channelCode: targetId }));
-      }
-    } else {
-      setTargetType('direct');
-      setTargetUserId(targetId);
-    }
-    setMicError(null);
-    setMobilePane('thread');
-  }, []);
-
-  const activeFriends = useMemo(
-    () => friends.filter((u) => u.userId !== currentUserId),
-    [friends, currentUserId]
-  );
-  const selectedFriend = useMemo(
-    () => activeFriends.find((u) => u.userId === targetUserId),
-    [activeFriends, targetUserId]
-  );
-  const selectedChannel = useMemo(
-    () => channels.find((c) => c.code === channelCode),
-    [channels, channelCode]
-  );
-  const listenOnlyBlocked =
-    targetType === 'channel' &&
-    selectedChannel?.speakMode === 'listen_only' &&
-    selectedChannel.canSpeak === false;
-  const hasSelectedTarget =
-    (targetType === 'direct' && Boolean(selectedFriend)) ||
-    (targetType === 'channel' && Boolean(selectedChannel));
-
-  const scopedMessages = useMemo(
-    () =>
-      messages.filter((m) => {
-        if (targetType === 'direct') {
-          if (!selectedFriend) return false;
-          return (
-            m.targetType === 'direct' &&
-            ((m.senderId === currentUserId && m.targetUserId === selectedFriend.userId) ||
-              (m.senderId === selectedFriend.userId && m.targetUserId === currentUserId))
+    if (profile) {
+      const aiRewardCoins = getAiBotWinReward(input.aiDifficulty);
+      if (input.mode === 'offline_ai' && isWin && aiRewardCoins > 0) {
+        const diff = input.aiDifficulty ?? 'medium';
+        let claimedOnline = false;
+        let invalidRemoteGame = false;
+        if (typeof navigator === 'undefined' || navigator.onLine !== false) {
+          const sessionRes = await backendAdapter.ensureOnlineSession(profile);
+          if (sessionRes.ok) {
+            const claimRes = await backendAdapter.claimAiBotWin(
+              result.matchRecord.id,
+              input.gameId,
+              diff,
+            );
+            claimedOnline = claimRes.ok;
+            invalidRemoteGame = claimRes.error?.code === 'INVALID_GAME';
+            if (claimRes.ok && claimRes.data) {
+              latestCoinsBalance = claimRes.data.authoritativeBalance ?? latestCoinsBalance;
+            }
+          }
+        }
+        if (!claimedOnline && !invalidRemoteGame) {
+          await localRepository.enqueueSyncEvent(
+            'ai_win_claim',
+            {
+              matchId: result.matchRecord.id,
+              gameId: input.gameId,
+              aiDifficulty: diff,
+            },
+            `ai_win_evt_${result.matchRecord.id}`,
           );
         }
-        if (!selectedChannel) return false;
-        return m.targetType === 'channel' && m.channelCode === selectedChannel.code;
-      }),
-    [messages, targetType, selectedFriend, selectedChannel, currentUserId]
+      } else if (input.mode === 'online_quick') {
+        const freshWallet = await backendAdapter.getAuthoritativeWallet();
+        latestCoinsBalance = freshWallet.authoritativeBalance ?? latestCoinsBalance;
+      }
+    }
+
+    if (profile && settings && profile.accountType === 'cloud_authenticated') {
+      const isOnlineMatch =
+        input.mode === 'online_quick' || input.mode === 'online_private';
+      const activeSession = backendAdapter.getSessionUser();
+      const unlockScope =
+        activeSession && !activeSession.isGuest
+          ? activeSession.userId
+          : profile.email?.trim().toLowerCase() || profile.playerId;
+      const unlockStorageKey = `bv_lb_unlocked_${unlockScope}`;
+      const wasUnlocked =
+        typeof window !== 'undefined' &&
+        window.localStorage?.getItem(unlockStorageKey) === '1';
+
+      if (isOnlineMatch && !wasUnlocked && typeof window !== 'undefined') {
+        try {
+          window.localStorage?.setItem(unlockStorageKey, '1');
+        } catch {
+          // Ignore storage quota issues
+        }
+      }
+
+      if (
+        (typeof navigator === 'undefined' || navigator.onLine !== false) &&
+        backendAdapter.getSessionUser() &&
+        !backendAdapter.getSessionUser()?.isGuest
+      ) {
+        await flushOfflineSyncQueue();
+      }
+    }
+
+    await refreshStatsAndSync();
+    return result;
+  };
+
+  const checkPendingRejoinMatch = useCallback(async () => {
+    if (!profile) return;
+    const saved = getSavedActiveOnlineMatch();
+    if (!saved) return;
+
+    const sessionUser = backendAdapter.getSessionUser();
+    const myUserId = sessionUser?.userId ?? profile.playerId;
+    if (saved.userId !== myUserId) return;
+
+    const elapsed = Date.now() - saved.lastActiveAt;
+    if (elapsed > REJOIN_WINDOW_MS) {
+      // Outside the 30s rejoin window: resign cleanly if still active on server
+      if (typeof navigator === 'undefined' || navigator.onLine) {
+        const snap = await backendAdapter.getRoomSnapshot(saved.roomId);
+        if (snap.ok && snap.data && snap.data.status === 'active') {
+          await backendAdapter.leaveRoom(saved.roomId);
+        }
+        clearSavedActiveOnlineMatch(saved.roomId);
+      }
+      return;
+    }
+
+    if (typeof navigator !== 'undefined' && !navigator.onLine) return;
+
+    const res = await backendAdapter.getRoomSnapshot(saved.roomId);
+    if (!res.ok || !res.data || res.data.status !== 'active') {
+      clearSavedActiveOnlineMatch(saved.roomId);
+      return;
+    }
+
+    const oppSeat =
+      res.data.seats.find((s) => s.userId !== myUserId) ??
+      res.data.seats[1] ??
+      res.data.seats[0];
+
+    setRejoinError(null);
+    setRejoinCandidate({
+      room: res.data,
+      opponentName: oppSeat?.displayName ?? saved.opponentName,
+      expiresAt: Math.max(Date.now() + 6_000, saved.lastActiveAt + REJOIN_WINDOW_MS),
+    });
+  }, [profile]);
+
+  useEffect(() => {
+    if (loading || !profile || !settings) return;
+    if (activeOnlineRoom || pendingLaunch || rejoinCandidate) return;
+    void checkPendingRejoinMatch();
+
+    const handleOnline = () => {
+      if (!activeOnlineRoom && !pendingLaunch && !rejoinCandidate) {
+        void checkPendingRejoinMatch();
+      }
+    };
+    window.addEventListener('online', handleOnline);
+    return () => window.removeEventListener('online', handleOnline);
+  }, [
+    activeOnlineRoom,
+    checkPendingRejoinMatch,
+    loading,
+    pendingLaunch,
+    profile,
+    rejoinCandidate,
+    settings,
+  ]);
+
+  const handleRejoinMatch = useCallback(async () => {
+    if (!rejoinCandidate) return;
+    setRejoinBusyAction('rejoin');
+    setRejoinError(null);
+    const res = await backendAdapter.getRoomSnapshot(rejoinCandidate.room.roomId);
+    setRejoinBusyAction(null);
+
+    if (!res.ok || !res.data) {
+      setRejoinError(res.error?.message ?? 'Could not reconnect to match.');
+      if (res.error?.code === 'ROOM_NOT_FOUND') {
+        clearSavedActiveOnlineMatch(rejoinCandidate.room.roomId);
+        setRejoinCandidate(null);
+      }
+      return;
+    }
+
+    hapticService.success();
+    soundService.playChime();
+    setRejoinCandidate(null);
+    if (res.data.status !== 'active') {
+      clearSavedActiveOnlineMatch(res.data.roomId);
+    }
+    setActiveOnlineRoom(res.data);
+  }, [rejoinCandidate]);
+
+  const handleResignRejoinMatch = useCallback(
+    async (isTimeout = false) => {
+      if (!rejoinCandidate) return;
+      const targetRoomId = rejoinCandidate.room.roomId;
+      setRejoinBusyAction('resign');
+      setRejoinError(null);
+      await backendAdapter.leaveRoom(targetRoomId);
+      clearSavedActiveOnlineMatch(targetRoomId);
+      setRejoinBusyAction(null);
+      setRejoinCandidate(null);
+      if (!isTimeout) {
+        soundService.playClick();
+      }
+      toastService.info(
+        isTimeout
+          ? '30s rejoin timer expired — match resigned.'
+          : 'You resigned from the match.',
+      );
+    },
+    [rejoinCandidate],
   );
 
-  if (authChecking) {
+  const handleExitArena = useCallback(() => {
+    const didComplete = matchCompletedInArenaRef.current;
+    matchCompletedInArenaRef.current = false;
+    setActiveOnlineRoom(null);
+    setActiveLudoConfig(null);
+    setActiveChessConfig(null);
+    setActiveCarromConfig(null);
+    setActiveConnect4Config(null);
+    setActiveCheckersConfig(null);
+    setActiveTicTacToeConfig(null);
+    setActiveMemoryConfig(null);
+    setActiveSnakesLaddersConfig(null);
+    setActiveUnoConfig(null);
+    setActiveNav('home');
+
+    const isAdFree = Boolean(wallet?.adFreeUntil && wallet.adFreeUntil > Date.now());
+    if (didComplete && !isAdFree) {
+      setPostMatchAdOpen(true);
+    }
+
+    void checkPendingRejoinMatch();
+  }, [checkPendingRejoinMatch, wallet]);
+
+  const handleEnterOnlineRoom = useCallback(
+    (room: OnlineRoomSnapshot) => {
+      if (!profile) return;
+      matchCompletedInArenaRef.current = false;
+      // Waiting private lobbies go directly into the live lobby view; active matches show launch animation
+      if (room.status === 'waiting') {
+        setActiveOnlineRoom(room);
+        return;
+      }
+      const sessionUser = backendAdapter.getSessionUser();
+      const myUserId = sessionUser?.userId ?? profile.playerId;
+      const mySeat = room.seats.find((s) => s.userId === myUserId) ?? room.seats[0];
+      const oppSeat = room.seats.find((s) => s.userId !== mySeat?.userId) ?? room.seats[1];
+      setPendingLaunch({
+        kind: 'online',
+        room,
+        launch: {
+          gameId: room.gameId,
+          modeLabel: room.mode === 'online_private' ? 'Private Room' : 'Online Quick Match',
+          formatLabel: room.matchFormat.toUpperCase(),
+          playerName: mySeat?.displayName ?? profile.displayName,
+          playerCountryCode: mySeat?.countryCode ?? profile.countryCode,
+          opponentName: oppSeat?.displayName ?? 'Opponent',
+          opponentCountryCode:
+            room.mode === 'online_quick'
+              ? oppSeat?.countryCode
+              : oppSeat?.isBot
+                ? undefined
+                : oppSeat?.countryCode,
+          opponentIsBot: room.mode === 'online_quick' ? false : Boolean(oppSeat?.isBot),
+          aiDifficulty: room.mode === 'online_quick' ? undefined : room.aiDifficulty,
+        },
+      });
+    },
+    [profile],
+  );
+
+  const finalizePendingLaunch = useCallback(() => {
+    matchCompletedInArenaRef.current = false;
+    setPendingLaunch((current) => {
+      if (!current) return null;
+      if (current.kind === 'ludo') setActiveLudoConfig(current.config);
+      else if (current.kind === 'chess') setActiveChessConfig(current.config);
+      else if (current.kind === 'carrom') setActiveCarromConfig(current.config);
+      else if (current.kind === 'connect4') setActiveConnect4Config(current.config);
+      else if (current.kind === 'checkers') setActiveCheckersConfig(current.config);
+      else if (current.kind === 'tictactoe') setActiveTicTacToeConfig(current.config);
+      else if (current.kind === 'memory') setActiveMemoryConfig(current.config);
+      else if (current.kind === 'snakes_ladders') setActiveSnakesLaddersConfig(current.config);
+      else if (current.kind === 'uno') setActiveUnoConfig(current.config);
+      else if (current.kind === 'online') setActiveOnlineRoom(current.room);
+      return null;
+    });
+  }, []);
+
+  const dismissBootSplash = useCallback(() => {
+    setShowBootSplash(false);
+    if (typeof window !== 'undefined') {
+      try {
+        window.sessionStorage.setItem('boardgames_splash_seen', '1');
+      } catch {
+        // Ignore private mode storage failure
+      }
+    }
+  }, []);
+
+  if ((loading || !profile || !settings) && !loadError) {
+    if (showBootSplash) {
+      return (
+        <SplashScreen
+          reducedMotion={false}
+          readyToDismiss={false}
+          onDismiss={dismissBootSplash}
+        />
+      );
+    }
     return (
-      <div className="min-h-dvh w-full flex flex-col items-center justify-center bg-zinc-50 dark:bg-zinc-950 acoustic-grill text-zinc-950 dark:text-zinc-100 gap-3 pt-safe pb-safe animate-app-open">
-        <VoiceBeamMark className="w-9 h-9 animate-pulse" />
-        <p className="text-xs font-medium text-zinc-500 dark:text-zinc-400">
-          Checking account session...
-        </p>
+      <div className="min-h-screen bg-[#f4f6fb] dark:bg-[#050814] flex items-center justify-center">
+        <LoadingState message="Loading BoardGames workspace..." />
       </div>
     );
   }
 
-  if (!authUser) {
+  if (loadError || !profile || !settings) {
     return (
-      <AuthScreen
-        theme={theme}
-        onToggleTheme={toggleTheme}
-        onAuthenticated={(user) => {
-          setAuthUser(user);
-        }}
-      />
+      <div className="min-h-screen bg-[#f4f6fb] dark:bg-[#050814] flex items-center justify-center p-6">
+        <div className="max-w-md w-full">
+          <ErrorState
+            title="Workspace Initialization Failed"
+            message={loadError ?? 'Unable to load local profile or settings.'}
+            onRetry={() => void hydrateWorkspace()}
+          />
+        </div>
+      </div>
     );
   }
 
-  if (forceWizardOpen) {
+  const visiblePendingInvites = pendingInvites.filter(
+    (inv) =>
+      inv.roomId !== activeOnlineRoom?.roomId &&
+      !(pendingLaunch?.kind === 'online' && pendingLaunch.room.roomId === inv.roomId),
+  );
+  const currentInvite = visiblePendingInvites[0] ?? null;
+
+  const handleAcceptDirectInvite = async (invite: DirectRoomInvite) => {
+    setInviteBusyAction('accept');
+    setInviteError(null);
+    const res = await backendAdapter.respondToRoomInvite(invite.inviteId, 'accept');
+    setInviteBusyAction(null);
+    if (!res.ok || !res.data?.room) {
+      setInviteError(res.error?.message ?? 'Could not join this room anymore.');
+      if (
+        res.error?.code === 'INVITE_EXPIRED' ||
+        res.error?.code === 'ROOM_EXPIRED' ||
+        res.error?.code === 'ROOM_NOT_FOUND' ||
+        res.error?.code === 'ROOM_FULL'
+      ) {
+        window.setTimeout(() => {
+          setPendingInvites((prev) => prev.filter((item) => item.inviteId !== invite.inviteId));
+          setInviteError(null);
+        }, 1600);
+      }
+      return;
+    }
+
+    hapticService.success();
+    soundService.playChime();
+    setPendingInvites((prev) => prev.filter((item) => item.inviteId !== invite.inviteId));
+    setSelectedGameForMode(null);
+    setSelectedGameModalMode(undefined);
+    setAutoStartOnlineNonce(0);
+    setPendingLaunch(null);
+    setAuthModalOpen(false);
+    setPostMatchAdOpen(false);
+    setActiveLudoConfig(null);
+    setActiveChessConfig(null);
+    setActiveCarromConfig(null);
+    setActiveConnect4Config(null);
+    setActiveCheckersConfig(null);
+    setActiveTicTacToeConfig(null);
+    setActiveMemoryConfig(null);
+    setActiveSnakesLaddersConfig(null);
+    setActiveUnoConfig(null);
+    handleEnterOnlineRoom(res.data.room);
+  };
+
+  const handleDeclineDirectInvite = async (invite: DirectRoomInvite) => {
+    setInviteBusyAction('decline');
+    setInviteError(null);
+    await backendAdapter.respondToRoomInvite(invite.inviteId, 'decline');
+    setInviteBusyAction(null);
+    soundService.playClick();
+    setPendingInvites((prev) => prev.filter((item) => item.inviteId !== invite.inviteId));
+  };
+
+  const renderUpdateBanner = () => {
+    if (!updateTrigger || updateDismissed) return null;
     return (
-      <React.Suspense
-        fallback={
-          <div className="flex min-h-dvh items-center justify-center bg-zinc-50 text-sm font-semibold text-zinc-500 dark:bg-zinc-950 dark:text-zinc-400">
-            Loading setup…
-          </div>
-        }
+      <div
+        role="status"
+        aria-live="polite"
+        className="fixed bottom-20 lg:bottom-6 left-1/2 -translate-x-1/2 z-[120] w-[calc(100%-1.5rem)] max-w-md rounded-2xl bg-slate-900/95 dark:bg-[#0d192e]/95 border border-cyan-400/45 text-white p-3.5 shadow-2xl backdrop-blur-md"
       >
-      <PermissionWizard
-        userId={authUser.userId}
-        onSubscribeWebPush={subscribePush}
-        onComplete={() => {
-          setForceWizardOpen(false);
-        }}
+        <div className="flex items-start gap-3">
+          <div className="w-9 h-9 rounded-xl bg-cyan-500/20 border border-cyan-400/35 flex items-center justify-center text-cyan-300 shrink-0 mt-0.5">
+            <RefreshCw size={17} className={updatingApp ? 'animate-spin' : ''} />
+          </div>
+          <div className="min-w-0 flex-1">
+            <div className="flex items-center justify-between gap-2">
+              <p className="text-sm font-bold text-white leading-tight">App Update Available</p>
+              <button
+                type="button"
+                aria-label="Close update notification"
+                onClick={() => {
+                  soundService.playClick();
+                  setUpdateDismissed(true);
+                }}
+                className="p-1 rounded-lg text-slate-400 hover:text-white hover:bg-white/10 transition-colors cursor-pointer"
+              >
+                <X size={14} />
+              </button>
+            </div>
+            <p className="mt-0.5 text-xs text-slate-300 leading-snug">
+              A new update is ready. Reload once to get the latest fixes and improvements.
+            </p>
+            <div className="mt-2.5 flex items-center gap-2">
+              <Button
+                size="sm"
+                variant="primary"
+                disabled={updatingApp}
+                onClick={() => {
+                  soundService.playClick();
+                  setUpdatingApp(true);
+                  updateTrigger();
+                }}
+              >
+                {updatingApp ? 'Updating...' : 'Update Now'}
+              </Button>
+              <Button
+                size="sm"
+                variant="ghost"
+                className="text-slate-300 hover:text-white hover:bg-white/10"
+                disabled={updatingApp}
+                onClick={() => {
+                  soundService.playClick();
+                  setUpdateDismissed(true);
+                }}
+              >
+                Later
+              </Button>
+            </div>
+          </div>
+        </div>
+      </div>
+    );
+  };
+
+  const renderDirectInvitePopup = () => (
+    <>
+      <DirectInvitePopup
+        invite={currentInvite}
+        queueCount={visiblePendingInvites.length}
+        busyAction={inviteBusyAction}
+        errorMessage={inviteError}
+        onAccept={(inv) => void handleAcceptDirectInvite(inv)}
+        onDecline={(inv) => void handleDeclineDirectInvite(inv)}
       />
-      </React.Suspense>
+      <RejoinMatchPopup
+        candidate={!activeOnlineRoom ? rejoinCandidate : null}
+        busyAction={rejoinBusyAction}
+        errorMessage={rejoinError}
+        onRejoin={() => void handleRejoinMatch()}
+        onResign={() => void handleResignRejoinMatch(false)}
+        onTimeout={() => void handleResignRejoinMatch(true)}
+      />
+      <ToastViewport />
+      {renderUpdateBanner()}
+    </>
+  );
+
+  if (pendingLaunch) {
+    return (
+      <MotionConfig reducedMotion={settings.reducedMotion ? 'always' : 'user'}>
+        <MatchLaunchOverlay
+          launch={pendingLaunch.launch}
+          reducedMotion={settings.reducedMotion}
+          onComplete={finalizePendingLaunch}
+          onCancel={() => setPendingLaunch(null)}
+        />
+        {renderDirectInvitePopup()}
+      </MotionConfig>
     );
   }
 
-  const targetSummary =
-    targetType === 'direct'
-      ? selectedFriend
-        ? `${selectedFriend.displayName} (@${selectedFriend.userId})`
-        : 'Select an accepted friend'
-      : selectedChannel
-        ? `Channel #${selectedChannel.code}`
-        : 'Join or create a channel';
+  if (activeOnlineRoom) {
+    return (
+      <MotionConfig reducedMotion={settings.reducedMotion ? 'always' : 'user'}>
+        <OnlineGameArena
+          initialRoom={activeOnlineRoom}
+          profile={profile}
+          musicEnabled={settings.musicEnabled}
+          onToggleMusic={() => void handleUpdateSettings({ musicEnabled: !settings.musicEnabled })}
+          onRecordMatch={handleRecordMatch}
+          onExit={handleExitArena}
+        />
+        {renderDirectInvitePopup()}
+      </MotionConfig>
+    );
+  }
 
-  const formattedRecSec = (recordingMs / 1000).toFixed(1);
+  if (activeLudoConfig) {
+    return (
+      <MotionConfig reducedMotion={settings.reducedMotion ? 'always' : 'user'}>
+        <LudoGameScreen
+          config={activeLudoConfig}
+          profile={profile}
+          musicEnabled={settings.musicEnabled}
+          onToggleMusic={() => void handleUpdateSettings({ musicEnabled: !settings.musicEnabled })}
+          onRecordMatch={handleRecordMatch}
+          onExit={handleExitArena}
+        />
+        {renderDirectInvitePopup()}
+      </MotionConfig>
+    );
+  }
+
+  if (activeChessConfig) {
+    return (
+      <MotionConfig reducedMotion={settings.reducedMotion ? 'always' : 'user'}>
+        <ChessGameScreen
+          config={activeChessConfig}
+          profile={profile}
+          musicEnabled={settings.musicEnabled}
+          onToggleMusic={() => void handleUpdateSettings({ musicEnabled: !settings.musicEnabled })}
+          onRecordMatch={handleRecordMatch}
+          onExit={handleExitArena}
+        />
+        {renderDirectInvitePopup()}
+      </MotionConfig>
+    );
+  }
+
+  if (activeCarromConfig) {
+    return (
+      <MotionConfig reducedMotion={settings.reducedMotion ? 'always' : 'user'}>
+        <CarromGameScreen
+          config={activeCarromConfig}
+          profile={profile}
+          musicEnabled={settings.musicEnabled}
+          onToggleMusic={() => void handleUpdateSettings({ musicEnabled: !settings.musicEnabled })}
+          onRecordMatch={handleRecordMatch}
+          onExit={handleExitArena}
+        />
+        {renderDirectInvitePopup()}
+      </MotionConfig>
+    );
+  }
+
+  if (activeConnect4Config) {
+    return (
+      <MotionConfig reducedMotion={settings.reducedMotion ? 'always' : 'user'}>
+        <Connect4GameScreen
+          config={activeConnect4Config}
+          profile={profile}
+          musicEnabled={settings.musicEnabled}
+          onToggleMusic={() => void handleUpdateSettings({ musicEnabled: !settings.musicEnabled })}
+          onRecordMatch={handleRecordMatch}
+          onExit={handleExitArena}
+        />
+        {renderDirectInvitePopup()}
+      </MotionConfig>
+    );
+  }
+
+  if (activeCheckersConfig) {
+    return (
+      <MotionConfig reducedMotion={settings.reducedMotion ? 'always' : 'user'}>
+        <CheckersGameScreen
+          config={activeCheckersConfig}
+          profile={profile}
+          musicEnabled={settings.musicEnabled}
+          onToggleMusic={() => void handleUpdateSettings({ musicEnabled: !settings.musicEnabled })}
+          onRecordMatch={handleRecordMatch}
+          onExit={handleExitArena}
+        />
+        {renderDirectInvitePopup()}
+      </MotionConfig>
+    );
+  }
+
+  if (activeTicTacToeConfig) {
+    return (
+      <MotionConfig reducedMotion={settings.reducedMotion ? 'always' : 'user'}>
+        <TicTacToeGameScreen
+          config={activeTicTacToeConfig}
+          profile={profile}
+          musicEnabled={settings.musicEnabled}
+          onToggleMusic={() => void handleUpdateSettings({ musicEnabled: !settings.musicEnabled })}
+          onRecordMatch={handleRecordMatch}
+          onExit={handleExitArena}
+        />
+        {renderDirectInvitePopup()}
+      </MotionConfig>
+    );
+  }
+
+  if (activeMemoryConfig) {
+    return (
+      <MotionConfig reducedMotion={settings.reducedMotion ? 'always' : 'user'}>
+        <MemoryGameScreen
+          config={activeMemoryConfig}
+          profile={profile}
+          musicEnabled={settings.musicEnabled}
+          onToggleMusic={() => void handleUpdateSettings({ musicEnabled: !settings.musicEnabled })}
+          onRecordMatch={handleRecordMatch}
+          onExit={handleExitArena}
+        />
+        {renderDirectInvitePopup()}
+      </MotionConfig>
+    );
+  }
+
+  if (activeSnakesLaddersConfig) {
+    return (
+      <MotionConfig reducedMotion={settings.reducedMotion ? 'always' : 'user'}>
+        <SnakesLaddersGameScreen
+          config={activeSnakesLaddersConfig}
+          profile={profile}
+          musicEnabled={settings.musicEnabled}
+          onToggleMusic={() => void handleUpdateSettings({ musicEnabled: !settings.musicEnabled })}
+          onRecordMatch={handleRecordMatch}
+          onExit={handleExitArena}
+        />
+        {renderDirectInvitePopup()}
+      </MotionConfig>
+    );
+  }
+
+  if (activeUnoConfig) {
+    return (
+      <MotionConfig reducedMotion={settings.reducedMotion ? 'always' : 'user'}>
+        <UnoGameScreen
+          config={activeUnoConfig}
+          profile={profile}
+          musicEnabled={settings.musicEnabled}
+          onToggleMusic={() => void handleUpdateSettings({ musicEnabled: !settings.musicEnabled })}
+          onRecordMatch={handleRecordMatch}
+          onExit={handleExitArena}
+        />
+        {renderDirectInvitePopup()}
+      </MotionConfig>
+    );
+  }
 
   return (
-    <div className="h-dvh w-full flex flex-col bg-zinc-50 dark:bg-zinc-950 text-zinc-950 dark:text-zinc-100 overflow-hidden animate-app-open">
-      <OfflineIndicator />
+    <MotionConfig reducedMotion={settings.reducedMotion ? 'always' : 'user'}>
+      <AppShell
+        activeNav={activeNav}
+        onNavigate={(dest) => {
+          soundService.playClick();
+          if (dest === 'online') {
+            setOnlineInitialTab('matchmaking');
+            setPreselectedOnlineGame(undefined);
+          } else if (dest === 'friends') {
+            setPreselectedOnlineGame(undefined);
+          }
+          setActiveNav(dest);
+        }}
+        profile={profile}
+        wallet={wallet}
+        themeMode={settings.themeMode}
+        onToggleTheme={() => {
+          soundService.playClick();
+          hapticService.tap();
+          const nextMode = settings.themeMode === 'dark' ? 'light' : 'dark';
+          void handleUpdateSettings({ themeMode: nextMode });
+        }}
+        onOpenAuth={() => {
+          soundService.playClick();
+          setAuthModalOpen(true);
+        }}
+        notifications={notifications}
+        unreadNotificationCount={unreadNotificationCount}
+        onNotificationClick={handleNotificationClick}
+        onMarkAllNotificationsRead={handleMarkAllNotificationsRead}
+      >
+        <GuestInstallBanner isGuest={profile.accountType === 'local_guest'} />
 
-      <AppHeader
-        channelCode={channelCode}
-        queuedSends={queuedSends}
-        theme={theme}
-        toggleTheme={toggleTheme}
-        currentUserId={currentUserId}
-        onOpenSettings={openSettings}
+        {postSignupCustomizePending &&
+          profile.accountType === 'cloud_authenticated' &&
+          !profile.onboardingCompleted &&
+          activeNav === 'home' && (
+          <div className="mb-3 px-3 py-2 rounded-xl bg-white dark:bg-[#11192a] border border-blue-500/30 flex items-center justify-between gap-2">
+            <p className="text-xs font-medium text-slate-800 dark:text-slate-200 truncate">
+              Customize your name, flag, and avatar.
+            </p>
+            <div className="flex items-center gap-1.5 shrink-0">
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={() => void dismissPostSignupCustomize()}
+              >
+                Skip
+              </Button>
+              <Button
+                variant="primary"
+                size="sm"
+                onClick={() => setOnboardingOpen(true)}
+              >
+                Edit
+              </Button>
+            </div>
+          </div>
+        )}
+
+        <div>
+          {activeNav === 'home' && (
+              <HomeDashboard
+                profile={profile}
+                wallet={wallet}
+                gameStats={gameStats}
+                achievements={achievements}
+                pendingSyncCount={syncStatus.pendingCount}
+                onSelectGame={(gameId) => {
+                  setSelectedGameModalMode(undefined);
+                  setAutoStartOnlineNonce(0);
+                  setSelectedGameForMode(gameId);
+                }}
+                onQuickOnline={(gameId) => {
+                  setSelectedGameModalMode('online_quick');
+                  setAutoStartOnlineNonce((n) => n + 1);
+                  setSelectedGameForMode(gameId);
+                }}
+                onNavigate={(dest) => {
+                  if (dest === 'online') {
+                    setOnlineInitialTab('matchmaking');
+                    setPreselectedOnlineGame(undefined);
+                  } else if (dest === 'friends') {
+                    setPreselectedOnlineGame(undefined);
+                  }
+                  setActiveNav(dest);
+                }}
+                onOpenLeaderboard={() => {
+                  setOnlineInitialTab('leaderboard');
+                  setActiveNav('online');
+                }}
+                onClaimDaily={async () => {
+                  await backendAdapter.ensureOnlineSession(profile);
+                  const res = await backendAdapter.claimDailyReward();
+                  if (res.ok && res.data) {
+                    setWallet(res.data);
+                    const rewardMsg = `+${COIN_ECONOMY.DAILY_FREE_REWARD} daily coins added to Vault!`;
+                    toastService.success(rewardMsg);
+                    return { ok: true, message: rewardMsg };
+                  }
+                  const errMsg = res.error?.message ?? 'Already claimed today.';
+                  toastService.info(errMsg);
+                  return {
+                    ok: false,
+                    message: errMsg,
+                  };
+                }}
+              />
+            )}
+
+            {activeNav === 'online' && (
+              <OnlineHubScreen
+                profile={profile}
+                initialGameId={preselectedOnlineGame}
+                initialSectionTab={onlineInitialTab}
+                onEnterRoom={handleEnterOnlineRoom}
+                onOpenAuth={() => setAuthModalOpen(true)}
+                onPlayOffline={() => setActiveNav('home')}
+              />
+            )}
+            {activeNav === 'friends' && (
+              <FriendsHubScreen
+                profile={profile}
+                initialInviteCode={inviteRoomCode}
+                initialGameId={preselectedOnlineGame}
+                refreshNonce={friendsRefreshNonce}
+                onEnterRoom={handleEnterOnlineRoom}
+                onOpenAuth={() => setAuthModalOpen(true)}
+                onPlayOffline={() => setActiveNav('home')}
+              />
+            )}
+            {activeNav === 'profile' && (
+              <ProfileScreen
+                profile={profile}
+                wallet={wallet}
+                gameStats={gameStats}
+                achievements={achievements}
+                onOpenAchievements={() => setActiveNav('achievements')}
+                onOpenAuth={() => setAuthModalOpen(true)}
+                onUpdateProfile={handleUpdateProfile}
+              />
+            )}
+            {activeNav === 'achievements' && (
+              <AchievementsScreen achievementStates={achievements} />
+            )}
+            {activeNav === 'wallet' && (
+              <WalletScreen
+                profile={profile}
+                wallet={wallet}
+                onOpenAuth={() => setAuthModalOpen(true)}
+              />
+            )}
+            {activeNav === 'settings' && (
+              <SettingsScreen
+                profile={profile}
+                settings={settings}
+                wallet={wallet}
+                syncStatus={syncStatus}
+                onUpdateSettings={handleUpdateSettings}
+                onRefreshSync={refreshStatsAndSync}
+                onResetLocalData={handleResetLocalData}
+                onDeleteCloudAccount={handleDeleteCloudAccount}
+                onSignOut={handleSignOut}
+                onOpenAuth={() => setAuthModalOpen(true)}
+              />
+            )}
+        </div>
+      </AppShell>
+
+      <GameModeModal
+        gameId={selectedGameForMode}
+        initialMode={selectedGameModalMode}
+        autoStartOnlineNonce={autoStartOnlineNonce}
+        profile={profile}
+        onClose={() => {
+          setSelectedGameForMode(null);
+          setSelectedGameModalMode(undefined);
+          setAutoStartOnlineNonce(0);
+        }}
+        onSelectGame={(nextId) => {
+          setSelectedGameModalMode(undefined);
+          setAutoStartOnlineNonce(0);
+          setSelectedGameForMode(nextId);
+        }}
+        onOpenOnlineHub={(targetGameId) => {
+          setSelectedGameForMode(null);
+          setPreselectedOnlineGame(targetGameId);
+          setOnlineInitialTab('matchmaking');
+          setActiveNav('online');
+        }}
+        onOpenFriendsHub={(targetGameId) => {
+          setSelectedGameForMode(null);
+          setPreselectedOnlineGame(targetGameId);
+          setActiveNav('friends');
+        }}
+        onEnterRoom={(room) => {
+          setSelectedGameForMode(null);
+          handleEnterOnlineRoom(room);
+        }}
+        onOpenAuth={() => {
+          setSelectedGameForMode(null);
+          setAuthModalOpen(true);
+        }}
+        onStartLudo={(cfg) => {
+          setSelectedGameForMode(null);
+          setPendingLaunch({
+            kind: 'ludo',
+            config: cfg,
+            launch: {
+              gameId: 'ludo',
+              modeLabel: cfg.mode === 'pass_and_play' ? 'Pass & Play' : 'vs AI',
+              formatLabel: cfg.format.toUpperCase(),
+              playerName: profile.displayName,
+              playerCountryCode: profile.countryCode,
+              opponentName:
+                cfg.mode === 'pass_and_play'
+                  ? 'Player 2'
+                  : (cfg.botOpponent?.displayName ?? 'Alex').replace(/\s+Bot$/i, ''),
+              opponentIsBot: cfg.mode === 'offline_ai',
+              aiDifficulty: cfg.mode === 'offline_ai' ? cfg.aiDifficulty : undefined,
+            },
+          });
+        }}
+        onStartChess={(cfg) => {
+          setSelectedGameForMode(null);
+          setPendingLaunch({
+            kind: 'chess',
+            config: cfg,
+            launch: {
+              gameId: 'chess',
+              modeLabel: cfg.mode === 'pass_and_play' ? 'Pass & Play' : 'vs AI',
+              formatLabel: '1v1',
+              playerName: profile.displayName,
+              playerCountryCode: profile.countryCode,
+              opponentName:
+                cfg.mode === 'pass_and_play'
+                  ? 'Player 2 (Black)'
+                  : (cfg.botOpponent?.displayName ?? 'David').replace(/\s+Bot$/i, ''),
+              opponentIsBot: cfg.mode === 'offline_ai',
+              aiDifficulty: cfg.mode === 'offline_ai' ? cfg.aiDifficulty : undefined,
+            },
+          });
+        }}
+        onStartCarrom={(cfg) => {
+          setSelectedGameForMode(null);
+          setPendingLaunch({
+            kind: 'carrom',
+            config: cfg,
+            launch: {
+              gameId: 'carrom',
+              modeLabel: cfg.mode === 'pass_and_play' ? 'Pass & Play' : 'vs AI',
+              formatLabel: cfg.format === 'doubles' ? 'Doubles' : 'Singles',
+              playerName: profile.displayName,
+              playerCountryCode: profile.countryCode,
+              opponentName:
+                cfg.mode === 'pass_and_play'
+                  ? 'Player 2'
+                  : (cfg.botOpponent?.displayName ?? 'Maya').replace(/\s+Bot$/i, ''),
+              opponentIsBot: cfg.mode === 'offline_ai',
+              aiDifficulty: cfg.mode === 'offline_ai' ? cfg.aiDifficulty : undefined,
+            },
+          });
+        }}
+        onStartConnect4={(cfg) => {
+          setSelectedGameForMode(null);
+          setPendingLaunch({
+            kind: 'connect4',
+            config: cfg,
+            launch: {
+              gameId: 'connect4',
+              modeLabel: cfg.mode === 'pass_and_play' ? 'Pass & Play' : 'vs AI',
+              formatLabel: '7×6 Drop',
+              playerName: profile.displayName,
+              playerCountryCode: profile.countryCode,
+              opponentName:
+                cfg.mode === 'pass_and_play'
+                  ? 'Player 2 (Gold)'
+                  : (cfg.botOpponent?.displayName ?? 'Liam').replace(/\s+Bot$/i, ''),
+              opponentIsBot: cfg.mode === 'offline_ai',
+              aiDifficulty: cfg.mode === 'offline_ai' ? cfg.aiDifficulty : undefined,
+            },
+          });
+        }}
+        onStartCheckers={(cfg) => {
+          setSelectedGameForMode(null);
+          setPendingLaunch({
+            kind: 'checkers',
+            config: cfg,
+            launch: {
+              gameId: 'checkers',
+              modeLabel: cfg.mode === 'pass_and_play' ? 'Pass & Play' : 'vs AI',
+              formatLabel: '8×8 Draughts',
+              playerName: profile.displayName,
+              playerCountryCode: profile.countryCode,
+              opponentName:
+                cfg.mode === 'pass_and_play'
+                  ? 'Player 2 (Obsidian)'
+                  : (cfg.botOpponent?.displayName ?? 'Sofia').replace(/\s+Bot$/i, ''),
+              opponentIsBot: cfg.mode === 'offline_ai',
+              aiDifficulty: cfg.mode === 'offline_ai' ? cfg.aiDifficulty : undefined,
+            },
+          });
+        }}
+        onStartTicTacToe={(cfg) => {
+          setSelectedGameForMode(null);
+          setPendingLaunch({
+            kind: 'tictactoe',
+            config: cfg,
+            launch: {
+              gameId: 'tictactoe',
+              modeLabel: cfg.mode === 'pass_and_play' ? 'Pass & Play' : 'vs AI',
+              formatLabel: '3×3 Grid',
+              playerName: profile.displayName,
+              playerCountryCode: profile.countryCode,
+              opponentName:
+                cfg.mode === 'pass_and_play'
+                  ? 'Player 2 (O)'
+                  : (cfg.botOpponent?.displayName ?? 'Noah').replace(/\s+Bot$/i, ''),
+              opponentIsBot: cfg.mode === 'offline_ai',
+              aiDifficulty: cfg.mode === 'offline_ai' ? cfg.aiDifficulty : undefined,
+            },
+          });
+        }}
+        onStartMemory={(cfg) => {
+          setSelectedGameForMode(null);
+          setPendingLaunch({
+            kind: 'memory',
+            config: cfg,
+            launch: {
+              gameId: 'memory',
+              modeLabel: cfg.mode === 'pass_and_play' ? 'Pass & Play' : 'vs AI',
+              formatLabel: cfg.format === 'grand' ? '6×4 Grand' : '4×4 Standard',
+              playerName: profile.displayName,
+              playerCountryCode: profile.countryCode,
+              opponentName:
+                cfg.mode === 'pass_and_play'
+                  ? 'Player 2'
+                  : (cfg.botOpponent?.displayName ?? 'Aria').replace(/\s+Bot$/i, ''),
+              opponentIsBot: cfg.mode === 'offline_ai',
+              aiDifficulty: cfg.mode === 'offline_ai' ? cfg.aiDifficulty : undefined,
+            },
+          });
+        }}
+        onStartSnakesLadders={(cfg) => {
+          setSelectedGameForMode(null);
+          setPendingLaunch({
+            kind: 'snakes_ladders',
+            config: cfg,
+            launch: {
+              gameId: 'snakes_ladders',
+              modeLabel: cfg.mode === 'pass_and_play' ? 'Pass & Play' : 'vs AI',
+              formatLabel: cfg.format.toUpperCase(),
+              playerName: profile.displayName,
+              playerCountryCode: profile.countryCode,
+              opponentName:
+                cfg.mode === 'pass_and_play'
+                  ? 'Player 2'
+                  : (cfg.botOpponents?.[0]?.displayName ?? 'Lucas').replace(/\s+Bot$/i, ''),
+              opponentIsBot: cfg.mode === 'offline_ai',
+              aiDifficulty: cfg.mode === 'offline_ai' ? cfg.aiDifficulty : undefined,
+            },
+          });
+        }}
+        onStartUno={(cfg) => {
+          setSelectedGameForMode(null);
+          setPendingLaunch({
+            kind: 'uno',
+            config: cfg,
+            launch: {
+              gameId: 'uno',
+              modeLabel: cfg.mode === 'pass_and_play' ? 'Pass & Play' : 'vs AI',
+              formatLabel: cfg.format === '2p' ? '2P Duel' : '4P Table',
+              playerName: profile.displayName,
+              playerCountryCode: profile.countryCode,
+              opponentName:
+                cfg.mode === 'pass_and_play'
+                  ? 'Player 2'
+                  : (cfg.botOpponents?.[0]?.displayName ?? 'Zara').replace(/\s+Bot$/i, ''),
+              opponentIsBot: cfg.mode === 'offline_ai',
+              aiDifficulty: cfg.mode === 'offline_ai' ? cfg.aiDifficulty : undefined,
+            },
+          });
+        }}
       />
 
-      <main className="flex-1 min-h-0 max-w-6xl w-full mx-auto flex flex-col lg:grid lg:grid-cols-12 lg:gap-6 lg:px-6 lg:py-5 overflow-hidden">
-        {/* Left Sidebar on Desktop / Mobile Inbox View */}
-        <aside
-          className={`${
-            mobilePane === 'inbox' ? 'flex' : 'hidden lg:flex'
-          } flex-1 lg:flex-none min-h-0 flex-col lg:col-span-5 lg:rounded-3xl lg:border border-zinc-200 dark:border-zinc-800/90 bg-white dark:bg-zinc-900/60 overflow-hidden shadow-xs dark:shadow-none`}
-        >
-          <ContactInboxPanel
-            currentUserId={currentUserId}
-            channelCode={channelCode}
-            friends={activeFriends}
-            incomingRequests={incomingRequests}
-            outgoingRequests={outgoingRequests}
-            channels={channels}
-            messages={messages}
-            targetType={targetType}
-            targetUserId={targetUserId}
-            activeRingUserId={
-              activeSentRing?.targetType === 'direct' ? activeSentRing.targetUserId : undefined
+      <PostMatchInterstitialModal
+        isOpen={postMatchAdOpen}
+        onContinueHome={() => {
+          setPostMatchAdOpen(false);
+          setActiveNav('home');
+        }}
+        onGoAdFree={() => {
+          setPostMatchAdOpen(false);
+          setActiveNav('wallet');
+        }}
+      />
+
+      <AuthModal
+        isOpen={authModalOpen}
+        profile={profile}
+        pendingSyncCount={syncStatus.pendingCount}
+        onClose={() => setAuthModalOpen(false)}
+        onAuthUpdated={refreshStatsAndSync}
+        onAccountCreated={() => {
+          setPostSignupCustomizePending(true);
+          if (typeof window !== 'undefined') {
+            try {
+              window.localStorage.setItem('bv_post_signup_customize', '1');
+            } catch {
+              // Ignore storage restriction
             }
-            isUploading={isUploading}
-            prefillLookupId={prefillLookupId}
-            prefillChannelCode={prefillChannelCode}
-            onSelectTarget={handleSelectTarget}
-            onQuickVoice={handleQuickVoice}
-            onQuickRing={handleQuickRing}
-            onQuickLive={handleQuickLive}
-            onLookupUser={handleLookupUser}
-            onSendFriendRequest={handleSendFriendRequest}
-            onAcceptFriendRequest={handleAcceptFriendRequest}
-            onDeclineFriendRequest={handleDeclineFriendRequest}
-            onRemoveFriend={handleRemoveFriend}
-            onMuteFriend={handleMuteFriend}
-            onUnmuteFriend={handleUnmuteFriend}
-            onBlockUser={handleBlockUser}
-            onReportUser={handleReportUser}
-            onPanic={handlePanic}
-            emergencyContactIds={emergencyContacts}
-            emergencyEnabled={emergencyEnabled}
-            onSetupEmergency={openSettings}
-            onCreateChannel={handleCreateChannel}
-            onJoinChannel={handleJoinChannel}
-            onLeaveChannel={handleLeaveChannel}
-            myChannelInvites={myChannelInvites}
-            onRefreshChannels={handleRefreshChannels}
-            onChannelAdminAction={handleChannelAdminAction}
-          />
-        </aside>
-
-        {/* Right Console on Desktop / Active Thread + Transceiver on Mobile */}
-        <section
-          className={`${
-            mobilePane === 'thread' ? 'flex' : 'hidden lg:flex'
-          } flex-1 min-h-0 flex-col lg:col-span-7 lg:rounded-3xl lg:border border-zinc-200 dark:border-zinc-800/90 bg-white dark:bg-zinc-900/40 overflow-hidden shadow-xs dark:shadow-none`}
-        >
-          <ThreadHeader
-            targetType={targetType}
-            selectedFriend={selectedFriend}
-            selectedChannel={selectedChannel}
-            displayWsStatus={displayWsStatus}
-            audioArmed={audioArmed}
-            scopedMessageCount={scopedMessages.length}
-            onBack={backToInbox}
-            onClearThread={handleClearCurrentThread}
-          />
-          <UpdateBanner voiceBusy={isRecording || !!playingId || !!liveSpeaker} />
-          <ThreadBanners
-            pushSupported={pushSupported}
-            pushSubscribed={pushSubscribed}
-            pushPermission={pushPermission}
-            nativeNotifState={nativeNotifState}
-            onRequestNotifications={handleRequestNotifications}
-            onOpenNotifSettings={handleOpenNotifSettings}
-            pushLoading={pushLoading}
-            subscribePush={subscribePush}
-            dismissedPushBanner={dismissedPushBanner}
-            setDismissedPushBanner={setDismissedPushBanner}
-            updateAvailable={updateAvailable}
-            setUpdateAvailable={setUpdateAvailable}
-            busyReply={busyReply}
-            setBusyReply={setBusyReply}
-            incomingPanic={incomingPanic}
-            setIncomingPanic={setIncomingPanic}
-            friends={friends}
-            liveSpeaker={liveSpeaker}
-            currentUserId={currentUserId}
-            channelCode={channelCode}
-            audioArmed={audioArmed}
-            targetType={targetType}
-            targetUserId={targetUserId}
-            toggleArmSpeaker={toggleArmSpeaker}
-            incomingAlert={incomingAlert}
-            setIncomingAlert={setIncomingAlert}
-            playingId={playingId}
-            setPlayingId={setPlayingId}
-            setPlayProgress={setPlayProgress}
-            setAudioArmed={setAudioArmed}
-            handlePlayMessage={handlePlayMessage}
-            lockStandbyRef={lockStandbyRef}
-            incomingRing={incomingRing}
-            setIncomingRing={setIncomingRing}
-            setChannelCode={setChannelCode}
-            setTargetType={setTargetType}
-            setTargetUserId={setTargetUserId}
-            setMobilePane={setMobilePane}
-            setTxMode={setTxMode}
-            wsRef={wsRef}
-            audioArmedRef={audioArmedRef}
-          />
-          <MessageFeed
-            queuedSends={queuedSends}
-            currentUserId={currentUserId}
-            cancelQueuedSend={cancelQueuedSend}
-            scopedMessages={scopedMessages}
-            autoClearPlayed={autoClearPlayed}
-            setAutoClearPlayed={setAutoClearPlayed}
-            hasSelectedTarget={hasSelectedTarget}
-            targetType={targetType}
-            selectedFriend={selectedFriend}
-            selectedChannel={selectedChannel}
-            setMobilePane={setMobilePane}
-            playingId={playingId}
-            playProgress={playProgress}
-            handlePlayMessage={handlePlayMessage}
-            feedBottomRef={feedBottomRef}
-          />
-          <VoiceControls
-            targetType={targetType}
-            selectedChannel={selectedChannel}
-            targetSummary={targetSummary}
-            cycleReceivedVolume={cycleReceivedVolume}
-            receivedVolume={receivedVolume}
-            toggleArmSpeaker={toggleArmSpeaker}
-            audioArmed={audioArmed}
-            toggleLockStandby={toggleLockStandby}
-            lockStandby={lockStandby}
-            pushSubscribed={pushSubscribed}
-            pushLoading={pushLoading}
-            pushError={pushError}
-            subscribePush={subscribePush}
-            unsubscribePush={unsubscribePush}
-            isRecording={isRecording}
-            txMode={txMode}
-            setTxMode={setTxMode}
-            setMicError={setMicError}
-            micError={micError}
-            micPromptKind={micPromptKind}
-            onAllowMicrophone={handleAllowMicrophone}
-            onOpenMicSettings={handleOpenMicSettings}
-            onDismissMicPrompt={() => setMicPromptKind(null)}
-            hasSelectedTarget={hasSelectedTarget}
-            handleSendTestVoiceClip={handleSendTestVoiceClip}
-            isUploading={isUploading}
-            listenOnlyBlocked={listenOnlyBlocked}
-            authUser={authUser}
-            audioArmedRef={audioArmedRef}
-            lockStandbyRef={lockStandbyRef}
-            setAudioArmed={setAudioArmed}
-            micLevel={micLevel}
-            formattedRecSec={formattedRecSec}
-            startRecording={startRecording}
-            stopAndSendRecording={stopAndSendRecording}
-            selectedRingTone={selectedRingTone}
-            setSelectedRingTone={setSelectedRingTone}
-            activeSentRing={activeSentRing}
-            ringSentNotice={ringSentNotice}
-            handleSendRing={handleSendRing}
-            handleCancelRing={handleCancelRing}
-          />
-        </section>
-      </main>
-
-      {settingsOpen && (
-        <React.Suspense fallback={null}>
-      <SettingsModal
-        open={settingsOpen}
-        onClose={() => setSettingsOpen(false)}
-        userId={currentUserId}
-        displayName={currentDisplayName}
-        channelCode={channelCode}
-        theme={theme}
-        onSetTheme={setTheme}
-        receivedVolume={receivedVolume}
-        onChangeReceivedVolume={(pct) => {
-          setReceivedVolume(pct);
-          voiceEngine.setReceivedVolume(pct);
-        }}
-        sentGain={sentGain}
-        onChangeSentGain={setSentGain}
-        audioArmed={audioArmed}
-        onToggleAudioArmed={() => void toggleArmSpeaker()}
-        lockStandby={lockStandby}
-        onToggleLockStandby={() => void toggleLockStandby()}
-        onTestSpeaker={() => {
-          void voiceEngine
-            .enableBackgroundSession(`@${currentUserId}`, lockStandbyRef.current)
-            .then((ok) => {
-              if (ok) setAudioArmed(true);
-              void voiceEngine.playLoudTestTone();
-            });
-        }}
-        autoClearPlayed={autoClearPlayed}
-        onToggleAutoClear={() => setAutoClearPlayed((v) => !v)}
-        pushSubscribed={pushSubscribed}
-        pushPermission={pushPermission}
-        pushError={pushError}
-        onTogglePush={() => {
-          if (pushSubscribed) {
-            void unsubscribePush();
-          } else {
-            void subscribePush();
           }
         }}
-        wakeLockActive={wakeLockActive}
-        wakeLockError={wakeLockError}
-        onToggleWakeLock={() => void toggleWakeLock()}
-        lastFcmSend={lastFcmSend}
-        bio={authUser?.bio || ''}
-        avatarColor={authUser?.avatarColor || ''}
-        onSaveProfile={(nextName, nextBio, nextColor) => {
-          void handleUpdateProfile(nextName, nextBio, nextColor);
-        }}
-        onLogout={() => void handleLogout()}
-        onDeleteAccount={handleDeleteAccount}
-        onSubscribeWebPush={subscribePush}
-        onOpenPermissionWizard={() => {
-          setSettingsOpen(false);
-          setForceWizardOpen(true);
-        }}
-        quietHours={quietHours}
-        onChangeQuietHours={(next) => void handleQuietHoursChange(next)}
-        busyMode={busyMode}
-        onToggleBusyMode={(enabled) => void handleToggleBusyMode(enabled)}
-        friends={friends}
-        emergencyContacts={emergencyContacts}
-        emergencyEnabled={emergencyEnabled}
-        onToggleEmergencyEnabled={(enabled) =>
-          void handleToggleEmergencyEnabled(enabled)
-        }
-        onSaveEmergencyContacts={handleSaveEmergencyContacts}
-        onFriendsChanged={() => void refreshFriends()}
       />
-        </React.Suspense>
-      )}
 
-      <InvitePrompt
-        pendingInvite={pendingInvite}
-        sessionLoaded={sessionLoaded}
-        invitePreview={invitePreview}
-        invitePromptError={invitePromptError}
-        inviteBusy={inviteBusy}
-        dismissPendingInvite={dismissPendingInvite}
-        acceptPendingInvite={acceptPendingInvite}
+      <OnboardingModal
+        isOpen={onboardingOpen}
+        profile={profile}
+        onComplete={async (patch: {
+          displayName: string;
+          avatarKey: AvatarKey;
+          countryCode: string;
+          onboardingCompleted: boolean;
+        }) => {
+          setPostSignupCustomizePending(false);
+          if (typeof window !== 'undefined') {
+            try {
+              window.localStorage.removeItem('bv_post_signup_customize');
+            } catch {
+              // Ignore storage restriction
+            }
+          }
+          await handleUpdateProfile(patch);
+          setOnboardingOpen(false);
+        }}
+        onSkip={async () => {
+          await dismissPostSignupCustomize();
+          setOnboardingOpen(false);
+        }}
       />
-    </div>
+      <OfflineIndicator onPlayOffline={() => setActiveNav('home')} />
+      {renderDirectInvitePopup()}
+      <AnimatePresence>
+        {showBootSplash && (
+          <SplashScreen
+            key="boot-splash-overlay"
+            reducedMotion={settings.reducedMotion}
+            readyToDismiss
+            onDismiss={dismissBootSplash}
+          />
+        )}
+      </AnimatePresence>
+    </MotionConfig>
   );
 }

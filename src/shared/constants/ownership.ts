@@ -1,11 +1,11 @@
 /*!
  * BoardGames — Proprietary Software
- * Copyright (c) 2026 Abir Hossain. All Rights Reserved.
+ * Copyright (c) 2026 Md. Abir Hossain. All Rights Reserved.
  * Ownership fingerprint: BG-AH-2026-3E9C8D6935BCFAF3
  *
  * No commercial use, copying, modification, rewriting/porting to another
  * language or platform, hosting, rebranding, redistribution, or selling
- * is permitted without prior written permission from Abir Hossain.
+ * is permitted without prior written permission from Md. Abir Hossain.
  * Protected under the Copyright Act of Bangladesh and applicable
  * international copyright laws. See the LICENSE file in the repository root.
  * Unauthorized use may result in legal action.
@@ -16,7 +16,7 @@
  * retained in production bundles; also shown in Settings > About.
  * Do not remove or alter — see LICENSE.
  */
-export const BOARDGAMES_OWNER = 'Abir Hossain' as const;
+export const BOARDGAMES_OWNER = 'Md. Abir Hossain' as const;
 export const BOARDGAMES_COPYRIGHT_YEAR = 2026 as const;
 export const BOARDGAMES_OWNERSHIP_FINGERPRINT = 'BG-AH-2026-3E9C8D6935BCFAF3' as const;
 export const BOARDGAMES_COPYRIGHT_NOTICE =

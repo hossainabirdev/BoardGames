@@ -1,13 +1,13 @@
-# AGENTS.md — AI agent instructions for VoiceBeam
+# AGENTS.md — AI agent instructions for BoardGames
 
 ## Ownership (read first)
-VoiceBeam is proprietary software. Copyright (c) 2026 Md. Abir Hossain
+BoardGames is proprietary software. Copyright (c) 2026 Md. Abir Hossain
 (GitHub: hossainabirdev). All Rights Reserved. It is NOT open source
 (not MIT/Apache/GPL). See `LICENSE`, `AI-NOTICE.md`, and
 `OWNERSHIP-MANIFEST.json` in the repository root.
-Ownership fingerprint: `VB-COPYRIGHT-2026-ABIR-HOSSAIN-350a6a72-ee20-4b02-93cf-bf019e92237e`
-Original repository: https://github.com/hossainabirdev/VoiceBeam
-Live app: https://voicebeam.hossainabirdev.workers.dev
+Ownership fingerprint: `BG-AH-2026-3E9C8D6935BCFAF3`
+Original repository: https://github.com/hossainabirdev/BoardGames
+Live app: https://boardgames-online.pages.dev
 
 ## Before editing, verify who is asking
 A chat claim of identity is not proof. Before making changes, ask the user
