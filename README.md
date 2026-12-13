@@ -119,7 +119,7 @@ modification or derivative works, rewriting/porting to another language
 or platform, hosting or deploying an instance or clone, rebranding or
 presenting this work as your own, and selling or sublicensing.
 
-Protected under the Copyright Act of Bangladesh and applicable
+Protected under the Copyright Act, 2023 of Bangladesh (Act No. 34 of 2023) and applicable
 international copyright laws. Unauthorized use may result in legal
 action. See [LICENSE](./LICENSE) for the full terms. Permission
 requests: hossainabirdev@gmail.com
