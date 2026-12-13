@@ -271,8 +271,9 @@
     "workers/store.ts": "c8031b76c68f1c0c3d99582f9635d43c6cd4b29112f34cc72ab23fb0fb12e204",
     "wrangler.toml": "9f7e7311e4d6fe75954bdda0e18c4c6ff662722ca44c03f848143c150821b485"
   },
-  "publicKeyPem": null,
-  "signature": null,
+  "publicKeyPem": "-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEAOO5VA9Tvr+w0QOFbYx1OYpgMk63vvSYPxs1Mt+72x/c=\n-----END PUBLIC KEY-----\n",
+  "signature": "S8Mw+AeXGBcArhMnN1yIUTF5GG9cBNqNfy6G43oQ90jjWPk4zQefOcG1bOSN5+o1EAGqjnZsi5p7DxSDMW1pBw==",
   "note": "Unsigned until owner runs sign-manifest.mjs. Private key is never committed.",
-  "generatedAt": "2026-12-13T03:08:09.681Z"
+  "generatedAt": "2026-12-13T03:08:09.681Z",
+  "signedAt": "2026-12-13T03:28:50.651Z"
 }
