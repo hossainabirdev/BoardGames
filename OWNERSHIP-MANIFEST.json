@@ -12,12 +12,12 @@
     ".env.example": "e4ee8f8d7b4f889abbc0d42f49ca0220887ca00b27146e0b76f3ab1b88299bd6",
     ".github/workflows/deploy.yml": "15d20532a83c4bfc0bb77cc3a14a6a49df990f4d4b151759082d9ced0c968f3c",
     ".gitignore": "665489cfbf24b32d3f87d51bc70aabf3557f48a7e1e67c8c446a45029cc88315",
-    "AGENTS.md": "6f30bc82a9113f2e0c4fca0c7021b987729c6bfbf64876eddc29777fb3f3f863",
-    "AI-NOTICE.md": "a5bc0e87a970a55190d412d6a6326b0dcc08eb6d3a273303bcc543f8623238f0",
+    "AGENTS.md": "2b68fea581d1a3c630fd478077ae090be8c0632cfdec27999cb9b89933c432ad",
+    "AI-NOTICE.md": "58b7b3c466b53bfaa9d12fefb538b869c7dcb40697fb0b1c03af38732cb9c65b",
     "AI_STUDIO_UPLOAD.md": "3d15afacf4fd01a6e24e571d9be4e183ce4cc078c2c081eae6144e58decc254a",
     "CLOUDFLARE.md": "68e16400c4f34b262cc5a60a47f5518eb0bb861cd8f42b521e098bf4c132eb0e",
     "DEPLOY.md": "571d97ee27580ff385b82086030731ca074346596a7dfafed5bc409b9fce9f04",
-    "LICENSE": "0ba8cb4ee6f964815a4952c0ec59cbc124a5b99547221c28834e121bda1c05f0",
+    "LICENSE": "aa10232dfe4127b9e186dd9d7f31938a4a78ee1d7accfd6d8a6dbd53a48af51c",
     "PLAYSTORE.md": "21a984da4971d799be08358e539211eb4a1f28d25092daedac90c88ec25ded53",
     "README.md": "a8c159cca16040676a8bf0544b17f78a3ccb098b2d003c46ae069c47dfe5197e",
     "REPORT.md": "4f235255173c7175a4f5e40bc3a003eb43bbaa3c6b103801924a3a3edfd9db26",
@@ -269,8 +269,8 @@
     "wrangler.toml": "9f7e7311e4d6fe75954bdda0e18c4c6ff662722ca44c03f848143c150821b485"
   },
   "publicKeyPem": "-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEAOO5VA9Tvr+w0QOFbYx1OYpgMk63vvSYPxs1Mt+72x/c=\n-----END PUBLIC KEY-----\n",
-  "signature": "ct6q140RgEvb71G0Qm8ppIBzIrTtx0mmnJPaM+1RAOrVmaatfvbLUu8CaCOKKAvvl5e37Si5amO2MulX1Nn3Ag==",
+  "signature": "l4r5SbkRG/UlyrQOeZK7hYjUGMOujUVMU5BmIAd9jdkvJCBGaDIk26MUvCpigROnWOfk2/1WU5K+pBtok/D/CQ==",
   "note": "Unsigned until owner runs sign-manifest.mjs. Private key is never committed.",
-  "generatedAt": "2026-12-13T04:09:05.762Z",
-  "signedAt": "2026-12-13T04:11:02.173Z"
+  "generatedAt": "2026-12-13T04:35:48.450Z",
+  "signedAt": "2026-12-13T04:36:05.397Z"
 }
