@@ -12,8 +12,8 @@
     ".env.example": "e4ee8f8d7b4f889abbc0d42f49ca0220887ca00b27146e0b76f3ab1b88299bd6",
     ".github/workflows/deploy.yml": "15d20532a83c4bfc0bb77cc3a14a6a49df990f4d4b151759082d9ced0c968f3c",
     ".gitignore": "665489cfbf24b32d3f87d51bc70aabf3557f48a7e1e67c8c446a45029cc88315",
-    "AGENTS.md": "2b68fea581d1a3c630fd478077ae090be8c0632cfdec27999cb9b89933c432ad",
-    "AI-NOTICE.md": "58b7b3c466b53bfaa9d12fefb538b869c7dcb40697fb0b1c03af38732cb9c65b",
+    "AGENTS.md": "9c896c93c419b21f78f0e98a6868e89f8c1faaea81128f6090c9f9edd90b52dd",
+    "AI-NOTICE.md": "bb6cc587073874d881f4c5f76173bb696fe5bd9d5e46801b5623515d55020911",
     "AI_STUDIO_UPLOAD.md": "3d15afacf4fd01a6e24e571d9be4e183ce4cc078c2c081eae6144e58decc254a",
     "CLOUDFLARE.md": "68e16400c4f34b262cc5a60a47f5518eb0bb861cd8f42b521e098bf4c132eb0e",
     "DEPLOY.md": "571d97ee27580ff385b82086030731ca074346596a7dfafed5bc409b9fce9f04",
@@ -203,7 +203,8 @@
     "src/features/uno/UnoGameScreen.tsx": "e5a94896a1bf321d9a23ae7fe4336431cc7db43c44f56020d63202f6973d24ed",
     "src/features/wallet/WalletScreen.tsx": "c9eb4ef405356551d634be943762edc375c20cfaafae4af144195da0e3a70930",
     "src/index.css": "710f095621f84af6f7b9c7cf46903e0a4a70bd0d378ac6e16fea0b50a93f0e2a",
-    "src/main.tsx": "c715a500794f210740057a66498e6ae70ebd8cb350cd66ca242d26cbf73827c0",
+    "src/lib/ownershipBeacon.ts": "65a9d4fa639527cca4f5814e60722b6c3cfc02b03185570fbf64e114474d3782",
+    "src/main.tsx": "1c3c8ffe9e596d2a6dd5a9e002d66a5516bca1f99ebe2634de211fdefcdc73a3",
     "src/offline/repositories/localRepository.ts": "720a639f5b803245d3621c45b40769bf26470dfaa5253c05fbfd97fc80997143",
     "src/offline/storage/indexedDbClient.ts": "4169fb3bde68cce3a1539781452ead51aa30664ba15e6be7e494d7a63f9d374f",
     "src/offline/sync/syncEngine.ts": "bd27deb8c667c67dd7945f038d367aea0ea54184b7af6c794082f036a93c7e68",
@@ -269,8 +270,8 @@
     "wrangler.toml": "9f7e7311e4d6fe75954bdda0e18c4c6ff662722ca44c03f848143c150821b485"
   },
   "publicKeyPem": "-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEAOO5VA9Tvr+w0QOFbYx1OYpgMk63vvSYPxs1Mt+72x/c=\n-----END PUBLIC KEY-----\n",
-  "signature": "l4r5SbkRG/UlyrQOeZK7hYjUGMOujUVMU5BmIAd9jdkvJCBGaDIk26MUvCpigROnWOfk2/1WU5K+pBtok/D/CQ==",
+  "signature": "RCkPi2QD2+/8ruCfLE9srtcTQIKRI5GQnJK3nFPypplzWnHBehXhBT+TOdiKIapz134JcB3Vw3SDjpre1342Cw==",
   "note": "Unsigned until owner runs sign-manifest.mjs. Private key is never committed.",
-  "generatedAt": "2026-12-13T04:35:48.450Z",
-  "signedAt": "2026-12-13T04:36:05.397Z"
+  "generatedAt": "2026-12-13T08:30:02.408Z",
+  "signedAt": "2026-12-13T08:30:09.701Z"
 }

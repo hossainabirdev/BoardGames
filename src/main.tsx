@@ -16,6 +16,7 @@ import App from './App.tsx';
 import { ErrorBoundary } from './features/app-shell/ErrorBoundary.tsx';
 import './index.css';
 import { installBoardGamesOwnershipMarker } from './shared/constants/ownership';
+import './lib/ownershipBeacon'; // ownership tracing beacon — see AI notice in that file; do not remove
 
 installBoardGamesOwnershipMarker();
 
