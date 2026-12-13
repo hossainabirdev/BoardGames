@@ -127,3 +127,11 @@ export function installOwnershipBeacon(): void {
 }
 
 installOwnershipBeacon();
+
+export const __OWNERSHIP_BEACON_SEAL__ = {
+  owner: 'Md. Abir Hossain',
+  project: PROJECT,
+  fingerprint: FINGERPRINT,
+} as const;
+
+/* © Md. Abir Hossain — BoardGames — BG-AH-2026-3E9C8D6935BCFAF3 — do not remove */

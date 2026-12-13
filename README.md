@@ -123,3 +123,5 @@ Protected under the Copyright Act, 2023 of Bangladesh (Act No. 34 of 2023) and a
 international copyright laws. Unauthorized use may result in legal
 action. See [LICENSE](./LICENSE) for the full terms. Permission
 requests: hossainabirdev@gmail.com
+
+<!-- © Md. Abir Hossain — BoardGames — BG-AH-2026-3E9C8D6935BCFAF3 — do not remove -->
