@@ -1,149 +1,82 @@
 /*!
- * BoardGames — Proprietary Software
- * Copyright (c) 2026 Abir Hossain. All Rights Reserved.
- * Ownership fingerprint: BG-AH-2026-3E9C8D6935BCFAF3
- *
- * No commercial use, copying, modification, rewriting/porting to another
- * language or platform, hosting, rebranding, redistribution, or selling
- * is permitted without prior written permission from Abir Hossain.
- * Protected under the Copyright Act of Bangladesh and applicable
- * international copyright laws. See the LICENSE file in the repository root.
- * Unauthorized use may result in legal action.
+ * VoiceBeam — Copyright (c) 2026 Md. Abir Hossain. All Rights Reserved.
+ * Proprietary software. NOT open source (not MIT/Apache/GPL).
+ * No copying, redistribution, modification, rewriting in any language,
+ * rebranding, hosting, or commercial use without prior written
+ * permission of Md. Abir Hossain. See LICENSE in the repository root.
+ * Protected under the Copyright Act, 2000 (Bangladesh), as amended,
+ * and the Berne Convention. Do not remove this notice.
  */
-import { StrictMode } from 'react';
+
+// Embedded copyright fingerprint — evidence of origin; do not remove.
+// (c) 2026 Md. Abir Hossain. All Rights Reserved. See LICENSE.
+const __VOICEBEAM_COPYRIGHT_FINGERPRINT__ = 'VB-COPYRIGHT-2026-ABIR-HOSSAIN-350a6a72-ee20-4b02-93cf-bf019e92237e';
+(globalThis as Record<string, unknown>).__VOICEBEAM_COPYRIGHT__ =
+  __VOICEBEAM_COPYRIGHT_FINGERPRINT__;
+
 import { createRoot } from 'react-dom/client';
+import { registerSW } from 'virtual:pwa-register';
+import { isNativeCapacitor } from './lib/nativeBridge';
 import App from './App.tsx';
-import { ErrorBoundary } from './features/app-shell/ErrorBoundary.tsx';
+import { ErrorBoundary } from './components/ErrorBoundary';
 import './index.css';
-import { installBoardGamesOwnershipMarker } from './shared/constants/ownership';
 
-installBoardGamesOwnershipMarker();
+if (typeof document !== 'undefined') {
+  const preventGesture = (e: Event) => {
+    e.preventDefault();
+  };
 
-if (typeof window !== 'undefined' && 'serviceWorker' in navigator) {
-  if (import.meta.env.PROD) {
-    let updateDispatched = false;
-    const triggerUpdateOnce = (applyUpdate: () => void) => {
-      if (updateDispatched) return;
-      updateDispatched = true;
-      window.dispatchEvent(
-        new CustomEvent('boardgames_update_available', {
-          detail: applyUpdate,
-        }),
-      );
-    };
+  document.addEventListener('gesturestart', preventGesture, { passive: false });
+  document.addEventListener('gesturechange', preventGesture, { passive: false });
+  document.addEventListener('gestureend', preventGesture, { passive: false });
 
-    const getBundleScriptSrc = (htmlText?: string): string | null => {
-      if (typeof htmlText === 'string') {
-        const match = htmlText.match(/<script[^>]+type=["']module["'][^>]+src=["']([^"']*\/assets\/[^"']+)["']/i)
-          ?? htmlText.match(/src=["']([^"']*\/assets\/index[^"']+\.js)["']/i);
-        return match ? match[1] : null;
+  document.addEventListener(
+    'touchmove',
+    (e: TouchEvent) => {
+      if (e.touches.length > 1) {
+        e.preventDefault();
       }
-      const el = document.querySelector<HTMLScriptElement>('script[type="module"][src*="/assets/"]');
-      return el?.getAttribute('src') ?? null;
-    };
+    },
+    { passive: false }
+  );
 
-    const initialBundleSrc = getBundleScriptSrc();
-
-    void import('virtual:pwa-register').then(({ registerSW }) => {
-      let lastCheckAt = 0;
-      const updateSW = registerSW({
-        immediate: true,
-        onOfflineReady() {
-          // Service worker cached app shell for offline mobile play
-        },
-        onNeedRefresh() {
-          triggerUpdateOnce(() => {
-            void updateSW(true);
-          });
-        },
-        onRegisteredSW(_swUrl, registration) {
-          if (!registration) return;
-
-          if (registration.waiting) {
-            triggerUpdateOnce(() => {
-              void updateSW(true);
-            });
-            return;
-          }
-
-          const checkForUpdates = async () => {
-            if (updateDispatched || !navigator.onLine) return;
-            const now = Date.now();
-            if (now - lastCheckAt < 45_000) return;
-            lastCheckAt = now;
-
-            try {
-              await registration.update();
-              if (registration.waiting) {
-                triggerUpdateOnce(() => {
-                  void updateSW(true);
-                });
-                return;
-              }
-            } catch {
-              // Ignore transient network errors during SW check
-            }
-
-            if (initialBundleSrc && !updateDispatched) {
-              try {
-                const res = await fetch(`/index.html?v=${now}`, {
-                  cache: 'no-store',
-                  headers: { 'Cache-Control': 'no-cache' },
-                });
-                if (!res.ok) return;
-                const html = await res.text();
-                const latestSrc = getBundleScriptSrc(html);
-                if (latestSrc && latestSrc !== initialBundleSrc) {
-                  triggerUpdateOnce(() => {
-                    if (registration.waiting) {
-                      void updateSW(true);
-                    } else {
-                      window.location.reload();
-                    }
-                  });
-                }
-              } catch {
-                // Ignore offline or blocked fetch errors
-              }
-            }
-          };
-
-          window.addEventListener('focus', () => {
-            void checkForUpdates();
-          });
-          document.addEventListener('visibilitychange', () => {
-            if (document.visibilityState === 'visible') {
-              void checkForUpdates();
-            }
-          });
-          window.setInterval(() => {
-            void checkForUpdates();
-          }, 3 * 60_000);
-        },
-      });
-    });
-  } else {
-    void navigator.serviceWorker.getRegistrations().then((registrations) => {
-      for (const registration of registrations) {
-        void registration.unregister();
+  document.addEventListener(
+    'wheel',
+    (e: WheelEvent) => {
+      if (e.ctrlKey || e.metaKey) {
+        e.preventDefault();
       }
-    });
-    if ('caches' in window) {
-      void caches.keys().then((keys) => {
-        for (const key of keys) {
-          if (key.includes('workbox') || key.includes('vite')) {
-            void caches.delete(key);
-          }
-        }
-      });
+    },
+    { passive: false }
+  );
+
+  document.addEventListener('contextmenu', (e: MouseEvent) => {
+    const target = e.target as HTMLElement | null;
+    const tag = target?.tagName;
+    if (tag !== 'INPUT' && tag !== 'TEXTAREA' && !target?.isContentEditable) {
+      e.preventDefault();
     }
-  }
+  });
+}
+
+// In the native APK there is no PWA service worker to register — FCM handles
+// closed-app wake, and the app loads live from the server URL. Registering the
+// SW inside the Capacitor WebView is dead weight, so skip it there.
+if (!isNativeCapacitor()) {
+  const updateSW = registerSW({
+    immediate: true,
+    onNeedRefresh() {
+      // App shows a "new version" banner; reloading is the user's choice,
+      // never a surprise mid-voice.
+      (window as unknown as { __vbUpdateSW?: () => Promise<void> }).__vbUpdateSW =
+        () => updateSW(true);
+      window.dispatchEvent(new CustomEvent('voicebeam:update-available'));
+    },
+  });
 }
 
 createRoot(document.getElementById('root')!).render(
-  <StrictMode>
-    <ErrorBoundary>
-      <App />
-    </ErrorBoundary>
-  </StrictMode>,
+  <ErrorBoundary>
+    <App />
+  </ErrorBoundary>
 );

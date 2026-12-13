@@ -1,125 +1,184 @@
-# BoardGames — Classic Tabletop & Strategy Arena
+<div align="center">
 
-BoardGames is a full-stack multiplayer and offline tabletop gaming platform built with React 19, TypeScript, Tailwind CSS v4, Express, WebSockets (`ws`), IndexedDB, and Firebase Firestore.
+![VoiceBeam](assets/banner.gif)
 
-Play **01. Ludo (2P–6P)**, **02. Chess**, **03. Carrom**, and **04. Connect 4** offline vs adaptive AI, locally via Pass & Play, in free private rooms with friends, or in ranked online quick matches.
+### Your voice, out of their speaker — instantly.
 
----
+**VoiceBeam** is a direct voice-relay app. Claim a unique `@ID`, add your friends, and speak or ring
+straight out of their phone's speaker — **even when the app is completely closed**.
+No call screen. No answer button. The app stays where it is; the sound simply comes out,
+like a speaker box in the room.
 
-## Key Features
+🌐 **Live app:** https://voicebeam.hossainabirdev.workers.dev
+📱 **Android APK (latest):** https://github.com/hossainabirdev/VoiceBeam/releases/latest/download/VoiceBeam.apk
 
-### Four Complete Game Engines
-1. **01. Ludo (`2P`, `3P`, `4P`, `5P`, `6P`)**
-   - Classic 15×15 quadrant board (`2P`, `3P`, `4P`) with 52 outer cells and 8 safe squares.
-   - Dedicated 6-arm hexagonal **Star Ludo** SVG board (`5P`, `6P`) with 54 outer cells, 12 safe squares, purple & orange seats, and 6-slice center goal palace.
-   - Authentic rules: 6-to-deploy, bonus rolls on 6/capture/goal, three-sixes forfeit, exact goal entry.
-2. **02. Chess**
-   - Full FIDE rules powered by `chess.js` (castling, en passant, pawn promotion modal, stalemate, threefold repetition, insufficient material, fifty-move rule).
-   - Optional blitz/rapid clocks, move undo (offline), captured material balance, and SAN move history drawer.
-3. **03. Carrom (`Singles 1v1` & `Doubles 2v2`)**
-   - Deterministic 2D rigid-body physics engine with friction, pocket rebounds, striker placement validation, optional aiming guide, and Red Queen (+3) cover rules.
-4. **04. Connect 4**
-   - 7×6 vertical gravity rack with smooth disc-drop animation, winning line highlight, move undo, and Minimax alpha-beta AI.
-
-### Polished Gameplay Experience
-- **Adaptive AI (`Easy`, `Medium`, `Hard`, `Expert`)**: All games launch with clean `vs AI` and `Pass & Play` options.
-- **In-Game Pause Menu**: Freeze AI turn timers and Chess clocks mid-match, toggle sound effects, view game-specific Quick Rules, restart, or exit cleanly.
-- **Win Celebration**: Animated trophy crest and celebratory confetti burst inside match result modals (honoring `prefers-reduced-motion`).
-- **Multiplayer & Friends**: Authoritative Express + WebSocket (`ws`) server supporting Quick Match (with optional AI opponent after 8s wait), free 6-character Private Friend Rooms, live friend invites, and corner match chat.
-- **Unified Leaderboards & Cloud Sync**: One entry per unique player ID across `All Games` and per-game tabs (`Ludo`, `Chess`, `Carrom`, `Connect 4`), inspectable player cards, IndexedDB offline-first persistence, and Firebase Firestore cross-device sync.
-- **Coin Wallet & Achievements**: Daily coin bonus, rewarded ad simulation / Ad-Free VIP passes, 27 unlockable achievements, and an AdMob-ready monetization slot architecture.
+</div>
 
 ---
 
-## Future Game Expansion Slots
+## ✨ What it does
 
-BoardGames reserves catalog slots (`05+`) for upcoming games:
-- **05. Snakes & Ladders** (`2P–6P`)
-- **06. Checkers / Draughts** (`1v1`)
-- **07. Color Cards Arena** (`2P–6P`)
+| | |
+|---|---|
+| 🆔 **Direct `@ID` routing** | Every user claims a unique `@ID`. Friends you accept can reach you directly — no phone numbers. |
+| 🔊 **Auto-pass voice** | Hold to speak, release to send. Your voice plays out of their speaker — app open, backgrounded, or fully closed. Received volume is fully user-controlled and follows the phone volume. |
+| 🔔 **Ring Ping** | Send a ring instead of a voice. 20 short built-in tones — the selected tone plays once, then stops by itself. |
+| 🎙️ **Talk Live** | Real-time live voice streaming between two online devices. |
+| 👥 **Friends & channels** | Friend requests, a contact inbox, private group channels with admin roles, join approval and listen-only mode. No public channels, ever. |
+| 🕐 **Disappearing voice** | A clip deletes itself after it is heard; all voice auto-removes after 24 hours. |
+| 🔇 **Mute, Busy, Quiet Hours** | Temporary per-friend mute (ring still rings), busy auto-reply, and scheduled quiet hours. |
+| 🚨 **Emergency button** | Optional. Hold to alert up to 5 contacts you chose — loud siren, overrides mute/busy/quiet. |
+| 🔗 **Invite links** | Signed friend and channel invite links that open straight in the app. |
+| 🛡️ **Block & report** | Block or report anyone; blocked users cannot reach you at all. |
+| 📥 **Voice inbox** | Missed clips wait in the inbox — for up to 24 hours, then they are gone. |
+| 🛡️ **Permission wizard** | Guided setup for notifications, autostart, battery and background-run permissions so closed-app wake-up actually works on strict OEM phones (Infinix, Samsung, Oppo/ColorOS, Xiaomi, Vivo…). |
+| 📲 **Web + Android** | Installable PWA for any browser, plus a native Android app (Capacitor) for true closed-app loud playback. |
 
-### How to Add a New Game
-1. Add the new ID to `GameId` in `src/shared/types/domain.ts` and promote its entry from `UPCOMING_GAME_SLOTS` to `GAME_CATALOG` in `src/shared/constants/games.ts`.
-2. Add visual theme tokens in `src/shared/constants/gameTheme.ts`.
-3. Create deterministic rules under `src/engines/<gameId>/`, AI under `src/ai/<gameId>/`, and responsive UI under `src/features/<gameId>/`.
-4. Wire launch config in `src/features/games/GameModeModal.tsx`, `src/App.tsx`, and optional online actions in `server/roomManager.ts`.
+## 🚀 How closed-app auto-pass works
 
----
+A pure PWA cannot play audio when closed — a service worker can only show a notification.
+VoiceBeam solves this with a native Android layer:
 
-## Tech Stack
+```mermaid
+flowchart LR
+    A[📱 Sender<br/>hold to speak / ring] -->|WebSocket / HTTPS| B[☁️ Cloudflare Worker<br/>VoiceRelayDO]
+    B -->|app open: WebSocket| C[🔊 Instant playback]
+    B -->|app closed: FCM high-priority<br/>data push| D[🤖 Android foreground<br/>service]
+    D --> E[🔊 Selected tone / voice clip<br/>auto-plays at your set volume]
+```
 
-- **Frontend**: React 19, TypeScript, Vite, Tailwind CSS v4, Lucide Icons, Motion (`motion/react`)
-- **Backend**: Cloudflare Worker + D1 + Durable Objects (`workers/`, `boardgames-api` / `boardgames-db`)
-- **Persistence**: IndexedDB (`localRepository`) + D1 via the Worker API
-- **Testing & Quality**: Vitest, TypeScript (`tsc --noEmit`), ESLint
+1. **App open** → voice streams over WebSocket and plays instantly.
+2. **App closed** → the Worker sends a high-priority, data-only FCM push. A native Kotlin
+   foreground service wakes up and plays the voice clip or the selected
+   ring tone once — no call UI, no tap needed. Closed-app delivery lands in about 1–2 seconds.
 
----
+## 🧱 Tech stack
 
-## Local Development & Verification
+- **Frontend:** React 19 · Vite · Tailwind CSS v4 · installable PWA (`vite-plugin-pwa`)
+- **Backend:** Cloudflare Worker + SQLite **Durable Object** (`VoiceRelayDO`) — accounts, friends,
+  channels, clips and push tokens all live in one stateful relay; WebSocket for live voice,
+  VAPID Web Push for the browser
+- **Android:** Capacitor 9 shell + hand-written Kotlin (`VoiceBeamMessagingService`,
+  `VoicePlaybackForegroundService`, `VoiceBeamNativePlugin`) — FCM wake-up, speaker boost,
+  bundled tone audio in `res/raw`
+- **Push:** Firebase Cloud Messaging (data-only, high priority) — Firebase is only the postman;
+  no Firebase database, auth or hosting
+- **CI:** GitHub Actions builds the APK; Cloudflare Workers Builds deploys the Worker on every push
 
-No extra API keys are required to run the frontend locally. The Worker needs `SESSION_SECRET` (set it in `.dev.vars` for local `wrangler dev`, or via `wrangler secret put SESSION_SECRET` for deploys); without it auth fails closed.
+## 📁 Project structure
+
+```
+VoiceBeam/
+├── src/                  # React app (UI, audio engine, native bridge, service worker)
+│   ├── components/       # Auth, inbox, settings, permission wizard…
+│   └── lib/              # audioEngine (tones), nativeBridge (FCM token), api
+├── worker/index.ts       # Cloudflare Worker + VoiceRelayDO (SQLite Durable Object)
+├── native/android/       # Kotlin native layer, copied into the Capacitor project at build
+│   └── app/src/main/
+│       ├── java/dev/hossainabir/voicebeam/   # FCM service, playback service, plugin
+│       └── res/raw/      # Bundled ring tones (tone_*.wav)
+├── scripts/apply-native.mjs   # Copies native/ into android/ during cap sync
+├── .github/workflows/    # "Build Android APK" (manual dispatch)
+├── assets/               # App icon, splash, README banner
+└── wrangler.jsonc        # Worker + Durable Object bindings
+```
+
+## 🛠️ Getting started
+
+### Web app (Cloudflare)
 
 ```bash
-# 1. Install dependencies
 npm install
-
-# 2. Run unit & integration tests
-npx vitest run
-
-# 3. Validate TypeScript types
-npm run lint
-
-# 4. Start the frontend dev server
-npm run dev
-
-# 5. Build for production
-npm run build
+npm run dev        # local development (Express + Vite)
+npm run build      # production build
+npx wrangler dev   # preview with the real Worker runtime
 ```
 
-> **Deploy Note:** Manual deploy steps live in [DEPLOY.md](./DEPLOY.md) — Worker + D1 + Pages. The legacy Express server (`server.ts`) is reference-only and is not deployed.
+Deploy by connecting this repo to **Cloudflare Workers Builds** (build command `npm run build`,
+deploy command `npx wrangler deploy`), or run `npm run deploy` yourself.
 
----
+**Worker secrets** (Cloudflare dashboard → your Worker → Settings → Variables and secrets,
+**Production** environment):
 
-## Project Structure
+| Secret | Purpose |
+|---|---|
+| `SESSION_SECRET` | Session cookie signing |
+| `VAPID_PUBLIC_KEY` / `VAPID_PRIVATE_KEY` | Browser Web Push |
+| `FCM_SERVICE_ACCOUNT` | Firebase service-account JSON — lets the Worker send FCM pushes |
 
-```text
-├── server.ts                  # Legacy Express reference (not deployed)
-├── server/                    # Legacy room manager, matchmaking & store (reference)
-├── src/
-│   ├── ai/                    # Game AI heuristics (Ludo, Chess, Carrom, Connect 4)
-│   ├── design-system/         # Reusable UI components, Pause Modal, Win Celebration
-│   ├── engines/               # Pure deterministic rule engines
-│   ├── features/              # Screens & game boards (Home, Ludo, Chess, Carrom, Connect 4, Online, Friends, Wallet, Settings)
-│   ├── offline/               # IndexedDB repository & offline queue
-│   ├── services/              # Audio, haptics, Cloudflare sync, WebSocket client
-│   └── shared/                # Types, catalog, economy constants, URL helpers
-├── workers/                   # Cloudflare Worker backend (API, auth, D1, rooms)
-├── wrangler.toml              # Worker + D1 + Durable Object config
-└── tests/                     # Vitest test suites
-```
+> ⚠️ The service-account JSON is a **server secret**. Never commit it, never share it,
+> and never screenshot it.
 
----
+### Android app
 
-## Security Notes
+The APK is built by GitHub Actions — no local Android SDK needed:
 
-- Never commit `.env`, `.data/`, `.data-test/`, or private service-account credentials.
-- All signing secrets (`SESSION_SECRET`, `GOOGLE_CLIENT_ID`) belong in Worker secrets / runtime environment variables — never in the repo. Firebase is fully off: no Firebase config, SDK, or project remains in this version.
+1. Add the `GOOGLE_SERVICES_JSON` secret in GitHub (repo → Settings → Secrets → Actions)
+   containing your Firebase `google-services.json` for package `dev.hossainabir.voicebeam`.
+2. Go to **Actions → Build Android APK → Run workflow**.
+3. Download the `voicebeam-apk` artifact, or attach `VoiceBeam.apk` to a GitHub Release
+   for a direct download link.
 
-## License
+> 🔑 **Two Firebase files, two places:** the *service-account JSON* goes to the Cloudflare
+> Worker secret (server sends), `google-services.json` goes into the Android app (phone receives).
+> Mixing them up is the #1 setup mistake.
 
-© 2026 Abir Hossain. All Rights Reserved. Ownership fingerprint: `BG-AH-2026-3E9C8D6935BCFAF3`
+### Phone setup (important!)
 
-BoardGames is **proprietary software** — it is not open source. This
-repository is public for viewing and personal, non-commercial learning
-only; no license or permission is granted by its public availability.
+For closed-app wake-up, the phone must let VoiceBeam run in the background. The in-app
+**Permission Wizard** walks through it, but on strict OEM phones also check manually:
 
-Without prior written permission from Abir Hossain, the following are
-strictly prohibited: commercial use, copying, redistribution,
-modification or derivative works, rewriting/porting to another language
-or platform, hosting or deploying an instance or clone, rebranding or
-presenting this work as your own, and selling or sublicensing.
+- **Autostart / Auto-launch:** ON
+- **Run in background / Allow background activity:** ON
+- **Battery:** Unrestricted / Don't optimize
+- **Notifications:** Allowed
 
-Protected under the Copyright Act of Bangladesh and applicable
-international copyright laws. Unauthorized use may result in legal
-action. See [LICENSE](./LICENSE) for the full terms. Permission
-requests: hossainabirdev@gmail.com
+## ⚠️ Known limitations
+
+- **iOS:** closed-app loud auto-play is not available yet (needs VoIP push + CallKit).
+  The web version works while open.
+- **Web/PWA:** with the tab closed you get a notification only — browsers cannot auto-play audio.
+- **Force-stop:** if the user force-stops the app, Android blocks FCM wake-up until it is opened again.
+- **Google Play services required** for FCM delivery; Android 8+ for the APK.
+- **Internet required** on both sides. Voice pushes live up to 5 minutes offline
+  (the clip still waits in the inbox for 24 hours).
+
+## 🗺️ Roadmap
+
+- [x] Token heartbeat — self-healing push registration
+- [x] Quiet hours & per-friend mute
+- [ ] Hardware PTT button / Bluetooth
+- [ ] iOS VoIP push + CallKit
+- [ ] Play Store release
+
+## 👤 Author
+
+Built by **Md. Abir Hossain** — [@hossainabirdev](https://github.com/hossainabirdev)
+
+## 📄 License
+
+**Proprietary — © 2026 Md. Abir Hossain. All Rights Reserved.**
+This is **not** open source (not MIT, Apache, or GPL).
+
+- ✅ Source is visible for personal learning and evaluation only
+- ✅ Official releases may be used for personal, non-commercial use
+- ❌ No commercial use, selling, or paid services
+- ❌ No copying or redistribution, in whole or in part
+- ❌ No modification, derivative work, or rewriting in another language/framework
+- ❌ No rebranding, white-labelling, or use of the VoiceBeam name/logo
+- ❌ No hosting or operating it (or a derivative) as a service for others
+- ❌ No removing copyright notices, attribution, or the embedded fingerprint
+
+Protected under the Copyright Act, 2000 (Bangladesh), as amended, and the
+Berne Convention. Infringing copies may face takedown and legal action.
+Any use beyond the above requires prior written permission from
+Md. Abir Hossain. See the full terms in [LICENSE](LICENSE) and
+[COPYRIGHT.md](COPYRIGHT.md).
+
+<div align="center">
+
+*Direct @ID routing · Your volume, your control · Offline push wake-up*
+
+© 2026 Md. Abir Hossain
+
+</div>
